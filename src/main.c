@@ -69,16 +69,45 @@ static void steer(float x, float z, float *dx, float *dz, int *side) {
 }
 
 // ---------------------------------------------------------------- sound
+// Mixer channels: 0..MUSIC_VOICES-1 belong to the MIDI synth, the next SFX_VOICES to sound effects.
+#define MUSIC_VOICES 24
+#define SFX_VOICES   8
 static wav64_t sfx[SFX_COUNT];
-static int sfxChannel = 1; // channel 0 is the music
+static int sfxChannel = 0;
 
 static void sfx_init(void) {
   for (int i = 0; i < SFX_COUNT; i++) wav64_open(&sfx[i], sfx_files[i]);
 }
 static void sfx_play(int id, float vol) {
-  wav64_play(&sfx[id], sfxChannel);
-  mixer_ch_set_vol(sfxChannel, vol, vol);
-  sfxChannel = 1 + (sfxChannel % 7);
+  int ch = MUSIC_VOICES + sfxChannel;
+  wav64_play(&sfx[id], ch);
+  mixer_ch_set_vol(ch, vol, vol);
+  sfxChannel = (sfxChannel + 1) % SFX_VOICES;
+}
+
+// Music: the user's MIDI songs played by libdragon's SoundFont synth, through the GoldenEye bank
+// (the same SoundFont the engine's MIDI maker uses by default).
+static sf64_bank_t *musicBank;
+static sf64_synth_t *musicSynth;
+static mid64player_t *musicSong;
+static const char *musicCurrent;
+
+static void music_init(void) {
+  musicBank = sf64_load("rom:/goldeneye.sf64");
+  musicSynth = sf64_synth_create(musicBank);
+  sf64_synth_set_mode(musicSynth, SF64_MODE_GM1);
+  // notes pitched far above their sample need more than the output rate (as libdragon's audioplayer does)
+  for (int c = 0; c < MUSIC_VOICES; c++) mixer_ch_set_limits(c, 0, 96000, 0);
+  sf64_synth_set_channels(musicSynth, 0, MUSIC_VOICES, MIXER_PRIORITY_MUSIC);
+}
+static void music_play(const char *fn) {
+  if (musicCurrent && strcmp(musicCurrent, fn) == 0) return;
+  if (musicSong) { mid64player_stop(musicSong); mid64player_close(musicSong); }
+  sf64_synth_set_channels(musicSynth, 0, MUSIC_VOICES, MIXER_PRIORITY_MUSIC); // silences the old song's notes
+  musicSong = mid64player_load(fn);
+  mid64player_set_loop(musicSong, true);
+  mid64player_play(musicSong, sf64_synth_midi_target(musicSynth));
+  musicCurrent = fn;
 }
 // plays one of `count` variants starting at `first`
 static void sfx_var(int first, int count, float vol) { sfx_play(first + rand() % count, vol); }
@@ -516,7 +545,7 @@ int main(void) {
   rdpq_init();
   joypad_init();
   audio_init(32000, 6);
-  mixer_init(8);
+  mixer_init(MUSIC_VOICES + SFX_VOICES);
 
   t3d_init((T3DInitParams){});
   rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
@@ -528,11 +557,8 @@ int main(void) {
   rdpq_text_register_font(FONT_BUILTIN_DEBUG_MONO, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
-  wav64_t music;
-  wav64_open(&music, "rom:/graveyard.wav64");
-  wav64_set_loop(&music, true);
-  wav64_play(&music, 0);
-  mixer_ch_set_vol(0, 0.5f, 0.5f);
+  music_init();
+  music_play("rom:/title.mid64");
   sfx_init();
 
   // ---- models
@@ -599,7 +625,7 @@ int main(void) {
 #endif
 
     if (gameMode == 0) {
-      if (pressed.start || pressed.a) gameMode = 1;
+      if (pressed.start || pressed.a) { gameMode = 1; music_play("rom:/graveyard.mid64"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
       if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { hero_place(); gameMode = 1; } // rise again, keep level and gold
@@ -785,7 +811,8 @@ int main(void) {
     static float pUpd, pSub, pGpu;
     uint64_t tSub = get_ticks();
     text(FS_WHITE, 16, 20, "upd %.1f sub %.1f gpu %.1f", pUpd, pSub, pGpu);
-    text(FS_WHITE, 16, 30, "lights %d aa %d", POINT_LIGHTS, (int)AA_MODE);
+    { int voices = 0; for (int c = 0; c < MUSIC_VOICES; c++) voices += mixer_ch_playing(c);
+      text(FS_WHITE, 16, 30, "lights %d aa %d  music voices %d", POINT_LIGHTS, (int)AA_MODE, voices); }
     rspq_wait();
     uint64_t tGpu = get_ticks();
     pUpd = pUpd * 0.9f + TICKS_TO_US(tUpd - tFrame) / 1000.0f * 0.1f;

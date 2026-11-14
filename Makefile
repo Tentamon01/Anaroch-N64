@@ -14,11 +14,15 @@ assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_mp3 = $(wildcard assets/music/*.mp3)
 assets_sfx = $(wildcard assets/sfx/*.wav)
+assets_mid = $(wildcard assets/music/*.mid)
+assets_sf2 = $(wildcard assets/sf2/*.sf2)
 
 assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
               $(addprefix filesystem/,$(notdir $(assets_png:%.png=%.sprite))) \
               $(addprefix filesystem/,$(notdir $(assets_mp3:%.mp3=%.wav64))) \
-              $(addprefix filesystem/,$(notdir $(assets_sfx:%.wav=%.wav64)))
+              $(addprefix filesystem/,$(notdir $(assets_sfx:%.wav=%.wav64))) \
+              $(addprefix filesystem/,$(notdir $(assets_mid:%.mid=%.mid64))) \
+              $(addprefix filesystem/,$(notdir $(assets_sf2:%.sf2=%.sf64)))
 
 all: $(PROJECT_NAME).z64
 
@@ -42,6 +46,16 @@ filesystem/%.wav64: assets/sfx/%.wav
 	@mkdir -p $(dir $@)
 	@echo "    [SFX] $@"
 	$(N64_AUDIOCONV) --wav-compress 1 -o filesystem "$<"
+
+filesystem/%.mid64: assets/music/%.mid
+	@mkdir -p $(dir $@)
+	@echo "    [MIDI] $@"
+	$(N64_AUDIOCONV) -o filesystem "$<"
+
+filesystem/%.sf64: assets/sf2/%.sf2
+	@mkdir -p $(dir $@)
+	@echo "    [SOUNDFONT] $@"
+	$(N64_AUDIOCONV) -o filesystem "$<"
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(assets_conv)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(src:%.c=$(BUILD_DIR)/%.o)
