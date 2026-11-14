@@ -13,10 +13,12 @@ src = src/main.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_mp3 = $(wildcard assets/music/*.mp3)
+assets_sfx = $(wildcard assets/sfx/*.wav)
 
 assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
               $(addprefix filesystem/,$(notdir $(assets_png:%.png=%.sprite))) \
-              $(addprefix filesystem/,$(notdir $(assets_mp3:%.mp3=%.wav64)))
+              $(addprefix filesystem/,$(notdir $(assets_mp3:%.mp3=%.wav64))) \
+              $(addprefix filesystem/,$(notdir $(assets_sfx:%.wav=%.wav64)))
 
 all: $(PROJECT_NAME).z64
 
@@ -35,6 +37,11 @@ filesystem/%.wav64: assets/music/%.mp3
 	@mkdir -p $(dir $@)
 	@echo "    [MUSIC] $@"
 	$(N64_AUDIOCONV) --wav-mono --wav-resample 22050 --wav-compress 1 -o filesystem "$<"
+
+filesystem/%.wav64: assets/sfx/%.wav
+	@mkdir -p $(dir $@)
+	@echo "    [SFX] $@"
+	$(N64_AUDIOCONV) --wav-compress 1 -o filesystem "$<"
 
 $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(assets_conv)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(src:%.c=$(BUILD_DIR)/%.o)

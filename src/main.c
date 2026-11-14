@@ -1,5 +1,6 @@
 // Anaroch 64: first playable slice.
 // Low-poly 3D, fixed Diablo-style camera, one area (the graveyard), the hero and ghouls.
+// Combat with sounds, hit-stop and screen shake; experience and levels; gold and potions dropped as loot.
 #include <libdragon.h>
 #include <t3d/t3d.h>
 #include <t3d/t3dmath.h>
@@ -7,19 +8,32 @@
 #include <t3d/t3dskeleton.h>
 #include <t3d/t3danim.h>
 #include "area_graveyard.h"
+#include "sfx_list.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
 #define MAX_GHOULS 6
+#define MAX_DROPS 12
+#define MAX_FLOATS 16
+#define MAX_POTIONS 5
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
-#define CAM_PITCH 0.88f
-#define CAM_DIST  11.5f
+#define CAM_PITCH 0.90f
+#define CAM_DIST  8.5f
 #ifndef POINT_LIGHTS
-#define POINT_LIGHTS 2       // nearest braziers lit per frame (each costs RSP time on every vertex)
+#define POINT_LIGHTS 1       // nearest braziers lit per frame (each costs RSP time on every vertex)
 #endif
 #ifndef AA_MODE
 #define AA_MODE AA_REDUCED
 #endif
+
+// animation speeds of the clips at 1x, in metres per second (matched so the feet do not slide)
+#define JOG_CLIP_SPEED  3.0f
+#define WALK_CLIP_SPEED 1.25f
+#define HERO_SPEED      3.6f
+#define GHOUL_SPEED     1.5f
+
+// font styles
+enum { FS_WHITE, FS_RED, FS_GOLD, FS_GREEN, FS_GREY };
 
 // ---------------------------------------------------------------- helpers
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -41,6 +55,33 @@ static void move_slide(float *x, float *z, float dx, float dz, float r) {
   if (!solid_at(*x + dx, *z, r)) *x += dx;
   if (!solid_at(*x, *z + dz, r)) *z += dz;
 }
+// Steering around obstacles: keeps the unit direction (dx, dz) if the way ahead is free, otherwise turns it
+// to the nearest free direction (alternating left and right). `side` remembers the last choice so the walker
+// keeps going around the same side of a gravestone instead of dithering.
+static void steer(float x, float z, float *dx, float *dz, int *side) {
+  static const float angles[] = {0.45f, 0.9f, 1.35f, 1.8f};
+  if (!solid_at(x + *dx * 0.55f, z + *dz * 0.55f, 0.28f)) return;
+  for (int i = 0; i < 4; i++) for (int s = 0; s < 2; s++) {
+    float a = angles[i] * ((s == 0) == (*side >= 0) ? 1.0f : -1.0f);
+    float c = cosf(a), sn = sinf(a), nx = *dx * c - *dz * sn, nz = *dx * sn + *dz * c;
+    if (!solid_at(x + nx * 0.55f, z + nz * 0.55f, 0.28f)) { *dx = nx; *dz = nz; *side = a >= 0 ? 1 : -1; return; }
+  }
+}
+
+// ---------------------------------------------------------------- sound
+static wav64_t sfx[SFX_COUNT];
+static int sfxChannel = 1; // channel 0 is the music
+
+static void sfx_init(void) {
+  for (int i = 0; i < SFX_COUNT; i++) wav64_open(&sfx[i], sfx_files[i]);
+}
+static void sfx_play(int id, float vol) {
+  wav64_play(&sfx[id], sfxChannel);
+  mixer_ch_set_vol(sfxChannel, vol, vol);
+  sfxChannel = 1 + (sfxChannel % 7);
+}
+// plays one of `count` variants starting at `first`
+static void sfx_var(int first, int count, float vol) { sfx_play(first + rand() % count, vol); }
 
 // ---------------------------------------------------------------- characters
 enum { ST_IDLE, ST_MOVE, ST_ATTACK, ST_HIT, ST_DEAD, ST_GONE };
@@ -52,12 +93,14 @@ typedef struct {
 } Rig;
 
 typedef struct {
-  float x, z, rot, speed;
+  float x, z, rot;
   int state;
   float stateTime;
-  int hp, maxHp;
-  bool dealt;          // attack already landed this swing
+  int hp, maxHp, level;
+  bool dealt, swung;   // this swing: damage done / swing sound played
   float cooldown;
+  float flash;         // red flash after being struck
+  int side;            // steering memory: which way round obstacles
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
@@ -82,28 +125,33 @@ static void actor_alloc(Actor *a) {
 }
 
 static void actor_set_state(Actor *a, int st) {
-  a->state = st; a->stateTime = 0; a->dealt = false;
+  a->state = st; a->stateTime = 0; a->dealt = false; a->swung = false;
   Rig *r = &a->rig;
   T3DAnim *an = st == ST_ATTACK ? &r->attack : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
   if (an) { t3d_anim_set_time(an, 0); t3d_anim_set_playing(an, true); }
 }
 
-// Advances the animations and poses the skeleton. moveBlend 0 = idle, 1 = full walk/run.
-static void actor_animate(Actor *a, float dt, float moveBlend, float runBlend) {
+// Advances the animations and poses the skeleton. speed = ground speed in m/s (0 = standing).
+// Returns the locomotion clip that played (for footsteps), or NULL.
+static T3DAnim *actor_animate(Actor *a, float dt, float speed) {
   Rig *r = &a->rig;
+  T3DAnim *loco = NULL;
   switch (a->state) {
     case ST_ATTACK: t3d_anim_update(&r->attack, dt); break;
     case ST_HIT:    t3d_anim_update(&r->hit, dt); break;
     case ST_DEAD: case ST_GONE: t3d_anim_update(&r->death, dt); break;
     default:
       t3d_anim_update(&r->idle, dt);
-      if (moveBlend > 0.01f) {
-        if (r->hasRun && runBlend > 0.5f) { t3d_anim_set_speed(&r->run, 0.6f + runBlend * 0.5f); t3d_anim_update(&r->run, dt); }
-        else { t3d_anim_set_speed(&r->walk, 0.7f + moveBlend * 0.6f); t3d_anim_update(&r->walk, dt); }
-        t3d_skeleton_blend(&r->skel, &r->skel, &r->skelLoco, clampf(moveBlend * 1.5f, 0, 1));
+      if (speed > 0.05f) {
+        // the clip plays at the rate that matches the ground speed
+        if (r->hasRun && speed > 1.7f) { loco = &r->run; t3d_anim_set_speed(loco, speed / JOG_CLIP_SPEED); }
+        else { loco = &r->walk; t3d_anim_set_speed(loco, clampf(speed / WALK_CLIP_SPEED, 0.5f, 1.6f)); }
+        t3d_anim_update(loco, dt);
+        t3d_skeleton_blend(&r->skel, &r->skel, &r->skelLoco, clampf(speed / 0.6f, 0, 1));
       }
   }
   t3d_skeleton_update(&r->skel);
+  return loco;
 }
 
 static void actor_matrix(Actor *a, int fb, float sink) {
@@ -114,16 +162,52 @@ static void actor_matrix(Actor *a, int fb, float sink) {
                             (float[3]){a->x * U, 0.03f * U, a->z * U});
 }
 
+static bool alive(const Actor *a) { return a->state != ST_DEAD && a->state != ST_GONE; }
+static __attribute__((unused)) float dist2(const Actor *a, const Actor *b) { float dx = a->x - b->x, dz = a->z - b->z; return dx * dx + dz * dz; }
 
 // ---------------------------------------------------------------- game state
 static Actor hero;
 static Actor ghouls[MAX_GHOULS];
-static int kills = 0;
 static int gameMode = 0; // 0 title, 1 play, 2 dead
+static int kills = 0, gold = 0, potions = 1, xp = 0;
 static float regenTimer = 0;
+static float hitstop = 0;   // gameplay freezes for a moment when a blow lands
+static float shake = 0;     // camera shake strength (metres)
 
-static __attribute__((unused)) float dist2(const Actor *a, const Actor *b) { float dx = a->x - b->x, dz = a->z - b->z; return dx * dx + dz * dz; }
+static int xp_next(int level) { return 20 + 15 * level + 5 * level * level; }
+static int hero_damage(void) { return 8 + 2 * hero.level + rand() % 6; }
 
+// ---- floating numbers / words
+typedef struct { bool on; float x, y, z, t; int style; char text[12]; } Float;
+static Float floats[MAX_FLOATS];
+static void float_add(float x, float y, float z, int style, const char *text) {
+  int best = 0;
+  for (int i = 0; i < MAX_FLOATS; i++) { if (!floats[i].on) { best = i; break; } if (floats[i].t > floats[best].t) best = i; }
+  Float *f = &floats[best];
+  f->on = true; f->x = x + (frand() - 0.5f) * 0.3f; f->y = y; f->z = z; f->t = 0; f->style = style;
+  strncpy(f->text, text, sizeof(f->text) - 1); f->text[sizeof(f->text) - 1] = 0;
+}
+static void float_num(const Actor *a, int style, int n, const char *prefix) {
+  char buf[12]; snprintf(buf, sizeof buf, "%s%d", prefix, n);
+  float_add(a->x, 1.9f, a->z, style, buf);
+}
+
+// ---- loot on the ground
+enum { DROP_GOLD, DROP_POTION };
+typedef struct { bool on; int type, amount; float x, z, t; T3DMat4FP *mat; } Drop;
+static Drop drops[MAX_DROPS];
+
+static void drop_spawn(int type, int amount, float x, float z) {
+  for (int i = 0; i < MAX_DROPS; i++) if (!drops[i].on) {
+    Drop *d = &drops[i];
+    d->on = true; d->type = type; d->amount = amount; d->t = 0;
+    d->x = x; d->z = z;
+    move_slide(&d->x, &d->z, (frand() - 0.5f) * 0.9f, (frand() - 0.5f) * 0.9f, 0.15f);
+    return;
+  }
+}
+
+// ---------------------------------------------------------------- spawning
 static void ghoul_spawn(Actor *g) {
   // pick a spawn point that is not close to the hero
   for (int tries = 0; tries < 16; tries++) {
@@ -131,25 +215,62 @@ static void ghoul_spawn(Actor *g) {
     float dx = area_spawns[i][0] - hero.x, dz = area_spawns[i][1] - hero.z;
     if (dx * dx + dz * dz > 64.0f || tries == 15) { g->x = area_spawns[i][0]; g->z = area_spawns[i][1]; break; }
   }
-  g->rot = frand() * 6.28f; g->hp = g->maxHp = 30; g->cooldown = 1.0f;
+  // ghouls keep pace with the hero: their level follows the hero's, with a little spread
+  g->level = hero.level + (rand() % 3) - 1; if (g->level < 1) g->level = 1;
+  g->rot = frand() * 6.28f; g->hp = g->maxHp = 22 + 8 * g->level; g->cooldown = 1.0f; g->flash = 0;
   actor_set_state(g, ST_IDLE);
   t3d_skeleton_reset(&g->rig.skel);
 }
 
-static void hero_reset(void) {
+static void hero_place(void) {
   hero.x = area_start[0]; hero.z = area_start[1]; hero.rot = T3D_PI; // facing north
-  hero.hp = hero.maxHp = 100; hero.speed = 0;
+  hero.hp = hero.maxHp; hero.flash = 0;
   actor_set_state(&hero, ST_IDLE);
   t3d_skeleton_reset(&hero.rig.skel);
   for (int i = 0; i < MAX_GHOULS; i++) ghoul_spawn(&ghouls[i]);
-  kills = 0;
+  for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
+}
+// a new game: level 1, nothing in the pockets
+static void new_game(void) {
+  hero.level = 1; hero.maxHp = 100; xp = 0; gold = 0; potions = 1; kills = 0;
+  hero_place();
 }
 
-static void hurt(Actor *a, int dmg, float fromX, float fromZ) {
-  if (a->state == ST_DEAD || a->state == ST_GONE) return;
+// ---------------------------------------------------------------- combat
+static void gain_xp(int amount) {
+  xp += amount;
+  while (hero.level < 30 && xp >= xp_next(hero.level)) {
+    xp -= xp_next(hero.level);
+    hero.level++;
+    hero.maxHp += 10; hero.hp = hero.maxHp;
+    float_add(hero.x, 2.3f, hero.z, FS_GOLD, "LEVEL UP");
+    sfx_play(SFX_LEVELUP, 0.8f);
+  }
+}
+
+static void ghoul_killed(Actor *g) {
+  kills++;
+  gain_xp(6 + 4 * g->level);
+  float r = frand();
+  if (r < 0.65f) drop_spawn(DROP_GOLD, 2 + rand() % 5 + 2 * g->level, g->x, g->z);
+  else if (r < 0.88f) drop_spawn(DROP_POTION, 1, g->x, g->z);
+  sfx_var(SFX_GDIE1, 2, 0.8f);
+}
+
+static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
+  if (!alive(a)) return;
   a->hp -= dmg;
+  a->flash = 0.15f;
   float dx = a->x - fromX, dz = a->z - fromZ, l = sqrtf(dx * dx + dz * dz) + 0.001f;
-  move_slide(&a->x, &a->z, dx / l * 0.25f, dz / l * 0.25f, 0.3f); // knockback
+  float kb = crit ? 0.45f : 0.25f;
+  move_slide(&a->x, &a->z, dx / l * kb, dz / l * kb, 0.3f); // knockback
+  if (a == &hero) {
+    float_num(a, FS_RED, dmg, "-");
+    sfx_var(SFX_HHURT1, 2, 0.7f);
+    shake = fmaxf(shake, 0.07f);
+  } else {
+    float_num(a, crit ? FS_GOLD : FS_WHITE, dmg, "");
+  }
   if (a->hp <= 0) { a->hp = 0; actor_set_state(a, ST_DEAD); }
   else if (a->state != ST_ATTACK || a != &hero) actor_set_state(a, ST_HIT);
 }
@@ -157,9 +278,10 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ) {
 // ---------------------------------------------------------------- update
 static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) {
   hero.stateTime += dt;
-  float moveBlend = 0, runBlend = 0;
+  hero.flash -= dt;
+  float speed = 0;
 
-  if (hero.state == ST_DEAD) { actor_animate(&hero, dt, 0, 0); return; }
+  if (hero.state == ST_DEAD) { actor_animate(&hero, dt, 0); return; }
 
   // stick -> world direction relative to the camera
   float sx = in.stick_x / 80.0f, sy = in.stick_y / 80.0f;
@@ -168,50 +290,99 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   float fwdX = -sinf(CAM_YAW), fwdZ = -cosf(CAM_YAW), rightX = cosf(CAM_YAW), rightZ = -sinf(CAM_YAW);
   float dirX = rightX * sx + fwdX * sy, dirZ = rightZ * sx + fwdZ * sy;
   float dl = sqrtf(dirX * dirX + dirZ * dirZ);
+  bool attackPressed = pressed.a || pressed.b;
+
+  // drink a potion (Z, R or C-down)
+  if ((pressed.z || pressed.r || pressed.c_down) && potions > 0 && hero.hp < hero.maxHp) {
+    int heal = hero.maxHp * 45 / 100;
+    if (hero.hp + heal > hero.maxHp) heal = hero.maxHp - hero.hp;
+    hero.hp += heal; potions--;
+    float_num(&hero, FS_GREEN, heal, "+");
+    sfx_play(SFX_DRINK, 0.7f);
+  }
 
   if (hero.state == ST_IDLE || hero.state == ST_MOVE) {
-    if (pressed.a || pressed.b) {
+    if (attackPressed) {
       if (mag > 0) hero.rot = atan2f(dirX, dirZ);
       actor_set_state(&hero, ST_ATTACK);
     } else if (mag > 0 && dl > 0.001f) {
       float target = atan2f(dirX, dirZ);
-      hero.rot += wrap_angle(target - hero.rot) * clampf(dt * 14.0f, 0, 1);
-      float spd = mag * 4.2f; // m/s
-      move_slide(&hero.x, &hero.z, dirX / dl * spd * dt, dirZ / dl * spd * dt, 0.28f);
+      // turn fast; snap when the stick points far away so the hero never runs sideways
+      float diff = wrap_angle(target - hero.rot);
+      hero.rot += diff * clampf(dt * (fabsf(diff) > 1.5f ? 30.0f : 18.0f), 0, 1);
+      speed = mag * HERO_SPEED;
+      move_slide(&hero.x, &hero.z, dirX / dl * speed * dt, dirZ / dl * speed * dt, 0.28f);
       hero.state = ST_MOVE;
-      moveBlend = mag; runBlend = mag;
     } else hero.state = ST_IDLE;
   } else if (hero.state == ST_ATTACK) {
     float t = t3d_anim_get_time(&hero.rig.attack);
+    if (!hero.swung && t > 0.36f) { hero.swung = true; sfx_var(SFX_SWING1, 3, 0.6f); }
     if (!hero.dealt && t > 0.5f) {
       hero.dealt = true;
       float fx = sinf(hero.rot), fz = cosf(hero.rot);
+      bool landed = false, anyCrit = false;
       for (int i = 0; i < MAX_GHOULS; i++) {
         Actor *g = &ghouls[i];
-        if (g->state == ST_DEAD || g->state == ST_GONE) continue;
+        if (!alive(g)) continue;
         float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
         if (d < 1.7f && (dx * fx + dz * fz) / (d + 0.001f) > 0.2f) {
-          hurt(g, 10 + rand() % 6, hero.x, hero.z);
-          if (g->state == ST_DEAD) kills++;
+          bool crit = frand() < 0.12f;
+          int dmg = hero_damage() * (crit ? 2 : 1);
+          hurt(g, dmg, hero.x, hero.z, crit);
+          if (g->state == ST_DEAD) ghoul_killed(g);
+          else sfx_var(SFX_GHURT1, 2, 0.5f);
+          landed = true; anyCrit |= crit;
         }
       }
+      if (landed) {
+        sfx_play(anyCrit ? SFX_CRIT1 : SFX_HIT1 + rand() % 2, 0.8f);
+        hitstop = anyCrit ? 0.09f : 0.05f;
+        shake = fmaxf(shake, anyCrit ? 0.10f : 0.05f);
+      }
     }
-    // allow chaining a new swing late in the animation, and cancel into movement after the hit
-    if (t > 1.0f && (pressed.a || pressed.b)) { if (mag > 0) hero.rot = atan2f(dirX, dirZ); actor_set_state(&hero, ST_ATTACK); }
-    else if (!t3d_anim_is_playing(&hero.rig.attack) || (t > 0.95f && mag > 0)) hero.state = ST_IDLE;
+    // chain a new swing late in the animation, and cancel into movement after the blow
+    if (t > 1.0f && attackPressed) { if (mag > 0) hero.rot = atan2f(dirX, dirZ); actor_set_state(&hero, ST_ATTACK); }
+    else if (!t3d_anim_is_playing(&hero.rig.attack) || (t > 0.9f && mag > 0)) hero.state = ST_IDLE;
   } else if (hero.state == ST_HIT) {
-    if (!t3d_anim_is_playing(&hero.rig.hit)) hero.state = ST_IDLE;
+    if (!t3d_anim_is_playing(&hero.rig.hit) || hero.stateTime > 0.25f) hero.state = ST_IDLE;
   }
 
   regenTimer += dt;
   if (regenTimer > 1.5f) { regenTimer = 0; if (hero.hp < hero.maxHp) hero.hp++; }
-  actor_animate(&hero, dt, moveBlend, runBlend);
+
+  // footsteps: one at each half of the locomotion cycle
+  T3DAnim *loco = actor_animate(&hero, dt, speed);
+  static float lastPhase = 0;
+  if (loco) {
+    float len = t3d_anim_get_length(loco), ph = fmodf(t3d_anim_get_time(loco), len * 0.5f);
+    if (ph < lastPhase) sfx_var(SFX_STEP1, 3, 0.35f);
+    lastPhase = ph;
+  }
+
+  // pick up loot by walking over it
+  for (int i = 0; i < MAX_DROPS; i++) {
+    Drop *d = &drops[i];
+    if (!d->on || d->t < 0.4f) continue;
+    float dx = d->x - hero.x, dz = d->z - hero.z;
+    if (dx * dx + dz * dz > 0.7f * 0.7f) continue;
+    if (d->type == DROP_GOLD) {
+      gold += d->amount; d->on = false;
+      char buf[12]; snprintf(buf, sizeof buf, "%d GOLD", d->amount);
+      float_add(hero.x, 1.9f, hero.z, FS_GOLD, buf);
+      sfx_play(SFX_COIN, 0.7f);
+    } else if (potions < MAX_POTIONS) {
+      potions++; d->on = false;
+      float_add(hero.x, 1.9f, hero.z, FS_RED, "POTION");
+      sfx_play(SFX_POTION, 0.7f);
+    }
+  }
 }
 
 static void ghoul_update(Actor *g, float dt) {
   g->stateTime += dt;
   g->cooldown -= dt;
-  float moveBlend = 0;
+  g->flash -= dt;
+  float speed = 0;
   float dx = hero.x - g->x, dz = hero.z - g->z, d = sqrtf(dx * dx + dz * dz);
   bool heroAlive = hero.state != ST_DEAD;
 
@@ -221,12 +392,18 @@ static void ghoul_update(Actor *g, float dt) {
         float target = atan2f(dx, dz);
         g->rot += wrap_angle(target - g->rot) * clampf(dt * 6.0f, 0, 1);
         if (d > 1.15f) {
-          float spd = 1.7f;
-          move_slide(&g->x, &g->z, dx / d * spd * dt, dz / d * spd * dt, 0.28f);
-          g->state = ST_MOVE; moveBlend = 1;
+          speed = GHOUL_SPEED;
+          float mx = dx / d, mz = dz / d;
+          steer(g->x, g->z, &mx, &mz, &g->side);
+          g->rot += wrap_angle(atan2f(mx, mz) - g->rot) * clampf(dt * 6.0f, 0, 1);
+          move_slide(&g->x, &g->z, mx * speed * dt, mz * speed * dt, 0.28f);
+          g->state = ST_MOVE;
         } else {
           g->state = ST_IDLE;
-          if (g->cooldown <= 0) actor_set_state(g, ST_ATTACK);
+          if (g->cooldown <= 0) {
+            actor_set_state(g, ST_ATTACK);
+            if (rand() & 1) sfx_var(SFX_GATK1, 2, 0.45f);
+          }
         }
       } else g->state = ST_IDLE;
       break;
@@ -236,7 +413,7 @@ static void ghoul_update(Actor *g, float dt) {
         g->dealt = true;
         float fx = sinf(g->rot), fz = cosf(g->rot);
         if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
-          hurt(&hero, 5 + rand() % 4, g->x, g->z);
+          hurt(&hero, 3 + 2 * g->level + rand() % 4, g->x, g->z, false);
           if (hero.state == ST_DEAD) gameMode = 2;
         }
       }
@@ -253,14 +430,14 @@ static void ghoul_update(Actor *g, float dt) {
       if (g->stateTime > 6.0f) ghoul_spawn(g);
       break;
   }
-  actor_animate(g, dt, moveBlend, 0);
+  actor_animate(g, dt, speed);
 }
 
 // keep everybody from standing inside each other
 static void separate(void) {
   Actor *all[MAX_GHOULS + 1]; int n = 0;
   all[n++] = &hero;
-  for (int i = 0; i < MAX_GHOULS; i++) if (ghouls[i].state != ST_DEAD && ghouls[i].state != ST_GONE) all[n++] = &ghouls[i];
+  for (int i = 0; i < MAX_GHOULS; i++) if (alive(&ghouls[i])) all[n++] = &ghouls[i];
   for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
     float dx = all[j]->x - all[i]->x, dz = all[j]->z - all[i]->z, d2 = dx * dx + dz * dz;
     if (d2 < 0.6f * 0.6f && d2 > 1e-6f) {
@@ -272,7 +449,7 @@ static void separate(void) {
 }
 
 #ifdef AUTOPLAY
-// Test driver: press start, then walk to the nearest ghoul and fight it; wander between waypoints otherwise.
+// Test driver: press start, then walk to the nearest ghoul and fight it, pick up loot, drink when low.
 static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   static const float wp[][2] = {{0, 10}, {-8, 4}, {-9, -6}, {0, -6}, {8, -5}, {9, 6}};
   static int w = 0;
@@ -286,17 +463,25 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   in->stick_x = sticks[phase][0]; in->stick_y = sticks[phase][1];
   return;
 #endif
+  if (hero.hp < hero.maxHp * 0.35f && potions > 0 && fmodf(t, 0.5f) < 0.04f) pressed->z = 1;
   Actor *best = NULL; float bd = 1e9f;
   for (int i = 0; i < MAX_GHOULS; i++) {
     Actor *g = &ghouls[i];
-    if (g->state == ST_DEAD || g->state == ST_GONE) continue;
+    if (!alive(g)) continue;
     float d = dist2(g, &hero); if (d < bd) { bd = d; best = g; }
   }
   float tx, tz;
-  if (best && bd < 10.0f * 10.0f) { tx = best->x; tz = best->z; }
+  Drop *loot = NULL;
+  for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on && drops[i].t > 0.4f && (drops[i].type == DROP_GOLD || potions < MAX_POTIONS)) loot = &drops[i];
+  if (best && bd < 3.0f * 3.0f) { tx = best->x; tz = best->z; }
+  else if (loot) { tx = loot->x; tz = loot->z; }
+  else if (best && bd < 10.0f * 10.0f) { tx = best->x; tz = best->z; }
   else { tx = wp[w][0]; tz = wp[w][1]; float dx = tx - hero.x, dz = tz - hero.z; if (dx * dx + dz * dz < 1.0f) w = (w + 1) % 6; }
   float dx = tx - hero.x, dz = tz - hero.z, d = sqrtf(dx * dx + dz * dz) + 1e-4f;
-  if (best && bd < 1.3f * 1.3f) { if (hero.state != ST_ATTACK) { pressed->a = 1; in->stick_x = 0; } }
+  static int side = 1;
+  dx /= d; dz /= d; d = 1;
+  steer(hero.x, hero.z, &dx, &dz, &side);
+  if (best && bd < 1.3f * 1.3f) { if (hero.state != ST_ATTACK) pressed->a = 1; }
   else {
     // world direction -> stick (inverse of the camera-relative mapping in hero_update)
     float fwdX = -sinf(CAM_YAW), fwdZ = -cosf(CAM_YAW), rightX = cosf(CAM_YAW), rightZ = -sinf(CAM_YAW);
@@ -310,10 +495,14 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 static void hud_bar(int x, int y, int w, int h, float f, color_t c) {
   rdpq_set_prim_color(RGBA32(10, 8, 8, 255));
   rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
-  rdpq_set_prim_color(RGBA32(60, 20, 20, 255));
+  rdpq_set_prim_color(RGBA32(40, 24, 20, 255));
   rdpq_fill_rectangle(x, y, x + w, y + h);
   rdpq_set_prim_color(c);
   rdpq_fill_rectangle(x, y, x + (int)(w * clampf(f, 0, 1)), y + h);
+}
+static void text(int style, int x, int y, const char *fmt, ...) {
+  char buf[64]; va_list va; va_start(va, fmt); vsnprintf(buf, sizeof buf, fmt, va); va_end(va);
+  rdpq_text_print(&(rdpq_textparms_t){ .style_id = style }, FONT_BUILTIN_DEBUG_MONO, x, y, buf);
 }
 
 int main(void) {
@@ -323,27 +512,36 @@ int main(void) {
   dfs_init(DFS_DEFAULT_LOCATION);
 
   display_init(RESOLUTION_320x240, DEPTH_16_BPP, FB_COUNT, GAMMA_NONE, FILTERS_RESAMPLE_ANTIALIAS_DEDITHER);
-  display_set_fps_limit(30); // steady 30 like most N64 games, instead of wobbling between 28 and 40
+  display_set_fps_limit(30); // steady 30 like most N64 games
   rdpq_init();
   joypad_init();
-  audio_init(32000, 4);
-  mixer_init(4);
+  audio_init(32000, 6);
+  mixer_init(8);
 
   t3d_init((T3DInitParams){});
-  rdpq_text_register_font(FONT_BUILTIN_DEBUG_MONO, rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO));
+  rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
+  rdpq_font_style(font, FS_WHITE, &(rdpq_fontstyle_t){ .color = RGBA32(235, 230, 220, 255) });
+  rdpq_font_style(font, FS_RED,   &(rdpq_fontstyle_t){ .color = RGBA32(255, 70, 60, 255) });
+  rdpq_font_style(font, FS_GOLD,  &(rdpq_fontstyle_t){ .color = RGBA32(255, 210, 70, 255) });
+  rdpq_font_style(font, FS_GREEN, &(rdpq_fontstyle_t){ .color = RGBA32(110, 240, 110, 255) });
+  rdpq_font_style(font, FS_GREY,  &(rdpq_fontstyle_t){ .color = RGBA32(150, 145, 140, 255) });
+  rdpq_text_register_font(FONT_BUILTIN_DEBUG_MONO, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
   wav64_t music;
   wav64_open(&music, "rom:/graveyard.wav64");
   wav64_set_loop(&music, true);
   wav64_play(&music, 0);
-  mixer_ch_set_vol(0, 0.55f, 0.55f);
+  mixer_ch_set_vol(0, 0.5f, 0.5f);
+  sfx_init();
 
   // ---- models
   T3DModel *mArea = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
   T3DModel *mGhoul = t3d_model_load("rom:/ghoul.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
+  T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
+  T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
 
   // the area is drawn per object (chunk) so off-screen chunks are skipped
   T3DModelIter it = t3d_model_iter_create(mArea, T3D_CHUNK_TYPE_OBJECT);
@@ -359,15 +557,18 @@ int main(void) {
     actor_alloc(&ghouls[i]);
     rig_init(&ghouls[i].rig, mGhoul, "Walk_Loop", NULL, "Punch_Cross", "Hit_Head");
   }
+  for (int i = 0; i < MAX_DROPS; i++) drops[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
 
   rspq_block_begin(); t3d_model_draw_skinned(mHero, &hero.rig.skel); rspq_block_t *dplHero = rspq_block_end();
   rspq_block_begin(); t3d_model_draw_skinned(mGhoul, &ghouls[0].rig.skel); rspq_block_t *dplGhoul = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
+  rspq_block_begin(); t3d_model_draw(mGold); rspq_block_t *dplGold = rspq_block_end();
+  rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
 
   T3DMat4FP *areaMat = malloc_uncached(sizeof(T3DMat4FP));
   t3d_mat4fp_identity(areaMat);
 
-  hero_reset();
+  new_game();
 
   uint8_t colAmbient[4] = {46, 50, 74, 0xFF};
   uint8_t colMoon[4] = {120, 130, 175, 0xFF};
@@ -383,14 +584,13 @@ int main(void) {
   for (;;) {
     fb = (fb + 1) % FB_COUNT;
     float now = (float)get_ticks_us() / 1e6f;
-    float dt = clampf(now - lastTime, 0, 0.1f);
-    lastTime = now; time += dt;
+    float realDt = clampf(now - lastTime, 0, 0.1f);
+    lastTime = now; time += realDt;
 
     mixer_try_play();
     joypad_poll();
     joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1);
     joypad_buttons_t pressed = joypad_get_buttons_pressed(JOYPAD_PORT_1);
-
 #ifdef AUTOPLAY
     autoplay(time, &in, &pressed);
 #endif
@@ -402,34 +602,51 @@ int main(void) {
       if (pressed.start || pressed.a) gameMode = 1;
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
-      if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { hero_reset(); gameMode = 1; }
+      if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { hero_place(); gameMode = 1; } // rise again, keep level and gold
       pressed = (joypad_buttons_t){0};
     }
+
+    // hit-stop: the world pauses for a few frames when a blow lands
+    float dt = realDt;
+    if (hitstop > 0) { hitstop -= realDt; dt = 0; }
 
     hero_update(dt, in, pressed);
     for (int i = 0; i < MAX_GHOULS; i++) ghoul_update(&ghouls[i], gameMode == 0 ? 0 : dt);
     separate();
+    for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
+    for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
 #ifdef PROFILE
     uint64_t tUpd = get_ticks();
 #endif
 
-    // ---- camera: follows the hero smoothly from a fixed angle
+    // ---- camera: follows the hero smoothly from a fixed angle, with a little shake on impacts
     T3DVec3 want = {{hero.x * U, 0.8f * U, hero.z * U}};
-    t3d_vec3_lerp(&camTarget, &camTarget, &want, clampf(dt * 5.0f, 0, 1));
+    t3d_vec3_lerp(&camTarget, &camTarget, &want, clampf(realDt * 6.0f, 0, 1));
+    shake = fmaxf(0, shake - realDt * 0.6f);
+    T3DVec3 target = {{camTarget.v[0] + (frand() - 0.5f) * shake * U * 2, camTarget.v[1] + (frand() - 0.5f) * shake * U * 2, camTarget.v[2]}};
     float cd = CAM_DIST * U;
     T3DVec3 camPos = {{
-      camTarget.v[0] + sinf(CAM_YAW) * cosf(CAM_PITCH) * cd,
-      camTarget.v[1] + sinf(CAM_PITCH) * cd,
-      camTarget.v[2] + cosf(CAM_YAW) * cosf(CAM_PITCH) * cd,
+      target.v[0] + sinf(CAM_YAW) * cosf(CAM_PITCH) * cd,
+      target.v[1] + sinf(CAM_PITCH) * cd,
+      target.v[2] + cosf(CAM_YAW) * cosf(CAM_PITCH) * cd,
     }};
-    t3d_viewport_set_projection(&viewport, T3D_DEG_TO_RAD(42.0f), 0.5f * U, 30.0f * U);
-    t3d_viewport_look_at(&viewport, &camPos, &camTarget, &(T3DVec3){{0, 1, 0}});
+    t3d_viewport_set_projection(&viewport, T3D_DEG_TO_RAD(44.0f), 0.5f * U, 28.0f * U);
+    t3d_viewport_look_at(&viewport, &camPos, &target, &(T3DVec3){{0, 1, 0}});
 
     actor_matrix(&hero, fb, 0);
     for (int i = 0; i < MAX_GHOULS; i++) {
       Actor *g = &ghouls[i];
       float sink = g->state == ST_GONE ? clampf(g->stateTime * 0.4f, 0, 2.0f) : 0; // the dead sink into the earth
       actor_matrix(g, fb, sink);
+    }
+    for (int i = 0; i < MAX_DROPS; i++) {
+      Drop *d = &drops[i];
+      if (!d->on) continue;
+      // pops out of the body, then bobs and turns slowly
+      float pop = d->t < 0.35f ? sinf(d->t / 0.35f * T3D_PI) * 0.6f : 0;
+      float y = pop + 0.05f + 0.04f * sinf(time * 3.0f + i);
+      float s = d->type == DROP_POTION ? 1.3f : 1.5f;
+      t3d_mat4fp_from_srt_euler(&d->mat[fb], (float[3]){s, s, s}, (float[3]){0, time * 1.6f + i, 0}, (float[3]){d->x * U, y * U, d->z * U});
     }
 
     // ---- draw 3D
@@ -442,7 +659,7 @@ int main(void) {
     rdpq_set_fog_color(fogColor);
     t3d_screen_clear_color(fogColor);
     t3d_screen_clear_depth();
-    t3d_fog_set_range(9.0f * U, 19.0f * U);
+    t3d_fog_set_range(8.0f * U, 17.0f * U);
     t3d_fog_set_enabled(true);
 
     // area, culled per chunk. Its lighting is baked into the vertex colours (tools/build_area.mjs),
@@ -463,7 +680,7 @@ int main(void) {
     }
     t3d_matrix_pop(1);
 
-    // characters are lit live: ambient, moonlight and the nearest braziers, flickering
+    // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
     t3d_light_set_ambient(colAmbient);
     t3d_light_set_directional(0, colMoon, &moonDir);
     int order[AREA_LIGHTS]; float dist[AREA_LIGHTS];
@@ -482,10 +699,21 @@ int main(void) {
     }
     t3d_light_set_count(1 + nl);
 
-    // characters (skipped when outside the view)
     T3DFrustum charFrustum = viewport.viewFrustum;
-    #define ON_SCREEN(a) t3d_frustum_vs_sphere(&charFrustum, &(T3DVec3){{(a)->x * U, 0.9f * U, (a)->z * U}}, 1.1f * U)
+    #define ON_SCREEN(px, pz) t3d_frustum_vs_sphere(&charFrustum, &(T3DVec3){{(px) * U, 0.9f * U, (pz) * U}}, 1.1f * U)
+
+    // loot
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    for (int i = 0; i < MAX_DROPS; i++) {
+      Drop *d = &drops[i];
+      if (!d->on || !ON_SCREEN(d->x, d->z)) continue;
+      t3d_matrix_push(&d->mat[fb]);
+      rspq_block_run(d->type == DROP_GOLD ? dplGold : dplPotion);
+      t3d_matrix_pop(1);
+    }
+
+    // characters (skipped when outside the view); flash red when struck
+    rdpq_set_prim_color(hero.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(255, 255, 255, 255));
     t3d_skeleton_use(&hero.rig.skel);
     t3d_matrix_push(&hero.mat[fb]);
     rspq_block_run(dplHero);
@@ -494,10 +722,9 @@ int main(void) {
     for (int i = 0; i < MAX_GHOULS; i++) {
       Actor *g = &ghouls[i];
       if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
-      if (!ON_SCREEN(g)) continue;
-      // ghouls: pale, greenish dead skin; flash red when struck
-      bool flash = g->state == ST_HIT && g->stateTime < 0.12f;
-      rdpq_set_prim_color(flash ? RGBA32(255, 90, 80, 255) : RGBA32(170, 200, 160, 255));
+      if (!ON_SCREEN(g->x, g->z)) continue;
+      // ghouls: pale, greenish dead skin
+      rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : RGBA32(170, 200, 160, 255));
       t3d_skeleton_use(&g->rig.skel);
       t3d_matrix_push(&g->mat[fb]);
       rspq_block_run(dplGhoul);
@@ -508,7 +735,7 @@ int main(void) {
     rdpq_set_prim_color(RGBA32(0, 0, 0, 110));
     t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
     for (int i = 0; i < MAX_GHOULS; i++) {
-      if (ghouls[i].state == ST_GONE || !ON_SCREEN(&ghouls[i])) continue;
+      if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
     }
 
@@ -516,31 +743,49 @@ int main(void) {
     rdpq_sync_pipe();
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-    hud_bar(16, 212, 96, 7, (float)hero.hp / hero.maxHp, RGBA32(200, 30, 30, 255));
-    rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 16, 206, "LIFE %d/%d", hero.hp, hero.maxHp);
-    rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 232, 206, "SLAIN %d", kills);
-    rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 252, 20, "%.0f FPS", display_get_fps());
+
+    // floating numbers over the heads
+    for (int i = 0; i < MAX_FLOATS; i++) {
+      Float *f = &floats[i];
+      if (!f->on) continue;
+      T3DVec3 sp;
+      t3d_viewport_calc_viewspace_pos(&viewport, &sp, &(T3DVec3){{f->x * U, f->y * U, f->z * U}});
+      int w = strlen(f->text) * 8;
+      if (sp.v[0] < -40 || sp.v[0] > 360 || sp.v[1] < 0 || sp.v[1] > 240) continue;
+      text(f->style, (int)sp.v[0] - w / 2, (int)sp.v[1], "%s", f->text);
+    }
+
+    // bars: life (red) and experience (gold)
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    hud_bar(16, 212, 110, 7, (float)hero.hp / hero.maxHp, RGBA32(200, 30, 30, 255));
+    hud_bar(16, 223, 110, 3, (float)xp / xp_next(hero.level), RGBA32(220, 170, 40, 255));
+    text(FS_WHITE, 16, 206, "LV%d  %d/%d", hero.level, hero.hp, hero.maxHp);
+    text(FS_GOLD, 228, 206, "GOLD %d", gold);
+    text(potions ? FS_RED : FS_GREY, 228, 220, "POTION %d", potions);
+    text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 
     if (gameMode == 0) {
-      rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 124, 92, "A N A R O C H");
-      rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 108, 106, "the graveyard gate");
-      if (((int)(time * 2)) & 1) rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 120, 140, "PRESS START");
+      text(FS_WHITE, 124, 92, "A N A R O C H");
+      text(FS_GREY, 108, 106, "the graveyard gate");
+      if (((int)(time * 2)) & 1) text(FS_GOLD, 120, 140, "PRESS START");
+      text(FS_GREY, 56, 170, "A: strike   Z/R: drink a potion");
     } else if (gameMode == 2 && hero.stateTime > 2.5f) {
-      rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 128, 100, "YOU HAVE DIED");
-      rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 92, 116, "press START to rise again");
+      text(FS_RED, 128, 100, "YOU HAVE DIED");
+      text(FS_GREY, 92, 116, "press START to rise again");
     }
 
 #ifdef AUTOPLAY_DIRS
     { static const char *names[4] = {"RIGHT", "LEFT", "UP", "DOWN"};
-      rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 140, 40, "STICK %s", names[((int)(time / 2.5f)) & 3]); }
+      text(FS_WHITE, 140, 40, "STICK %s", names[((int)(time / 2.5f)) & 3]); }
 #endif
 #ifdef PROFILE
     // CPU update / CPU draw submit / RSP+RDP finishing after submit (ms, smoothed). The wait serialises CPU and GPU,
     // so the sum is roughly the frame time without overlap.
     static float pUpd, pSub, pGpu;
     uint64_t tSub = get_ticks();
-    rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 16, 20, "upd %.1f sub %.1f gpu %.1f", pUpd, pSub, pGpu);
-    rdpq_text_printf(NULL, FONT_BUILTIN_DEBUG_MONO, 16, 30, "lights %d aa %d", POINT_LIGHTS, (int)AA_MODE);
+    text(FS_WHITE, 16, 20, "upd %.1f sub %.1f gpu %.1f", pUpd, pSub, pGpu);
+    text(FS_WHITE, 16, 30, "lights %d aa %d", POINT_LIGHTS, (int)AA_MODE);
     rspq_wait();
     uint64_t tGpu = get_ticks();
     pUpd = pUpd * 0.9f + TICKS_TO_US(tUpd - tFrame) / 1000.0f * 0.1f;
