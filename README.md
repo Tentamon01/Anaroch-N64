@@ -34,3 +34,10 @@ for the PI DMA busy flag to clear.
 - `tools/make_preview.mjs <name>`: three.js preview page of a converted character in `out/`.
 
 Budget measured in ares: CPU update ~3 ms, RSP+RDP ~18 ms per frame, locked at 30 FPS.
+
+## Local SDK patches
+`../Anaroch_N64_SDK/libdragon` (preview branch) carries three small local changes:
+- `tools/common/polyfill.h`: `memmem` casts `memchr`'s result to `void*` (newer GCC rejects it otherwise).
+- `tools/Makefile`: `-Werror` removed (new GCC warnings stopped the tool build).
+- `src/audio/mixer.c` `mixer_ch_apply_freq`: clamps a channel's playback rate to its limit instead of asserting.
+  SoundFont notes far above their sample's pitch exceeded every fixed limit and crashed the game.

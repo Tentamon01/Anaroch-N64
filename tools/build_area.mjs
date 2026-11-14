@@ -124,10 +124,11 @@ for (let cz = 2; cz <= 7; cz++) for (let cx = 12; cx <= 19; cx++) block(cx, cz);
   box(x, 0.35, z, 7.6, 2.9, 5.6, STONE, { top: STONE_PALE });
   // gabled roof along z
   const m = chunkAt(x, z), y0 = 3.25, y1 = 5.0, hx = 4.1, hz = 3.1;
-  poly(m, [[-hx, y0, -hz], [-hx, y0, hz], [0, y1, hz], [0, y1, -hz]], [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
-  poly(m, [[hx, y0, hz], [hx, y0, -hz], [0, y1, -hz], [0, y1, hz]], [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
-  poly(m, [[-hx, y0, hz], [hx, y0, hz], [0, y1, hz]], STONE);
-  poly(m, [[hx, y0, -hz], [-hx, y0, -hz], [0, y1, -hz]], STONE_DARK);
+  const R = pts => pts.map(([px, py, pz]) => [x + px, py, z + pz]); // roof corners are relative to the crypt centre
+  poly(m, R([[-hx, y0, -hz], [-hx, y0, hz], [0, y1, hz], [0, y1, -hz]]), [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
+  poly(m, R([[hx, y0, hz], [hx, y0, -hz], [0, y1, -hz], [0, y1, hz]]), [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
+  poly(m, R([[-hx, y0, hz], [hx, y0, hz], [0, y1, hz]]), STONE);
+  poly(m, R([[hx, y0, -hz], [-hx, y0, -hz], [0, y1, -hz]]), STONE_DARK);
   // door, columns and steps on the south face
   const fz = z + 2.8;
   poly(m, [[-0.9, 0.35, fz + 0.02], [0.9, 0.35, fz + 0.02], [0.9, 2.4, fz + 0.02], [-0.9, 2.4, fz + 0.02]], DOOR);

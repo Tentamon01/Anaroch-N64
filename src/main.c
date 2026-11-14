@@ -72,6 +72,8 @@ static void steer(float x, float z, float *dx, float *dz, int *side) {
 // Mixer channels: 0..MUSIC_VOICES-1 belong to the MIDI synth, the next SFX_VOICES to sound effects.
 #define MUSIC_VOICES 24
 #define SFX_VOICES   8
+#define MASTER_VOLUME 0.6f  // overall mix level, keeps the sum of all voices from clipping
+#define SFX_MASTER    0.5f  // effects relative to the music
 static wav64_t sfx[SFX_COUNT];
 static int sfxChannel = 0;
 
@@ -81,7 +83,7 @@ static void sfx_init(void) {
 static void sfx_play(int id, float vol) {
   int ch = MUSIC_VOICES + sfxChannel;
   wav64_play(&sfx[id], ch);
-  mixer_ch_set_vol(ch, vol, vol);
+  mixer_ch_set_vol(ch, vol * SFX_MASTER, vol * SFX_MASTER);
   sfxChannel = (sfxChannel + 1) % SFX_VOICES;
 }
 
@@ -544,8 +546,10 @@ int main(void) {
   display_set_fps_limit(30); // steady 30 like most N64 games
   rdpq_init();
   joypad_init();
-  audio_init(32000, 6);
+  audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
   mixer_init(MUSIC_VOICES + SFX_VOICES);
+  mixer_set_vol(MASTER_VOLUME);         // headroom: 24 synth voices plus effects must not clip
+
 
   t3d_init((T3DInitParams){});
   rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
@@ -676,7 +680,9 @@ int main(void) {
     }
 
     // ---- draw 3D
+    mixer_try_play(); // feed the audio again: display_get() may wait for the 30 FPS limiter
     rdpq_attach(display_get(), display_get_zbuf());
+    mixer_try_play();
     t3d_frame_start();
     t3d_viewport_attach(&viewport);
 
@@ -821,6 +827,7 @@ int main(void) {
 #endif
 
     rdpq_detach_show();
+    mixer_try_play();
   }
   return 0;
 }
