@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Anaroch on the Nintendo 64: low-poly 3D, fixed Diablo-style camera, libdragon + tiny3d.",
   "devDependencies": {
+    "@tonejs/midi": "^2.0.28",
     "meshoptimizer": "^1.3.0",
     "three": "^0.150.1"
   }

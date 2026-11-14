@@ -41,3 +41,14 @@ Budget measured in ares: CPU update ~3 ms, RSP+RDP ~18 ms per frame, locked at 3
 - `tools/Makefile`: `-Werror` removed (new GCC warnings stopped the tool build).
 - `src/audio/mixer.c` `mixer_ch_apply_freq`: clamps a channel's playback rate to its limit instead of asserting.
   SoundFont notes far above their sample's pitch exceeded every fixed limit and crashed the game.
+
+## Music: SoundFonts sampled from Mixcraft
+Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very instruments the song uses:
+1. `node tools/sampling_mx9.mjs graveyard|title` copies the song's Mixcraft project and replaces every track's notes
+   with a "note ladder" (a few isolated notes across the instrument's range, with room to decay). It keeps the file size,
+   because each clip keeps its event count. Settings per instrument are in `tools/songs.mjs`.
+2. In Mixcraft: open `out/mx/<song>_sampling.mx9`, File > Mix Down To Stems..., WAV 44.1 kHz stereo, tick
+   "Ignore Automation: Volume/Pan/Track" and "Clip" (leave Mute Track Effects off), output folder `out/mx/ladder_<song>`.
+3. `node tools/build_sf2.mjs graveyard|title` cuts the notes out of the stems, loops the sustained ones with a crossfade,
+   and writes the SoundFont (cut samples are kept in `out/mx/samples_<song>` to listen to).
+`./build.sh` then converts them to `.sf64`. The SoundFont programs match the program numbers in the MIDI files.

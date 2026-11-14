@@ -87,29 +87,29 @@ static void sfx_play(int id, float vol) {
   sfxChannel = (sfxChannel + 1) % SFX_VOICES;
 }
 
-// Music: the user's MIDI songs played by libdragon's SoundFont synth, through the GoldenEye bank
-// (the same SoundFont the engine's MIDI maker uses by default).
+// Music: the user's MIDI songs played by libdragon's SoundFont synth. Every song has its own SoundFont,
+// sampled from the Mixcraft instruments that song uses (tools/sampling_mx9.mjs, tools/build_sf2.mjs).
 static sf64_bank_t *musicBank;
 static sf64_synth_t *musicSynth;
 static mid64player_t *musicSong;
 static const char *musicCurrent;
 
-static void music_init(void) {
-  musicBank = sf64_load("rom:/goldeneye.sf64");
+static void music_play(const char *midi, const char *bank) {
+  if (musicCurrent && strcmp(musicCurrent, midi) == 0) return;
+  if (musicSong) { mid64player_stop(musicSong); mid64player_close(musicSong); musicSong = NULL; }
+  if (musicSynth) { sf64_synth_close(musicSynth); musicSynth = NULL; }
+  if (musicBank) { sf64_close(musicBank); musicBank = NULL; }
+  musicBank = sf64_load(bank);
+  assertf(musicBank, "cannot load %s", bank);
   musicSynth = sf64_synth_create(musicBank);
   sf64_synth_set_mode(musicSynth, SF64_MODE_GM1);
   // notes pitched far above their sample need more than the output rate (as libdragon's audioplayer does)
   for (int c = 0; c < MUSIC_VOICES; c++) mixer_ch_set_limits(c, 0, 96000, 0);
   sf64_synth_set_channels(musicSynth, 0, MUSIC_VOICES, MIXER_PRIORITY_MUSIC);
-}
-static void music_play(const char *fn) {
-  if (musicCurrent && strcmp(musicCurrent, fn) == 0) return;
-  if (musicSong) { mid64player_stop(musicSong); mid64player_close(musicSong); }
-  sf64_synth_set_channels(musicSynth, 0, MUSIC_VOICES, MIXER_PRIORITY_MUSIC); // silences the old song's notes
-  musicSong = mid64player_load(fn);
+  musicSong = mid64player_load(midi);
   mid64player_set_loop(musicSong, true);
   mid64player_play(musicSong, sf64_synth_midi_target(musicSynth));
-  musicCurrent = fn;
+  musicCurrent = midi;
 }
 // plays one of `count` variants starting at `first`
 static void sfx_var(int first, int count, float vol) { sfx_play(first + rand() % count, vol); }
@@ -561,8 +561,7 @@ int main(void) {
   rdpq_text_register_font(FONT_BUILTIN_DEBUG_MONO, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
-  music_init();
-  music_play("rom:/title.mid64");
+  music_play("rom:/title.mid64", "rom:/title.sf64");
   sfx_init();
 
   // ---- models
@@ -629,7 +628,7 @@ int main(void) {
 #endif
 
     if (gameMode == 0) {
-      if (pressed.start || pressed.a) { gameMode = 1; music_play("rom:/graveyard.mid64"); }
+      if (pressed.start || pressed.a) { gameMode = 1; music_play("rom:/graveyard.mid64", "rom:/graveyard.sf64"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
       if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { hero_place(); gameMode = 1; } // rise again, keep level and gold
