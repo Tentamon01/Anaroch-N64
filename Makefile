@@ -1,0 +1,51 @@
+# Anaroch 64. Build from an MSYS2 UCRT64 shell (see build.sh), N64_INST pointing at the toolchain.
+BUILD_DIR = build
+T3D_INST ?= $(realpath ../Anaroch_N64_SDK/tiny3d)
+
+include $(N64_INST)/include/n64.mk
+include $(T3D_INST)/t3d.mk
+
+N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
+
+PROJECT_NAME = anaroch64
+
+src = src/main.c
+assets_glb = $(wildcard assets/*.glb)
+assets_png = $(wildcard assets/*.png)
+assets_mp3 = $(wildcard assets/music/*.mp3)
+
+assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
+              $(addprefix filesystem/,$(notdir $(assets_png:%.png=%.sprite))) \
+              $(addprefix filesystem/,$(notdir $(assets_mp3:%.mp3=%.wav64)))
+
+all: $(PROJECT_NAME).z64
+
+filesystem/%.t3dm: assets/%.glb
+	@mkdir -p $(dir $@)
+	@echo "    [T3D-MODEL] $@"
+	$(T3D_GLTF_TO_3D) "$<" $@
+	$(N64_BINDIR)/mkasset -c 2 -o filesystem $@
+
+filesystem/%.sprite: assets/%.png
+	@mkdir -p $(dir $@)
+	@echo "    [SPRITE] $@"
+	$(N64_MKSPRITE) $(MKSPRITE_FLAGS) -o filesystem "$<"
+
+filesystem/%.wav64: assets/music/%.mp3
+	@mkdir -p $(dir $@)
+	@echo "    [MUSIC] $@"
+	$(N64_AUDIOCONV) --wav-mono --wav-resample 22050 --wav-compress 1 -o filesystem "$<"
+
+$(BUILD_DIR)/$(PROJECT_NAME).dfs: $(assets_conv)
+$(BUILD_DIR)/$(PROJECT_NAME).elf: $(src:%.c=$(BUILD_DIR)/%.o)
+
+$(PROJECT_NAME).z64: N64_ROM_TITLE = "Anaroch 64"
+$(PROJECT_NAME).z64: N64_ROM_SAVETYPE = eeprom4k
+$(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
+
+clean:
+	rm -rf $(BUILD_DIR) *.z64 filesystem
+
+-include $(wildcard $(BUILD_DIR)/*.d)
+
+.PHONY: all clean

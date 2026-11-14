@@ -1,0 +1,373 @@
+// Converts one of the engine's VRM characters into an N64-sized skinned GLB for tiny3d's gltf_to_t3d.
+//   - simplifies the mesh to a few hundred / thousand triangles (meshoptimizer)
+//   - drops finger and toe bones (their weights go to the hand / foot): ~20 bones
+//   - one bone per vertex (tiny3d skins rigidly)
+//   - shrinks the texture to a 16-colour CI4 image
+//   - retargets .vrma clips (VRM humanoid space) onto the skeleton, the same way three-vrm does
+//
+// usage: node tools/convert_char.mjs <name> [--model squire] [--tris 1400] [--tex 64] [--clips Idle_Loop,Walk_Loop,...]
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import * as THREE from 'three';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { readGLB, accessor, imageBytes, GLBWriter, f3dMaterial } from './glb.mjs';
+
+const ENGINE = 'G:/GitHub/Anaroch_Engine/Models';
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const outName = args[0];
+if (!outName) { console.error('usage: convert_char.mjs <name> [--model squire] [--tris 1400] [--tex 64] [--clips a,b]'); process.exit(1); }
+const modelName = opt('model', outName);
+const targetTris = +opt('tris', 1400);
+const texSize = +opt('tex', 64);
+const clips = opt('clips', 'Idle_Loop,Walk_Loop,Jog_Fwd_Loop,Sword_Attack,Hit_Chest,Death01').split(',');
+const FPS = 30;
+const OUT = path.resolve('assets');
+
+const vrm = readGLB(`${ENGINE}/VRM/${modelName}.vrm`);
+const J = vrm.json;
+const humanBones = J.extensions.VRMC_vrm.humanoid.humanBones; // role -> {node}
+const roleOfNode = new Map(Object.entries(humanBones).map(([r, b]) => [b.node, r]));
+
+// ---------- node hierarchy (rest) ----------
+const parentOf = new Array(J.nodes.length).fill(-1);
+J.nodes.forEach((n, i) => (n.children || []).forEach(c => (parentOf[c] = i)));
+const restLocal = J.nodes.map(n => {
+  const m = new THREE.Matrix4();
+  if (n.matrix) m.fromArray(n.matrix);
+  else m.compose(new THREE.Vector3(...(n.translation || [0, 0, 0])), new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(n.scale || [1, 1, 1])));
+  return m;
+});
+const restT = restLocal.map(m => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return { p, q, s }; });
+function worlds(locals) {
+  const w = new Array(J.nodes.length);
+  const get = i => {
+    if (w[i]) return w[i];
+    w[i] = parentOf[i] < 0 ? locals[i].clone() : get(parentOf[i]).clone().multiply(locals[i]);
+    return w[i];
+  };
+  for (let i = 0; i < J.nodes.length; i++) get(i);
+  return w;
+}
+const restWorld = worlds(restLocal);
+const rotOf = m => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return q; };
+
+// ---------- which bones survive ----------
+const DROP = /Thumb|Index|Middle|Ring|Little|Toes/;
+const keptRoles = Object.keys(humanBones).filter(r => !DROP.test(r));
+const keptNodes = new Set(keptRoles.map(r => humanBones[r].node));
+const nearestKept = i => { while (i >= 0 && !keptNodes.has(i)) i = parentOf[i]; return i; };
+// order bones parent-first (tiny3d wants parents before children)
+const order = [];
+const visit = i => { if (keptNodes.has(i) && !order.includes(i)) order.push(i); (J.nodes[i].children || []).forEach(visit); };
+J.scenes[0].nodes.forEach(visit);
+const boneIdx = new Map(order.map((n, i) => [n, i]));
+const hipsNode = humanBones.hips.node;
+console.log(`${modelName}: ${order.length} bones kept of ${J.skins[0].joints.length}`);
+
+// ---------- mesh ----------
+await MeshoptSimplifier.ready;
+const skin = J.skins[0];
+const ibm = accessor(vrm, skin.inverseBindMatrices).data;
+const jointMats = skin.joints.map((node, k) => restWorld[node].clone().multiply(new THREE.Matrix4().fromArray(ibm.subarray(k * 16, k * 16 + 16))));
+const jointToBone = skin.joints.map(node => { const k = nearestKept(node); return boneIdx.get(k < 0 ? hipsNode : k); });
+
+// Source textures are baked atlases of many tiny UV islands: useless at N64 sizes. Instead every output vertex gets
+// the area-weighted average colour of the source triangles nearest to it (same bone), i.e. Gouraud vertex colours.
+const SRGB2LIN = c => Math.pow(c, 2.2);
+function texPixels(imageIdx, size = 512) {
+  const raw = path.join(OUT, `_tex${imageIdx}.png`);
+  fs.writeFileSync(raw, imageBytes(vrm, imageIdx));
+  const px = execFileSync('magick', [raw, '-resize', `${size}x${size}!`, '-depth', '8', 'rgb:-'], { maxBuffer: 64 << 20 });
+  fs.unlinkSync(raw);
+  return { size, px };
+}
+function sampleTex(t, u, v) {
+  const x = Math.min(t.size - 1, Math.max(0, Math.floor(u * t.size)));
+  const y = Math.min(t.size - 1, Math.max(0, Math.floor(v * t.size)));
+  const o = (y * t.size + x) * 3;
+  return [t.px[o] / 255, t.px[o + 1] / 255, t.px[o + 2] / 255];
+}
+
+function convertPrim(prim, tris, tex) {
+  const P = accessor(vrm, prim.attributes.POSITION).data;
+  const N = accessor(vrm, prim.attributes.NORMAL).data;
+  const UV = accessor(vrm, prim.attributes.TEXCOORD_0).data;
+  const JN = accessor(vrm, prim.attributes.JOINTS_0, true).data;
+  const W = accessor(vrm, prim.attributes.WEIGHTS_0).data;
+  const I = accessor(vrm, prim.indices, true).data;
+  const vc = P.length / 3;
+  // bind-pose world positions and one bone per vertex
+  const pos = new Float32Array(vc * 3), nrm = new Float32Array(vc * 3), bone = new Uint32Array(vc);
+  const v = new THREE.Vector3(), nv = new THREE.Vector3();
+  for (let i = 0; i < vc; i++) {
+    const acc = new Map();
+    const m = new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    for (let c = 0; c < 4; c++) {
+      const w = W[i * 4 + c]; if (w <= 0) continue;
+      const jm = jointMats[JN[i * 4 + c]].elements;
+      for (let e = 0; e < 16; e++) m.elements[e] += jm[e] * w;
+      const b = jointToBone[JN[i * 4 + c]];
+      acc.set(b, (acc.get(b) || 0) + w);
+    }
+    v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(m);
+    nv.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).transformDirection(m);
+    pos.set([v.x, v.y, v.z], i * 3); nrm.set([nv.x, nv.y, nv.z], i * 3);
+    bone[i] = [...acc.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  }
+  // simplify. Bone index is an attribute with a big weight so collapses stay inside one bone where possible.
+  const attrs = new Float32Array(vc * 6);
+  for (let i = 0; i < vc; i++) attrs.set([UV[i * 2], UV[i * 2 + 1], nrm[i * 3] * 0.3, nrm[i * 3 + 1] * 0.3, nrm[i * 3 + 2] * 0.3, bone[i]], i * 6);
+  let idx = I, err = 0;
+  for (const e of [0.01, 0.03, 0.08, 0.2, 1]) {
+    [idx, err] = MeshoptSimplifier.simplifyWithAttributes(I, pos, 3, attrs, 6, [1, 1, 1, 1, 1, 0.5], null, Math.min(I.length, tris * 3), e, []);
+    if (idx.length <= tris * 3 * 1.05) break;
+  }
+  if (idx.length > tris * 3 * 1.2) {
+    [idx] = [MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, tris * 3, 1)[0]];
+  }
+  // compact
+  const remap = new Map(); const keep = [];
+  const outIdx = new Uint16Array(idx.length);
+  for (let k = 0; k < idx.length; k++) {
+    let r = remap.get(idx[k]);
+    if (r === undefined) { r = keep.length; remap.set(idx[k], r); keep.push(idx[k]); }
+    outIdx[k] = r;
+  }
+  const n = keep.length;
+  const o = { pos: new Float32Array(n * 3), nrm: new Float32Array(n * 3), uv: new Float32Array(n * 2), col: new Float32Array(n * 4), joints: new Uint8Array(n * 4), weights: new Float32Array(n * 4), idx: outIdx };
+  keep.forEach((s, d) => {
+    o.pos.set(pos.subarray(s * 3, s * 3 + 3), d * 3);
+    const nn = new THREE.Vector3(...nrm.subarray(s * 3, s * 3 + 3)).normalize();
+    o.nrm.set([nn.x, nn.y, nn.z], d * 3);
+    o.uv.set([UV[s * 2], UV[s * 2 + 1]], d * 2);
+    o.joints[d * 4] = bone[s]; o.weights[d * 4] = 1;
+  });
+  // bake colours: each source triangle votes for its nearest output vertex on the same bone
+  const acc = new Float64Array(n * 4);
+  const cell = 0.04, grid = new Map();
+  const key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+  for (let d = 0; d < n; d++) {
+    const k = key(o.pos[d * 3], o.pos[d * 3 + 1], o.pos[d * 3 + 2]);
+    (grid.get(k) || grid.set(k, []).get(k)).push(d);
+  }
+  const nearest = (x, y, z, b) => {
+    let best = -1, bd = Infinity, bestAny = -1, bdAny = Infinity;
+    for (let r = 1; r <= 8 && best < 0; r *= 2) {
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (let k = -r; k <= r; k++) {
+        for (const d of grid.get(`${cx + i},${cy + j},${cz + k}`) || []) {
+          const dx = o.pos[d * 3] - x, dy = o.pos[d * 3 + 1] - y, dz = o.pos[d * 3 + 2] - z, dd = dx * dx + dy * dy + dz * dz;
+          if (dd < bdAny) { bdAny = dd; bestAny = d; }
+          if (o.joints[d * 4] === b && dd < bd) { bd = dd; best = d; }
+        }
+      }
+    }
+    return best >= 0 ? best : bestAny;
+  };
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    const area = new THREE.Vector3(pos[b * 3] - pos[a * 3], pos[b * 3 + 1] - pos[a * 3 + 1], pos[b * 3 + 2] - pos[a * 3 + 2])
+      .cross(new THREE.Vector3(pos[c * 3] - pos[a * 3], pos[c * 3 + 1] - pos[a * 3 + 1], pos[c * 3 + 2] - pos[a * 3 + 2])).length() * 0.5 + 1e-9;
+    const col = [0, 0, 0];
+    const us = [[UV[a * 2], UV[a * 2 + 1]], [UV[b * 2], UV[b * 2 + 1]], [UV[c * 2], UV[c * 2 + 1]]];
+    us.push([(us[0][0] + us[1][0] + us[2][0]) / 3, (us[0][1] + us[1][1] + us[2][1]) / 3]);
+    for (const [u, v] of us) { const s = sampleTex(tex, u, v); col[0] += SRGB2LIN(s[0]) / 4; col[1] += SRGB2LIN(s[1]) / 4; col[2] += SRGB2LIN(s[2]) / 4; }
+    // vote for the nearest output vertex of each corner (spreads colour over the triangle's neighbourhood)
+    for (const vi of [a, b, c]) {
+      const d = nearest(pos[vi * 3], pos[vi * 3 + 1], pos[vi * 3 + 2], bone[vi]);
+      if (d < 0) continue;
+      acc[d * 4] += col[0] * area; acc[d * 4 + 1] += col[1] * area; acc[d * 4 + 2] += col[2] * area; acc[d * 4 + 3] += area;
+    }
+  }
+  for (let d = 0; d < n; d++) {
+    let c = acc[d * 4 + 3] > 0 ? [acc[d * 4] / acc[d * 4 + 3], acc[d * 4 + 1] / acc[d * 4 + 3], acc[d * 4 + 2] / acc[d * 4 + 3]]
+      : sampleTex(tex, o.uv[d * 2], o.uv[d * 2 + 1]).map(SRGB2LIN);
+    // a touch more saturation and brightness: the N64 image is soft and vertex lighting darkens
+    const l = (c[0] + c[1] + c[2]) / 3;
+    c = c.map(x => Math.min(1, (l + (x - l) * 1.25) * 1.15));
+    o.col.set([c[0], c[1], c[2], 1], d * 4);
+  }
+  console.log(`  prim: ${I.length / 3} -> ${outIdx.length / 3} tris, ${n} verts`);
+  return o;
+}
+
+// ---------- textures ----------
+function makeTexture(imageIdx, file, size, colors) {
+  const raw = path.join(OUT, `_${file}.src.png`);
+  fs.writeFileSync(raw, imageBytes(vrm, imageIdx));
+  const dst = path.join(OUT, file);
+  execFileSync('magick', [raw, '-filter', 'Box', '-resize', `${size}x${size}!`, '-modulate', '105,115', '-dither', 'None', '-colors', String(colors), `PNG8:${dst}`]);
+  fs.unlinkSync(raw);
+  return file;
+}
+const texOfPrim = p => J.textures[J.materials[p.material].pbrMetallicRoughness.baseColorTexture.index].source;
+
+const prims = J.meshes[0].primitives;
+const geos = [convertPrim(prims[0], targetTris, texPixels(texOfPrim(prims[0])))];
+if (prims[1]) geos.push(convertPrim(prims[1], 24, texPixels(texOfPrim(prims[1]), 64)));
+// merge into one primitive / one material
+const merged = { pos: [], nrm: [], uv: [], col: [], joints: [], weights: [], idx: [] };
+for (const gm of geos) {
+  const base = merged.pos.length / 3;
+  for (const k of ['pos', 'nrm', 'uv', 'col', 'joints', 'weights']) merged[k].push(...gm[k]);
+  merged.idx.push(...Array.from(gm.idx, i => i + base));
+}
+const parts = [{ geo: {
+  pos: new Float32Array(merged.pos), nrm: new Float32Array(merged.nrm), uv: new Float32Array(merged.uv), col: new Float32Array(merged.col),
+  joints: new Uint8Array(merged.joints), weights: new Float32Array(merged.weights), idx: new Uint16Array(merged.idx),
+}, tex: null, size: 0 }];
+void makeTexture; void texSize;
+
+// ---------- animations ----------
+const VRM_PARENT = { // humanoid parent map (subset needed for kept + spine chain)
+  hips: null, spine: 'hips', chest: 'spine', upperChest: 'chest', neck: 'upperChest', head: 'neck',
+  leftUpperLeg: 'hips', leftLowerLeg: 'leftUpperLeg', leftFoot: 'leftLowerLeg', leftToes: 'leftFoot',
+  rightUpperLeg: 'hips', rightLowerLeg: 'rightUpperLeg', rightFoot: 'rightLowerLeg', rightToes: 'rightFoot',
+  leftShoulder: 'upperChest', leftUpperArm: 'leftShoulder', leftLowerArm: 'leftUpperArm', leftHand: 'leftLowerArm',
+  rightShoulder: 'upperChest', rightUpperArm: 'rightShoulder', rightLowerArm: 'rightUpperArm', rightHand: 'rightLowerArm',
+  leftEye: 'head', rightEye: 'head', jaw: 'head',
+};
+const modelHipsY = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]).y;
+
+function sampleTrack(times, values, n, t, quat) {
+  if (t <= times[0]) return values.slice(0, n);
+  const last = times.length - 1;
+  if (t >= times[last]) return values.slice(last * n, last * n + n);
+  let k = 0; while (times[k + 1] < t) k++;
+  const f = (t - times[k]) / (times[k + 1] - times[k]);
+  if (quat) {
+    const a = new THREE.Quaternion().fromArray(values, k * 4), b = new THREE.Quaternion().fromArray(values, (k + 1) * 4);
+    return a.slerp(b, f).toArray();
+  }
+  return Array.from({ length: n }, (_, c) => values[k * n + c] * (1 - f) + values[(k + 1) * n + c] * f);
+}
+
+function retarget(clipName) {
+  const va = readGLB(`${ENGINE}/animations/${clipName}.vrma`);
+  const VJ = va.json;
+  const vh = VJ.extensions.VRMC_vrm_animation.humanoid.humanBones;
+  const vParent = new Array(VJ.nodes.length).fill(-1);
+  VJ.nodes.forEach((n, i) => (n.children || []).forEach(c => (vParent[c] = i)));
+  const vLocal = VJ.nodes.map(n => new THREE.Matrix4().compose(new THREE.Vector3(...(n.translation || [0, 0, 0])), new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(n.scale || [1, 1, 1]))));
+  const vWorld = []; const vw = i => vWorld[i] || (vWorld[i] = vParent[i] < 0 ? vLocal[i].clone() : vw(vParent[i]).clone().multiply(vLocal[i]));
+  const vNodeRole = new Map(Object.entries(vh).map(([r, b]) => [b.node, r]));
+  const vHipsParentWorld = vParent[vh.hips.node] < 0 ? new THREE.Matrix4() : vw(vParent[vh.hips.node]);
+  const vHipsY = new THREE.Vector3().setFromMatrixPosition(vw(vh.hips.node)).y;
+  const anim = VJ.animations[0];
+  const tracks = { rot: new Map(), pos: null };
+  let duration = 0;
+  for (const ch of anim.channels) {
+    const role = vNodeRole.get(ch.target.node); if (!role) continue;
+    const s = anim.samplers[ch.sampler];
+    const times = accessor(va, s.input).data, vals = accessor(va, s.output).data;
+    duration = Math.max(duration, times[times.length - 1]);
+    if (ch.target.path === 'rotation') {
+      let pr = VRM_PARENT[role]; while (pr && !vh[pr]) pr = VRM_PARENT[pr];
+      const pw = pr ? rotOf(vw(vh[pr].node)) : rotOf(vHipsParentWorld);
+      const invW = rotOf(vw(ch.target.node)).invert();
+      const out = new Float32Array(vals.length);
+      for (let k = 0; k < vals.length / 4; k++) {
+        const q = new THREE.Quaternion().fromArray(vals, k * 4).premultiply(pw).multiply(invW);
+        out.set(q.toArray(), k * 4);
+      }
+      tracks.rot.set(role, { times, vals: out });
+    } else if (ch.target.path === 'translation' && role === 'hips') {
+      const out = new Float32Array(vals.length);
+      const sc = modelHipsY / vHipsY;
+      for (let k = 0; k < vals.length / 3; k++) {
+        const p = new THREE.Vector3().fromArray(vals, k * 3).applyMatrix4(vHipsParentWorld).multiplyScalar(sc);
+        out.set([p.x, p.y, p.z], k * 3);
+      }
+      tracks.pos = { times, vals: out };
+    }
+  }
+  const frames = Math.max(2, Math.round(duration * FPS) + 1);
+  const times = new Float32Array(frames);
+  const rot = order.map(() => new Float32Array(frames * 4));
+  const hipsPos = new Float32Array(frames * 3);
+  const restHipsWorld = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]);
+  for (let f = 0; f < frames; f++) {
+    const t = Math.min(duration, f / FPS); times[f] = t;
+    const locals = restLocal.map(m => m.clone());
+    for (const [role, b] of Object.entries(humanBones)) {
+      const node = b.node;
+      const tr = tracks.rot.get(role);
+      const qn = tr ? new THREE.Quaternion().fromArray(sampleTrack(tr.times, tr.vals, 4, t, true)) : new THREE.Quaternion();
+      const pw = parentOf[node] < 0 ? new THREE.Quaternion() : rotOf(restWorld[parentOf[node]]);
+      const q = qn.clone().multiply(pw).premultiply(pw.clone().invert()).multiply(restT[node].q);
+      let p = restT[node].p;
+      if (role === 'hips' && tracks.pos) {
+        const wp = new THREE.Vector3().fromArray(sampleTrack(tracks.pos.times, tracks.pos.vals, 3, t, false));
+        wp.x = restHipsWorld.x; wp.z = restHipsWorld.z; // keep clips in place; the game moves the character
+        p = parentOf[node] < 0 ? wp : wp.applyMatrix4(restWorld[parentOf[node]].clone().invert());
+      }
+      locals[node] = new THREE.Matrix4().compose(p, q, restT[node].s);
+    }
+    const w = worlds(locals);
+    order.forEach((node, bi) => {
+      const kp = nearestKept(parentOf[node]);
+      const local = kp < 0 ? w[node] : w[kp].clone().invert().multiply(w[node]);
+      const q = rotOf(local);
+      rot[bi].set(q.toArray(), f * 4);
+      if (node === hipsNode) hipsPos.set(new THREE.Vector3().setFromMatrixPosition(local).toArray(), f * 3);
+    });
+  }
+  console.log(`  clip ${clipName}: ${frames} frames, ${duration.toFixed(2)} s`);
+  return { name: clipName, times, rot, hipsPos };
+}
+
+// ---------- write GLB ----------
+const g = new GLBWriter();
+const j = g.json;
+j.scene = 0;
+j.nodes = [];
+// bone nodes, rest local relative to the nearest kept parent
+order.forEach(node => {
+  const kp = nearestKept(parentOf[node]);
+  const local = kp < 0 ? restWorld[node] : restWorld[kp].clone().invert().multiply(restWorld[node]);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); local.decompose(p, q, s);
+  j.nodes.push({ name: J.nodes[node].name.replace(/[^A-Za-z0-9_]/g, '_'), translation: p.toArray(), rotation: q.toArray() });
+});
+order.forEach((node, bi) => {
+  const kp = nearestKept(parentOf[node]);
+  if (kp >= 0) (j.nodes[boneIdx.get(kp)].children ||= []).push(bi);
+});
+const ibmOut = new Float32Array(order.length * 16);
+order.forEach((node, bi) => ibmOut.set(restWorld[node].clone().invert().toArray(), bi * 16));
+const meshNode = j.nodes.length;
+j.nodes.push({ name: outName, mesh: 0, skin: 0 });
+j.nodes.push({ name: 'Armature', children: [boneIdx.get(hipsNode)] });
+j.scenes = [{ nodes: [j.nodes.length - 1, meshNode] }];
+j.skins = [{ joints: order.map((_, i) => i), skeleton: boneIdx.get(hipsNode), inverseBindMatrices: g.addAccessor(ibmOut, 'MAT4') }];
+j.materials = parts.map((pt, i) => f3dMaterial(`${outName}_m${i}`, pt.tex, pt.size, pt.size));
+j.meshes = [{ name: outName, primitives: parts.map((pt, i) => {
+  const o = pt.geo;
+  const mn = [0, 1, 2].map(c => Math.min(...o.pos.filter((_, k) => k % 3 === c)));
+  const mx = [0, 1, 2].map(c => Math.max(...o.pos.filter((_, k) => k % 3 === c)));
+  return {
+    attributes: {
+      POSITION: g.addAccessor(o.pos, 'VEC3', { min: mn, max: mx }),
+      NORMAL: g.addAccessor(o.nrm, 'VEC3'),
+      COLOR_0: g.addAccessor(o.col, 'VEC4'),
+      JOINTS_0: g.addAccessor(o.joints, 'VEC4'),
+      WEIGHTS_0: g.addAccessor(o.weights, 'VEC4'),
+    },
+    indices: g.addAccessor(o.idx, 'SCALAR'),
+    material: i,
+  };
+}) }];
+j.animations = clips.map(c => retarget(c)).map(a => {
+  const tIn = g.addAccessor(a.times, 'SCALAR', { min: [a.times[0]], max: [a.times[a.times.length - 1]] });
+  const samplers = [], channels = [];
+  order.forEach((node, bi) => {
+    samplers.push({ input: tIn, output: g.addAccessor(a.rot[bi], 'VEC4'), interpolation: 'LINEAR' });
+    channels.push({ sampler: samplers.length - 1, target: { node: bi, path: 'rotation' } });
+  });
+  samplers.push({ input: tIn, output: g.addAccessor(a.hipsPos, 'VEC3'), interpolation: 'LINEAR' });
+  channels.push({ sampler: samplers.length - 1, target: { node: boneIdx.get(hipsNode), path: 'translation' } });
+  return { name: a.name, samplers, channels };
+});
+g.write(path.join(OUT, `${outName}.glb`));
+console.log(`wrote assets/${outName}.glb`);
