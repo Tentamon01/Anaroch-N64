@@ -2,10 +2,10 @@
 #pragma once
 #include <stdint.h>
 
-#define AREA_W 32
-#define AREA_H 32
+#define GY_W 32
+#define GY_H 32
 
-static const uint8_t area_grid[AREA_W * AREA_H] = {
+static const uint8_t gy_grid[GY_W * GY_H] = {
   1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
   1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
   1,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,1,
@@ -40,8 +40,8 @@ static const uint8_t area_grid[AREA_W * AREA_H] = {
   1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
 };
 
-#define AREA_LIGHTS 6
-static const float area_lights[AREA_LIGHTS][3] = {
+#define GY_LIGHTS 6
+static const float gy_lights[GY_LIGHTS][3] = {
   {-4.50f, 1.60f, -6.50f},
   {4.50f, 1.60f, -6.50f},
   {-3.50f, 1.60f, 14.50f},
@@ -50,8 +50,8 @@ static const float area_lights[AREA_LIGHTS][3] = {
   {12.50f, 1.60f, 2.50f},
 };
 
-#define AREA_SPAWNS 10
-static const float area_spawns[AREA_SPAWNS][2] = {
+#define GY_SPAWNS 10
+static const float gy_spawns[GY_SPAWNS][2] = {
   {-7.50f, -3.50f},
   {8.50f, -3.50f},
   {-9.50f, 6.50f},
@@ -64,4 +64,6 @@ static const float area_spawns[AREA_SPAWNS][2] = {
   {10.50f, -8.50f},
 };
 
-static const float area_start[2] = {0.0f, 13.50f};
+static const float gy_start[2] = {0.0f, 13.50f};
+static const float gy_gate[4] = {-2.00f, 15.10f, 2.00f, 18.00f};      // x0 z0 x1 z1: walking in here leaves for the town
+static const float gy_arrive[2] = {0.0f, 13.80f};      // where you stand when you come from the town

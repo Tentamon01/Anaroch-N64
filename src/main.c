@@ -7,6 +7,7 @@
 #include <t3d/t3dmodel.h>
 #include <t3d/t3dskeleton.h>
 #include <t3d/t3danim.h>
+#include "area_town.h"
 #include "area_graveyard.h"
 #include "sfx_list.h"
 #include "ost_list.h"
@@ -54,19 +55,51 @@ static const resolution_t resMid = { .width = 512, .height = 384, .interlaced = 
 // font styles
 enum { FS_WHITE, FS_RED, FS_GOLD, FS_GREEN, FS_GREY };
 
+// ---------------------------------------------------------------- the places of the game
+typedef struct { float x0, z0, x1, z1; int dest; float ax, az, arot; } Gate;   // walking into the box leaves for `dest`
+typedef struct {
+  const char *name, *song;
+  int w, h; const uint8_t *grid;
+  int nLights; const float (*lights)[3];
+  int nSpawns; const float (*spawns)[2];
+  float start[2];
+  int nGates; Gate gates[2];
+  T3DModel *model;
+} Area;
+enum { AREA_TOWN, AREA_GRAVEYARD, AREA_COUNT };
+static Area areas[AREA_COUNT];
+static const Area *A;          // the place the hero is in
+static int areaId = AREA_TOWN;
+
+static void areas_init(void) {
+  areas[AREA_TOWN] = (Area){
+    .name = "STORMREACH KEEP", .song = "town", .w = TN_W, .h = TN_H, .grid = tn_grid,
+    .nLights = TN_LIGHTS, .lights = tn_lights, .nSpawns = 0, .spawns = NULL,
+    .start = { tn_start[0], tn_start[1] },
+    .nGates = 1, .gates = {{ tn_gate[0], tn_gate[1], tn_gate[2], tn_gate[3], AREA_GRAVEYARD, gy_arrive[0], gy_arrive[1], T3D_PI }},
+  };
+  areas[AREA_GRAVEYARD] = (Area){
+    .name = "THE GRAVEYARD", .song = "graveyard", .w = GY_W, .h = GY_H, .grid = gy_grid,
+    .nLights = GY_LIGHTS, .lights = gy_lights, .nSpawns = GY_SPAWNS, .spawns = gy_spawns,
+    .start = { gy_start[0], gy_start[1] },
+    .nGates = 1, .gates = {{ gy_gate[0], gy_gate[1], gy_gate[2], gy_gate[3], AREA_TOWN, tn_arrive[0], tn_arrive[1], T3D_PI / 2 }},
+  };
+  A = &areas[AREA_TOWN];
+}
+
 // ---------------------------------------------------------------- helpers
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float frand(void) { return (float)(rand() & 0xFFFF) / 65535.0f; }
 static float wrap_angle(float a) { while (a > T3D_PI) a -= 2 * T3D_PI; while (a < -T3D_PI) a += 2 * T3D_PI; return a; }
 
 static bool solid_cell(int cx, int cz) {
-  if (cx < 0 || cz < 0 || cx >= AREA_W || cz >= AREA_H) return true;
-  return area_grid[cz * AREA_W + cx] != 0;
+  if (cx < 0 || cz < 0 || cx >= A->w || cz >= A->h) return true;
+  return A->grid[cz * A->w + cx] != 0;
 }
 static bool solid_at(float x, float z, float r) {
   for (int i = 0; i < 4; i++) {
     float px = x + ((i & 1) ? r : -r), pz = z + ((i & 2) ? r : -r);
-    if (solid_cell((int)floorf(px + AREA_W / 2), (int)floorf(pz + AREA_H / 2))) return true;
+    if (solid_cell((int)floorf(px + A->w / 2), (int)floorf(pz + A->h / 2))) return true;
   }
   return false;
 }
@@ -248,6 +281,7 @@ static __attribute__((unused)) float dist2(const Actor *a, const Actor *b) { flo
 // ---------------------------------------------------------------- game state
 static Actor hero;
 static Actor ghouls[MAX_GHOULS];
+static int ghoulCount = 0;      // how many are in play: none in the town
 static int gameMode = 0; // 0 title, 1 play, 2 dead
 static int kills = 0, gold = 0, potions = 1, xp = 0;
 static float regenTimer = 0;
@@ -291,9 +325,9 @@ static void drop_spawn(int type, int amount, float x, float z) {
 static void ghoul_spawn(Actor *g) {
   // pick a spawn point that is not close to the hero
   for (int tries = 0; tries < 16; tries++) {
-    int i = rand() % AREA_SPAWNS;
-    float dx = area_spawns[i][0] - hero.x, dz = area_spawns[i][1] - hero.z;
-    if (dx * dx + dz * dz > 64.0f || tries == 15) { g->x = area_spawns[i][0]; g->z = area_spawns[i][1]; break; }
+    int i = rand() % A->nSpawns;
+    float dx = A->spawns[i][0] - hero.x, dz = A->spawns[i][1] - hero.z;
+    if (dx * dx + dz * dz > 64.0f || tries == 15) { g->x = A->spawns[i][0]; g->z = A->spawns[i][1]; break; }
   }
   // ghouls keep pace with the hero: their level follows the hero's, with a little spread
   g->level = hero.level + (rand() % 3) - 1; if (g->level < 1) g->level = 1;
@@ -302,19 +336,40 @@ static void ghoul_spawn(Actor *g) {
   t3d_skeleton_reset(&g->rig.skel);
 }
 
-static void hero_place(void) {
-  hero.x = area_start[0]; hero.z = area_start[1]; hero.rot = T3D_PI; // facing north
-  hero.hp = hero.maxHp; hero.flash = 0;
-  actor_set_state(&hero, ST_IDLE);
+static bool camSnap = true;        // the camera jumps to the hero (after a change of place)
+static float areaBanner = 0;       // the name of the place, shown for a few seconds after arriving
+
+// the hero stands at (x, z) in area `id`, facing `rot`
+static void enter_area(int id, float x, float z, float rot) {
+  areaId = id; A = &areas[id];
+  hero.x = x; hero.z = z; hero.rot = rot; hero.flash = 0;
+  if (hero.state != ST_DEAD) actor_set_state(&hero, ST_IDLE);
   t3d_skeleton_reset(&hero.rig.skel);
-  for (int i = 0; i < MAX_GHOULS; i++) ghoul_spawn(&ghouls[i]);
+  ghoulCount = A->nSpawns ? MAX_GHOULS : 0;
+  for (int i = 0; i < ghoulCount; i++) ghoul_spawn(&ghouls[i]);
   for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
+  for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
+  camSnap = true; areaBanner = 3.0f;
+  music_play(A->song);
 }
-// a new game: level 1, nothing in the pockets
+// the hero rises again in the town, whole
+static void respawn(void) {
+  hero.hp = hero.maxHp; hero.state = ST_IDLE;
+  enter_area(AREA_TOWN, areas[AREA_TOWN].start[0], areas[AREA_TOWN].start[1], T3D_PI);
+}
+// a new game: level 1, nothing in the pockets, in the town
 static void new_game(void) {
-  hero.level = 1; hero.maxHp = 100; xp = 0; gold = 0; potions = 1; kills = 0;
-  hero_place();
+  hero.level = 1; hero.maxHp = 100; hero.hp = 100; xp = 0; gold = 0; potions = 1; kills = 0;
+  respawn();
+#ifdef START_GY
+  enter_area(AREA_GRAVEYARD, areas[AREA_GRAVEYARD].start[0], areas[AREA_GRAVEYARD].start[1], T3D_PI);   // test: start in the graveyard
+#endif
 }
+
+// walking through a gate: fade to black, change place, fade back in
+static int travelGate = -1;        // the gate being walked through (-1: none)
+static float fade = 0;             // 0 clear .. 1 black
+static int fadeDir = 0;
 
 // ---------------------------------------------------------------- combat
 static void gain_xp(int amount) {
@@ -401,7 +456,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
       hero.dealt = true;
       float fx = sinf(hero.rot), fz = cosf(hero.rot);
       bool landed = false, anyCrit = false;
-      for (int i = 0; i < MAX_GHOULS; i++) {
+      for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
         if (!alive(g)) continue;
         float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
@@ -425,6 +480,13 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     else if (!t3d_anim_is_playing(&hero.rig.attack) || (t > 0.9f && mag > 0)) hero.state = ST_IDLE;
   } else if (hero.state == ST_HIT) {
     if (!t3d_anim_is_playing(&hero.rig.hit) || hero.stateTime > 0.25f) hero.state = ST_IDLE;
+  }
+
+  if (fadeDir == 0 && gameMode == 1) {
+    for (int gi = 0; gi < A->nGates; gi++) {
+      const Gate *g = &A->gates[gi];
+      if (hero.x > g->x0 && hero.x < g->x1 && hero.z > g->z0 && hero.z < g->z1) { travelGate = gi; fadeDir = 1; }
+    }
   }
 
   regenTimer += dt;
@@ -517,7 +579,7 @@ static void ghoul_update(Actor *g, float dt) {
 static void separate(void) {
   Actor *all[MAX_GHOULS + 1]; int n = 0;
   all[n++] = &hero;
-  for (int i = 0; i < MAX_GHOULS; i++) if (alive(&ghouls[i])) all[n++] = &ghouls[i];
+  for (int i = 0; i < ghoulCount; i++) if (alive(&ghouls[i])) all[n++] = &ghouls[i];
   for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
     float dx = all[j]->x - all[i]->x, dz = all[j]->z - all[i]->z, d2 = dx * dx + dz * dz;
     if (d2 < 0.6f * 0.6f && d2 > 1e-6f) {
@@ -545,7 +607,7 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 #endif
   if (hero.hp < hero.maxHp * 0.35f && potions > 0 && fmodf(t, 0.5f) < 0.04f) pressed->z = 1;
   Actor *best = NULL; float bd = 1e9f;
-  for (int i = 0; i < MAX_GHOULS; i++) {
+  for (int i = 0; i < ghoulCount; i++) {
     Actor *g = &ghouls[i];
     if (!alive(g)) continue;
     float d = dist2(g, &hero); if (d < bd) { bd = d; best = g; }
@@ -553,7 +615,12 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   float tx, tz;
   Drop *loot = NULL;
   for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on && drops[i].t > 0.4f && (drops[i].type == DROP_GOLD || potions < MAX_POTIONS)) loot = &drops[i];
-  if (best && bd < 3.0f * 3.0f) { tx = best->x; tz = best->z; }
+  bool toGate = ghoulCount == 0;
+#ifdef AUTOPLAY_TRAVEL
+  if (t > 25.0f) toGate = true;                  // from the fields back to the town
+#endif
+  if (toGate) { const Gate *g = &A->gates[0]; tx = (g->x0 + g->x1) / 2; tz = (g->z0 + g->z1) / 2; }
+  else if (best && bd < 3.0f * 3.0f) { tx = best->x; tz = best->z; }
   else if (loot) { tx = loot->x; tz = loot->z; }
   else if (best && bd < 10.0f * 10.0f) { tx = best->x; tz = best->z; }
   else { tx = wp[w][0]; tz = wp[w][1]; float dx = tx - hero.x, dz = tz - hero.z; if (dx * dx + dz * dz < 1.0f) w = (w + 1) % 6; }
@@ -676,23 +743,27 @@ int main(void) {
   rdpq_text_register_font(hudFont, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
+  areas_init();
   music_play("title");
   sfx_init();
 
   // ---- models
-  T3DModel *mArea = t3d_model_load("rom:/graveyard.t3dm");
+  areas[AREA_TOWN].model = t3d_model_load("rom:/town.t3dm");
+  areas[AREA_GRAVEYARD].model = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
   T3DModel *mGhoul = t3d_model_load("rom:/ghoul.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
 
-  // the area is drawn per object (chunk) so off-screen chunks are skipped
-  T3DModelIter it = t3d_model_iter_create(mArea, T3D_CHUNK_TYPE_OBJECT);
-  while (t3d_model_iter_next(&it)) {
-    rspq_block_begin();
-    t3d_model_draw_object(it.object, NULL);
-    it.object->userBlock = rspq_block_end();
+  // the areas are drawn per object (chunk) so off-screen chunks are skipped
+  for (int a = 0; a < AREA_COUNT; a++) {
+    T3DModelIter it = t3d_model_iter_create(areas[a].model, T3D_CHUNK_TYPE_OBJECT);
+    while (t3d_model_iter_next(&it)) {
+      rspq_block_begin();
+      t3d_model_draw_object(it.object, NULL);
+      it.object->userBlock = rspq_block_end();
+    }
   }
 
   actor_alloc(&hero);
@@ -749,10 +820,10 @@ int main(void) {
 #endif
     if (gameMode == 0) {
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (pressed.start || pressed.a) { gameMode = 1; music_play("graveyard"); }
+      else if (pressed.start || pressed.a) { gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
-      if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { hero_place(); gameMode = 1; } // rise again, keep level and gold
+      if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { respawn(); gameMode = 1; } // rise again in the town, keep level and gold
       pressed = (joypad_buttons_t){0};
     }
 
@@ -762,12 +833,23 @@ int main(void) {
       continue;
     }
 
+    if (fadeDir != 0) {
+      in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
+      fade += fadeDir * realDt * 4.0f;
+      if (fadeDir > 0 && fade >= 1.0f) {
+        fade = 1.0f; fadeDir = -1;
+        const Gate g = A->gates[travelGate];
+        enter_area(g.dest, g.ax, g.az, g.arot);
+      } else if (fadeDir < 0 && fade <= 0.0f) { fade = 0; fadeDir = 0; }
+    }
+    if (areaBanner > 0) areaBanner -= realDt;
+
     // hit-stop: the world pauses for a few frames when a blow lands
     float dt = realDt;
     if (hitstop > 0) { hitstop -= realDt; dt = 0; }
 
     hero_update(dt, in, pressed);
-    for (int i = 0; i < MAX_GHOULS; i++) ghoul_update(&ghouls[i], gameMode == 0 ? 0 : dt);
+    for (int i = 0; i < ghoulCount; i++) ghoul_update(&ghouls[i], gameMode == 0 ? 0 : dt);
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
@@ -777,7 +859,8 @@ int main(void) {
 
     // ---- camera: follows the hero smoothly from a fixed angle, with a little shake on impacts
     T3DVec3 want = {{hero.x * U, 0.8f * U, hero.z * U}};
-    t3d_vec3_lerp(&camTarget, &camTarget, &want, clampf(realDt * 6.0f, 0, 1));
+    if (camSnap) { camTarget = want; camSnap = false; }
+    else t3d_vec3_lerp(&camTarget, &camTarget, &want, clampf(realDt * 6.0f, 0, 1));
     shake = fmaxf(0, shake - realDt * 0.6f);
     T3DVec3 target = {{camTarget.v[0] + (frand() - 0.5f) * shake * U * 2, camTarget.v[1] + (frand() - 0.5f) * shake * U * 2, camTarget.v[2]}};
     float cd = CAM_DIST * U;
@@ -790,7 +873,7 @@ int main(void) {
     t3d_viewport_look_at(&viewport, &camPos, &target, &(T3DVec3){{0, 1, 0}});
 
     actor_matrix(&hero, fb, 0);
-    for (int i = 0; i < MAX_GHOULS; i++) {
+    for (int i = 0; i < ghoulCount; i++) {
       Actor *g = &ghouls[i];
       float sink = g->state == ST_GONE ? clampf(g->stateTime * 0.4f, 0, 2.0f) : 0; // the dead sink into the earth
       actor_matrix(g, fb, sink);
@@ -829,7 +912,7 @@ int main(void) {
     {
       T3DFrustum frustum = viewport.viewFrustum;
       T3DModelState state = t3d_model_state_create();
-      T3DModelIter iter = t3d_model_iter_create(mArea, T3D_CHUNK_TYPE_OBJECT);
+      T3DModelIter iter = t3d_model_iter_create(A->model, T3D_CHUNK_TYPE_OBJECT);
       while (t3d_model_iter_next(&iter)) {
         if (!t3d_frustum_vs_aabb_s16(&frustum, iter.object->aabbMin, iter.object->aabbMax)) continue;
         t3d_model_draw_material(iter.object->material, &state);
@@ -841,16 +924,16 @@ int main(void) {
     // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
     t3d_light_set_ambient(colAmbient);
     t3d_light_set_directional(0, colMoon, &moonDir);
-    int order[AREA_LIGHTS]; float dist[AREA_LIGHTS];
-    for (int i = 0; i < AREA_LIGHTS; i++) {
-      float dx = area_lights[i][0] - hero.x, dz = area_lights[i][2] - hero.z;
+    int order[8]; float dist[8];
+    for (int i = 0; i < A->nLights; i++) {
+      float dx = A->lights[i][0] - hero.x, dz = A->lights[i][2] - hero.z;
       dist[i] = dx * dx + dz * dz; order[i] = i;
     }
-    for (int i = 0; i < AREA_LIGHTS; i++) for (int j = i + 1; j < AREA_LIGHTS; j++)
+    for (int i = 0; i < A->nLights; i++) for (int j = i + 1; j < A->nLights; j++)
       if (dist[order[j]] < dist[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
-    int nl = AREA_LIGHTS < POINT_LIGHTS ? AREA_LIGHTS : POINT_LIGHTS;
+    int nl = A->nLights < POINT_LIGHTS ? A->nLights : POINT_LIGHTS;
     for (int i = 0; i < nl; i++) {
-      const float *l = area_lights[order[i]];
+      const float *l = A->lights[order[i]];
       float fl = 0.85f + 0.15f * sinf(time * 13.0f + order[i] * 2.1f) * sinf(time * 7.3f + order[i]);
       uint8_t c[4] = {255, (uint8_t)(150 * fl), (uint8_t)(60 * fl), 0xFF};
       t3d_light_set_point(1 + i, c, &(T3DVec3){{l[0] * U, l[1] * U, l[2] * U}}, 6.5f * U * fl, false);
@@ -877,7 +960,7 @@ int main(void) {
     rspq_block_run(dplHero);
     t3d_matrix_pop(1);
 
-    for (int i = 0; i < MAX_GHOULS; i++) {
+    for (int i = 0; i < ghoulCount; i++) {
       Actor *g = &ghouls[i];
       if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
       if (!ON_SCREEN(g->x, g->z)) continue;
@@ -892,7 +975,7 @@ int main(void) {
     // blob shadows (blended, drawn last)
     rdpq_set_prim_color(RGBA32(0, 0, 0, 110));
     t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
-    for (int i = 0; i < MAX_GHOULS; i++) {
+    for (int i = 0; i < ghoulCount; i++) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
     }
@@ -923,6 +1006,15 @@ int main(void) {
     text(potions ? FS_RED : FS_GREY, 228, 220, "POTION %d", potions);
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 
+    if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);
+    if (fade > 0.001f) {   // the black of a change of place
+      rdpq_set_mode_standard();
+      rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+      rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+      rdpq_set_prim_color(RGBA32(0, 0, 0, (uint8_t)(clampf(fade, 0, 1) * 255)));
+      rdpq_fill_rectangle(0, 0, display_get_width(), display_get_height());
+      rdpq_mode_blender(0);
+    }
     if (gameMode == 0) {
       text_c(FS_WHITE, 92, "A N A R O C H");
       text_c(FS_GREY, 108, "the graveyard gate");

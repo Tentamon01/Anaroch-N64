@@ -61,3 +61,13 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   `src/ost_list.h`; already converted songs are skipped. The ROM is about 60 MB.
 - Title screen: L opens the sound test (stick or D-pad choose, A play, Z stop, L/R jump ten songs, B back).
 - Test builds: `-DAUTOPLAY_SOUND` opens the sound test by itself; `-DMUSIC_MIDI` plays the MIDI files through the sampled SoundFonts instead.
+
+## Areas
+- **Stormreach Keep** (the town; the hero starts here) is built from the ORIGINAL game's own map: `tools/export_town.mts` runs its generator
+  (`buildTown`, with the engine's tsx) and `tools/build_town.mjs` turns the map into `assets/town.glb` (stone houses with lit windows, the
+  wall, plaza, pines, cliffs, the iron spire, torches, the pond) and `src/area_town.h` (collision, lights, spawn, gate). 80x68 tiles, 1 tile = 1 m.
+- **The Graveyard** is the town's field. The west gate of the keep leads to its south gate and back, with a fade to black.
+- Each area has its own collision grid, lights, spawn points and song (`areas_init` in `src/main.c`). The town has no enemies.
+  Songs: the town plays Ashen Hollow v2, the graveyard the Stormreach Fields song (as in the original game).
+- Dying brings the hero back to the town (level and gold kept).
+- Test builds: `-DSTART_GY` starts in the graveyard, `-DAUTOPLAY_TRAVEL` makes the autoplay hero walk to the town gate, fight, and come back.
