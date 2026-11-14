@@ -16,13 +16,17 @@ assets_mp3 = $(wildcard assets/music/*.mp3)
 assets_sfx = $(wildcard assets/sfx/*.wav)
 assets_mid = $(wildcard assets/music/*.mid)
 assets_sf2 = $(wildcard assets/sf2/*.sf2)
+assets_ttf = $(wildcard assets/*.ttf)
+assets_ost = $(wildcard filesystem/ost_*.wav64)   # made by tools/build_ost.mjs (the sound test songs)
 
 assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
               $(addprefix filesystem/,$(notdir $(assets_png:%.png=%.sprite))) \
               $(addprefix filesystem/,$(notdir $(assets_mp3:%.mp3=%.wav64))) \
               $(addprefix filesystem/,$(notdir $(assets_sfx:%.wav=%.wav64))) \
               $(addprefix filesystem/,$(notdir $(assets_mid:%.mid=%.mid64))) \
-              $(addprefix filesystem/,$(notdir $(assets_sf2:%.sf2=%.sf64)))
+              $(addprefix filesystem/,$(notdir $(assets_sf2:%.sf2=%.sf64))) \
+              $(addprefix filesystem/,$(notdir $(assets_ttf:%.ttf=%.font64))) \
+              $(assets_ost)
 
 all: $(PROJECT_NAME).z64
 
@@ -40,12 +44,17 @@ filesystem/%.sprite: assets/%.png
 filesystem/%.wav64: assets/music/%.mp3
 	@mkdir -p $(dir $@)
 	@echo "    [MUSIC] $@"
-	$(N64_AUDIOCONV) --wav-mono --wav-resample 22050 --wav-compress 1 -o filesystem "$<"
+	$(N64_AUDIOCONV) --wav-resample 32000 --wav-compress ulc,mode=abr,bitrate=128 --wav-loop true -o filesystem "$<"
 
 filesystem/%.wav64: assets/sfx/%.wav
 	@mkdir -p $(dir $@)
 	@echo "    [SFX] $@"
 	$(N64_AUDIOCONV) --wav-compress 1 -o filesystem "$<"
+
+filesystem/%.font64: assets/%.ttf
+	@mkdir -p $(dir $@)
+	@echo "    [FONT] $@"
+	$(N64_MKFONT) -s 17 -o filesystem "$<"
 
 filesystem/%.mid64: assets/music/%.mid
 	@mkdir -p $(dir $@)
@@ -65,7 +74,8 @@ $(PROJECT_NAME).z64: N64_ROM_SAVETYPE = eeprom4k
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 
 clean:
-	rm -rf $(BUILD_DIR) *.z64 filesystem
+	rm -rf $(BUILD_DIR) *.z64
+	find filesystem -type f ! -name "ost_*" -delete 2>/dev/null || true
 
 -include $(wildcard $(BUILD_DIR)/*.d)
 

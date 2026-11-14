@@ -9,6 +9,7 @@
 #include <t3d/t3danim.h>
 #include "area_graveyard.h"
 #include "sfx_list.h"
+#include "ost_list.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
@@ -22,8 +23,26 @@
 #ifndef POINT_LIGHTS
 #define POINT_LIGHTS 1       // nearest braziers lit per frame (each costs RSP time on every vertex)
 #endif
+#ifdef RES_MID
+static const resolution_t resMid = { .width = 512, .height = 384, .interlaced = INTERLACE_HALF };
+#define DISPLAY_RES resMid                          // a step between 320x240 and 640x480
+#endif
+#ifndef DISPLAY_RES
+#ifdef LOWRES
+#define DISPLAY_RES RESOLUTION_320x240              // fits a plain 4 MB console
+#else
+#define DISPLAY_RES RESOLUTION_640x480              // sharp, but the frame buffers need the Expansion Pak
+#endif
+#endif
+#ifndef DISPLAY_FILTER
+#define DISPLAY_FILTER FILTERS_DISABLED             // no video blur; FILTERS_RESAMPLE_ANTIALIAS_DEDITHER is the soft look
+#endif
 #ifndef AA_MODE
-#define AA_MODE AA_REDUCED
+#ifdef LOWRES
+#define AA_MODE AA_REDUCED       // smooths the jagged edges of the 320x240 picture
+#else
+#define AA_MODE AA_NONE          // at 640x480 the edges are fine, and the RDP time is saved (30 FPS needs it)
+#endif
 #endif
 
 // animation speeds of the clips at 1x, in metres per second (matched so the feet do not slide)
@@ -70,7 +89,11 @@ static void steer(float x, float z, float *dx, float *dz, int *side) {
 
 // ---------------------------------------------------------------- sound
 // Mixer channels: 0..MUSIC_VOICES-1 belong to the MIDI synth, the next SFX_VOICES to sound effects.
+#ifdef MUSIC_MIDI
 #define MUSIC_VOICES 24
+#else
+#define MUSIC_VOICES 2
+#endif
 #define SFX_VOICES   8
 #define MASTER_VOLUME 0.6f  // overall mix level, keeps the sum of all voices from clipping
 #define SFX_MASTER    0.5f  // effects relative to the music
@@ -87,15 +110,20 @@ static void sfx_play(int id, float vol) {
   sfxChannel = (sfxChannel + 1) % SFX_VOICES;
 }
 
-// Music: the user's MIDI songs played by libdragon's SoundFont synth. Every song has its own SoundFont,
-// sampled from the Mixcraft instruments that song uses (tools/sampling_mx9.mjs, tools/build_sf2.mjs).
+// Music. By default the original recordings from Mixcraft are streamed from the cartridge as Opus
+// (so the songs sound exactly like in the web game, reverb and stereo included). The alternative, built
+// with -DMUSIC_MIDI, plays the MIDI files through SoundFonts sampled from the Mixcraft instruments
+// (tools/sampling_mx9.mjs, tools/build_sf2.mjs): much smaller and adaptable, but not the same sound.
+#ifdef MUSIC_MIDI
 static sf64_bank_t *musicBank;
 static sf64_synth_t *musicSynth;
 static mid64player_t *musicSong;
 static const char *musicCurrent;
 
-static void music_play(const char *midi, const char *bank) {
-  if (musicCurrent && strcmp(musicCurrent, midi) == 0) return;
+static void music_play(const char *name) {
+  if (musicCurrent && strcmp(musicCurrent, name) == 0) return;
+  char mid[48], bank[48];
+  snprintf(mid, sizeof mid, "rom:/%s.mid64", name); snprintf(bank, sizeof bank, "rom:/%s.sf64", name);
   if (musicSong) { mid64player_stop(musicSong); mid64player_close(musicSong); musicSong = NULL; }
   if (musicSynth) { sf64_synth_close(musicSynth); musicSynth = NULL; }
   if (musicBank) { sf64_close(musicBank); musicBank = NULL; }
@@ -106,11 +134,32 @@ static void music_play(const char *midi, const char *bank) {
   // notes pitched far above their sample need more than the output rate (as libdragon's audioplayer does)
   for (int c = 0; c < MUSIC_VOICES; c++) mixer_ch_set_limits(c, 0, 96000, 0);
   sf64_synth_set_channels(musicSynth, 0, MUSIC_VOICES, MIXER_PRIORITY_MUSIC);
-  musicSong = mid64player_load(midi);
+  musicSong = mid64player_load(mid);
   mid64player_set_loop(musicSong, true);
   mid64player_play(musicSong, sf64_synth_midi_target(musicSynth));
-  musicCurrent = midi;
+  musicCurrent = name;
 }
+#else
+static wav64_t musicWav;
+static bool musicOpen;
+static char musicCurrent[32];
+
+static void music_stop(void) {
+  if (musicOpen) { mixer_ch_stop(0); mixer_ch_stop(1); wav64_close(&musicWav); musicOpen = false; }
+  musicCurrent[0] = 0;
+}
+static void music_play(const char *name) {
+  if (strcmp(musicCurrent, name) == 0) return;
+  char fn[48]; snprintf(fn, sizeof fn, "rom:/%s.wav64", name);
+  music_stop();
+  wav64_open(&musicWav, fn);
+  wav64_set_loop(&musicWav, true);
+  wav64_play(&musicWav, 0);              // a stereo stream takes channels 0 and 1
+  mixer_ch_set_vol(0, 1.0f, 1.0f);
+  musicOpen = true;
+  strncpy(musicCurrent, name, sizeof musicCurrent - 1);
+}
+#endif
 // plays one of `count` variants starting at `first`
 static void sfx_var(int first, int count, float vol) { sfx_play(first + rand() % count, vol); }
 
@@ -523,7 +572,12 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 #endif
 
 // ---------------------------------------------------------------- HUD
+// The HUD is laid out for a 320x240 screen; hs scales it to the real resolution.
+#define FONT_HUD 2
+static float hs = 1.0f;
+static int hudFont = FONT_BUILTIN_DEBUG_MONO;
 static void hud_bar(int x, int y, int w, int h, float f, color_t c) {
+  x *= hs; y *= hs; w *= hs; h *= hs;
   rdpq_set_prim_color(RGBA32(10, 8, 8, 255));
   rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
   rdpq_set_prim_color(RGBA32(40, 24, 20, 255));
@@ -531,9 +585,64 @@ static void hud_bar(int x, int y, int w, int h, float f, color_t c) {
   rdpq_set_prim_color(c);
   rdpq_fill_rectangle(x, y, x + (int)(w * clampf(f, 0, 1)), y + h);
 }
-static void text(int style, int x, int y, const char *fmt, ...) {
-  char buf[64]; va_list va; va_start(va, fmt); vsnprintf(buf, sizeof buf, fmt, va); va_end(va);
-  rdpq_text_print(&(rdpq_textparms_t){ .style_id = style }, FONT_BUILTIN_DEBUG_MONO, x, y, buf);
+static void text_raw(int style, int x, int y, const char *fmt, ...) {      // real screen pixels
+  char buf[96]; va_list va; va_start(va, fmt); vsnprintf(buf, sizeof buf, fmt, va); va_end(va);
+  rdpq_text_print(&(rdpq_textparms_t){ .style_id = style }, hudFont, x, y, buf);
+}
+#define text(style, x, y, ...) text_raw(style, (int)((x) * hs), (int)((y) * hs), __VA_ARGS__)
+static void text_c(int style, int y, const char *fmt, ...) {               // centred, y in 240-line units
+  char buf[96]; va_list va; va_start(va, fmt); vsnprintf(buf, sizeof buf, fmt, va); va_end(va);
+  rdpq_text_print(&(rdpq_textparms_t){ .style_id = style, .width = display_get_width(), .align = ALIGN_CENTER },
+                  hudFont, 0, (int)(y * hs), buf);
+}
+
+// ---------------------------------------------------------------- sound test
+// Every finished song of the game, played from the cartridge. Up/down (stick or D-pad) choose,
+// A plays, Z stops, L/R jump ten songs, B goes back.
+static int stSel = 0, stPlaying = -1;
+static float stPlayTime = 0, stRepeat = 0;
+
+static bool soundtest_frame(float dt, joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held) {
+  stRepeat -= dt;
+  bool up = held.d_up || in.stick_y > 40, down = held.d_down || in.stick_y < -40;
+  int move = 0;
+  if ((up || down) && stRepeat <= 0) { move = down ? 1 : -1; stRepeat = 0.14f; }
+  if (!up && !down) stRepeat = 0;
+  if (pressed.l) move = -10;
+  if (pressed.r) move = 10;
+  if (move) {
+    stSel += move;
+    if (abs(move) > 1) stSel = (int)clampf((float)stSel, 0, OST_COUNT - 1);
+    else stSel = (stSel + OST_COUNT) % OST_COUNT;
+  }
+  if (pressed.a || pressed.start) {
+    char n[16]; snprintf(n, sizeof n, "ost_%02d", stSel);
+    music_play(n); stPlaying = stSel; stPlayTime = 0;
+  }
+  if (pressed.z) { music_stop(); stPlaying = -1; }
+  if (stPlaying >= 0) stPlayTime += dt;
+
+  rdpq_attach(display_get(), NULL);
+  rdpq_clear(RGBA32(9, 9, 14, 255));
+  rdpq_set_mode_standard();
+  rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  text_c(FS_GOLD, 24, "S O U N D   T E S T");
+  if (stPlaying >= 0) {
+    int t = (int)stPlayTime;
+    text_c(FS_GREEN, 40, "now playing: %s   %d:%02d", ost_names[stPlaying], t / 60, t % 60);
+  } else text_c(FS_GREY, 40, "nothing playing");
+  const int rows = 13;
+  int top = (int)clampf((float)(stSel - rows / 2), 0, (float)(OST_COUNT - rows));
+  for (int r = 0; r < rows && top + r < OST_COUNT; r++) {
+    int i = top + r, y = 62 + r * 11;
+    int style = i == stSel ? FS_GOLD : i == stPlaying ? FS_GREEN : FS_WHITE;
+    text(style, 40, y, "%s %02d  %s", i == stSel ? ">" : " ", i + 1, ost_names[i]);
+    if (i == stPlaying) text(FS_GREEN, 276, y, "*");
+  }
+  hud_bar(40, 214, 240, 3, (float)(stSel + 1) / OST_COUNT, RGBA32(150, 120, 50, 255));
+  text_c(FS_GREY, 232, "up/down choose   A play   Z stop   L/R page   B back");
+  rdpq_detach_show();
+  return pressed.b;
 }
 
 int main(void) {
@@ -542,26 +651,32 @@ int main(void) {
   asset_init_compression(2);
   dfs_init(DFS_DEFAULT_LOCATION);
 
-  display_init(RESOLUTION_320x240, DEPTH_16_BPP, FB_COUNT, GAMMA_NONE, FILTERS_RESAMPLE_ANTIALIAS_DEDITHER);
+  display_init(DISPLAY_RES, DEPTH_16_BPP, FB_COUNT, GAMMA_NONE, DISPLAY_FILTER);
   display_set_fps_limit(30); // steady 30 like most N64 games
   rdpq_init();
   joypad_init();
   audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
   mixer_init(MUSIC_VOICES + SFX_VOICES);
+#ifndef MUSIC_MIDI
+  wav64_init_compression(2);            // ULC: the two game songs (light on the RSP)
+  wav64_init_compression(3);            // Opus: the sound test's songs (the 3D game is not running then)
+#endif
   mixer_set_vol(MASTER_VOLUME);         // headroom: 24 synth voices plus effects must not clip
 
 
   t3d_init((T3DInitParams){});
-  rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
+  hs = (float)display_get_width() / 320.0f;
+  rdpq_font_t *font = hs > 1.5f ? rdpq_font_load("rom:/hud.font64") : rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
+  hudFont = hs > 1.5f ? FONT_HUD : FONT_BUILTIN_DEBUG_MONO;
   rdpq_font_style(font, FS_WHITE, &(rdpq_fontstyle_t){ .color = RGBA32(235, 230, 220, 255) });
   rdpq_font_style(font, FS_RED,   &(rdpq_fontstyle_t){ .color = RGBA32(255, 70, 60, 255) });
   rdpq_font_style(font, FS_GOLD,  &(rdpq_fontstyle_t){ .color = RGBA32(255, 210, 70, 255) });
   rdpq_font_style(font, FS_GREEN, &(rdpq_fontstyle_t){ .color = RGBA32(110, 240, 110, 255) });
   rdpq_font_style(font, FS_GREY,  &(rdpq_fontstyle_t){ .color = RGBA32(150, 145, 140, 255) });
-  rdpq_text_register_font(FONT_BUILTIN_DEBUG_MONO, font);
+  rdpq_text_register_font(hudFont, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
-  music_play("rom:/title.mid64", "rom:/title.sf64");
+  music_play("title");
   sfx_init();
 
   // ---- models
@@ -627,12 +742,24 @@ int main(void) {
     uint64_t tFrame = get_ticks();
 #endif
 
+#ifdef AUTOPLAY_SOUND   // test driver for the sound test screen: open it, play a song, then scroll down
+    if (gameMode == 0 && time > 1.0f) { gameMode = 3; stSel = 6; }
+    if (gameMode == 3 && time > 3.0f && stPlaying < 0) pressed.a = 1;
+    if (gameMode == 3 && time > 9.0f) in.stick_y = -80;
+#endif
     if (gameMode == 0) {
-      if (pressed.start || pressed.a) { gameMode = 1; music_play("rom:/graveyard.mid64", "rom:/graveyard.sf64"); }
+      if (pressed.l) { gameMode = 3; stSel = 0; }
+      else if (pressed.start || pressed.a) { gameMode = 1; music_play("graveyard"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
       if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { hero_place(); gameMode = 1; } // rise again, keep level and gold
       pressed = (joypad_buttons_t){0};
+    }
+
+    if (gameMode == 3) {   // sound test: no 3D at all
+      joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
+      if (soundtest_frame(realDt, in, pressed, held)) { stPlaying = -1; gameMode = 0; music_play("title"); }
+      continue;
     }
 
     // hit-stop: the world pauses for a few frames when a blow lands
@@ -659,7 +786,7 @@ int main(void) {
       target.v[1] + sinf(CAM_PITCH) * cd,
       target.v[2] + cosf(CAM_YAW) * cosf(CAM_PITCH) * cd,
     }};
-    t3d_viewport_set_projection(&viewport, T3D_DEG_TO_RAD(44.0f), 0.5f * U, 28.0f * U);
+    t3d_viewport_set_perspective(&viewport, T3D_DEG_TO_RAD(44.0f), 4.0f / 3.0f, 0.5f * U, 28.0f * U);
     t3d_viewport_look_at(&viewport, &camPos, &target, &(T3DVec3){{0, 1, 0}});
 
     actor_matrix(&hero, fb, 0);
@@ -781,9 +908,9 @@ int main(void) {
       if (!f->on) continue;
       T3DVec3 sp;
       t3d_viewport_calc_viewspace_pos(&viewport, &sp, &(T3DVec3){{f->x * U, f->y * U, f->z * U}});
-      int w = strlen(f->text) * 8;
+      int w = (int)(strlen(f->text) * 7 * hs);
       if (sp.v[0] < -40 || sp.v[0] > 360 || sp.v[1] < 0 || sp.v[1] > 240) continue;
-      text(f->style, (int)sp.v[0] - w / 2, (int)sp.v[1], "%s", f->text);
+      text_raw(f->style, (int)sp.v[0] - w / 2, (int)sp.v[1], "%s", f->text);
     }
 
     // bars: life (red) and experience (gold)
@@ -797,13 +924,14 @@ int main(void) {
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 
     if (gameMode == 0) {
-      text(FS_WHITE, 124, 92, "A N A R O C H");
-      text(FS_GREY, 108, 106, "the graveyard gate");
-      if (((int)(time * 2)) & 1) text(FS_GOLD, 120, 140, "PRESS START");
-      text(FS_GREY, 56, 170, "A: strike   Z/R: drink a potion");
+      text_c(FS_WHITE, 92, "A N A R O C H");
+      text_c(FS_GREY, 108, "the graveyard gate");
+      if (((int)(time * 2)) & 1) text_c(FS_GOLD, 140, "PRESS START");
+      text_c(FS_GREY, 170, "A: strike    Z / R: drink a potion");
+      text_c(FS_GREY, 186, "L: sound test");
     } else if (gameMode == 2 && hero.stateTime > 2.5f) {
-      text(FS_RED, 128, 100, "YOU HAVE DIED");
-      text(FS_GREY, 92, 116, "press START to rise again");
+      text_c(FS_RED, 100, "YOU HAVE DIED");
+      text_c(FS_GREY, 116, "press START to rise again");
     }
 
 #ifdef AUTOPLAY_DIRS

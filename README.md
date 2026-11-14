@@ -52,3 +52,12 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 3. `node tools/build_sf2.mjs graveyard|title` cuts the notes out of the stems, loops the sustained ones with a crossfade,
    and writes the SoundFont (cut samples are kept in `out/mx/samples_<song>` to listen to).
 `./build.sh` then converts them to `.sf64`. The SoundFont programs match the program numbers in the MIDI files.
+
+## Display and sound test
+- Default: 640x480 (needs the Expansion Pak), video filters off, no edge AA, 4:3 projection, a 17 px Cinzel HUD font
+  (`assets/hud.ttf`, SIL Open Font License). `-DLOWRES` gives the old 320x240 with edge AA for a plain 4 MB console.
+- The two game songs stream from the cartridge as ULC (light on the RSP), the 45 finished songs of the sound test as Opus
+  (24 kHz stereo, about 49 MB). `node tools/build_ost.mjs` converts them from the Mixcraft exports and writes
+  `src/ost_list.h`; already converted songs are skipped. The ROM is about 60 MB.
+- Title screen: L opens the sound test (stick or D-pad choose, A play, Z stop, L/R jump ten songs, B back).
+- Test builds: `-DAUTOPLAY_SOUND` opens the sound test by itself; `-DMUSIC_MIDI` plays the MIDI files through the sampled SoundFonts instead.
