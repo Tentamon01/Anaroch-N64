@@ -17,6 +17,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_items.mjs
   node tools/build_icons.mjs
   node tools/build_gear_models.mjs
+  node tools/build_armor_looks.mjs     # (after convert_char.mjs hero: restyles his baked clothes per body armor tier)
   python tools/build_skill_icons.py
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1

@@ -543,6 +543,9 @@ static void new_game(void) {
 #ifdef TEST_WEAPON
   P.equip[SLOT_WEAPON] = item_make_normal(TEST_WEAPON); stats_recalc(); sync_hero();   // test: start with this base (6: a spear)
 #endif
+#ifdef TEST_ARMOR
+  P.equip[SLOT_CHEST] = item_make_normal(TEST_ARMOR * BASES_PER_TIER + FAMILY_COUNT + 1); stats_recalc(); sync_hero();   // test: body armor of this tier
+#endif
 #ifdef START_GY
   enter_area(AREA_GRAVEYARD, areas[AREA_GRAVEYARD].start[0], areas[AREA_GRAVEYARD].start[1], T3D_PI);   // test: start in the graveyard
 #endif
@@ -996,6 +999,40 @@ static void hero_weapon_update(void) {
   int f = P.equip[SLOT_WEAPON].used ? item_family(&P.equip[SLOT_WEAPON]) : -1;
   int k = f >= 0 ? f : FAMILY_COUNT;
   if (hero.state != ST_ATTACK) { heroAtkKind = k; hero.rig.atk = &heroAtk[k]; casting = -1; }
+}
+
+// ---------------------------------------------------------------- the body armor shows on the hero
+// His torso, arms and legs take the textures of the worn body armor's tier (tools/build_armor_looks.mjs: leather, studded
+// leather, mail, plate in the tier's metal); none worn, his own clothes. His draw block is recorded again on a change.
+static T3DModel *heroModel;
+static rspq_block_t *dplHero;
+static T3DMaterial *lookMat[5];
+static sprite_t *lookOwn[5], *lookTex[TIER_COUNT][5];
+static int lookNow = -2;
+static void hero_look_update(void) {
+  const Item *a = &P.equip[SLOT_CHEST];
+  int want = a->used ? icon_id(a) - (FAMILY_COUNT * TIER_COUNT + TIER_COUNT) : -1;
+  if (want >= TIER_COUNT) want = TIER_COUNT - 1;
+  if (want == lookNow) return;
+  static const char *const part[5] = {"torso", "arml", "armr", "legl", "legr"};
+  if (lookNow == -2) for (int k = 0; k < 5; k++) {       // the first time: find the materials (hero_m1..m5), keep his own
+    char nm[16]; snprintf(nm, sizeof nm, "hero_m%d", k + 1);
+    lookMat[k] = t3d_model_get_material(heroModel, nm);
+    lookOwn[k] = lookMat[k] ? lookMat[k]->textureA.texture : NULL;
+  }
+  lookNow = want;
+  for (int k = 0; k < 5; k++) {
+    if (!lookMat[k]) continue;
+    sprite_t *t = lookOwn[k];
+    if (want >= 0) {
+      if (!lookTex[want][k]) { char fn[48]; snprintf(fn, sizeof fn, "rom:/ch_hero_%s_a%d.sprite", part[k], want); lookTex[want][k] = sprite_load(fn); }
+      t = lookTex[want][k];
+    }
+    lookMat[k]->textureA.texture = t;
+  }
+  rspq_wait();
+  if (dplHero) rspq_block_free(dplHero);
+  rspq_block_begin(); t3d_model_draw_skinned(heroModel, &hero.rig.skel); dplHero = rspq_block_end();
 }
 
 // drink from the chosen belt slot
@@ -1602,7 +1639,9 @@ int main(void) {
   areaId = AREA_TOWN; A = &areas[AREA_TOWN];
   for (int k = 0; k < 24 && solid_at(mercPost[0], mercPost[1], 0.4f); k++) { mercPost[0] += 0.5f * ((k & 1) ? 1 : -1) * (k / 2 + 1); }
 
-  rspq_block_begin(); t3d_model_draw_skinned(mHero, &hero.rig.skel); rspq_block_t *dplHero = rspq_block_end();
+  heroModel = mHero;
+  rspq_block_begin(); t3d_model_draw_skinned(mHero, &hero.rig.skel); dplHero = rspq_block_end();   // (his own textures load here)
+  hero_look_update();
   rspq_block_begin(); t3d_model_draw_skinned(mGhoul, &ghouls[0].rig.skel); rspq_block_t *dplGhoul = rspq_block_end();
   rspq_block_begin(); t3d_model_draw_skinned(mMerc, &merc.rig.skel); rspq_block_t *dplMerc = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
@@ -1794,6 +1833,7 @@ int main(void) {
       }
     }
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); }
+    hero_look_update();                                 // (a change of body armor: his look follows)
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
