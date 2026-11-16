@@ -6,5 +6,5 @@
 #define SPR_PPM 36
 #define SPR_DIRS 8
 // per animation: frames, seconds, loops
-static const struct { int frames; float secs; int loop; } spr_ghoul_anim[5] = {{6, 2.500f, 1}, {8, 1.333f, 1}, {6, 1.000f, 0}, {3, 0.417f, 0}, {8, 2.417f, 0}};
+static const struct { int frames; float secs; int loop, cw, ch, x0, y0; } spr_ghoul_anim[5] = {{4, 2.500f, 1, 36, 55, 10, 15}, {8, 1.333f, 1, 40, 56, 8, 13}, {6, 1.000f, 0, 56, 62, 0, 8}, {2, 0.417f, 0, 36, 55, 10, 15}, {6, 2.417f, 0, 56, 57, 0, 15}};
 #define SPR_GHOUL_ANIMS 5

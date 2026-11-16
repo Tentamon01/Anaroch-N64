@@ -20,6 +20,8 @@
 #include "hero_rig.h"
 #include "spr_hero.h"
 #include "spr_ghoul.h"
+#include "spr_merc.h"
+#include "merc_rig.h"
 #include "icons.h"
 #include "skills.h"
 #include "particles.h"
@@ -35,7 +37,6 @@
 #endif
 #define MAX_DROPS 12
 #define MAX_FLOATS 16
-#define DRAW_DIST 16.5f      // metres from the camera: farther chunks are not drawn (the fog is whole at 15)
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
 #ifndef CAM_DIST
@@ -219,6 +220,88 @@ static void music_play(const char *name) {
   strncpy(musicCurrent, name, sizeof musicCurrent - 1);
 }
 #endif
+// ---------------------------------------------------------------- weather
+// Each visit to a place rolls its weather: clear, fog (thick, pale, it hides what is far off), rain (streaks over the
+// screen, splashes on the ground, the patter of it) or a thunderstorm (heavier rain, lightning that lights the whole
+// place for a moment, thunder a little after). The fog's distances also set how far the world is drawn.
+enum { WX_CLEAR, WX_FOG, WX_RAIN, WX_STORM };
+static int weather = WX_CLEAR;
+static float fogNear = 7.0f, fogFar = 15.0f;     // metres from the camera
+static color_t fogCol;
+static float boltT = -1, nextBolt = 8, thunderIn = -1;   // seconds since the flash (-1: none), until the next, until its thunder
+#define RAIN_CH (MUSIC_VOICES + SFX_VOICES)
+#define RAIN_DROPS 70
+static struct { float x, y, v, len; } drops2d[RAIN_DROPS];
+static void weather_set(int w) {
+  weather = w;
+  fogCol = w == WX_FOG ? RGBA32(38, 42, 50, 255) : w >= WX_RAIN ? RGBA32(16, 18, 26, 255) : RGBA32(14, 15, 24, 255);
+  fogNear = w == WX_FOG ? 2.5f : w >= WX_RAIN ? 6.0f : 7.0f;
+  fogFar = w == WX_FOG ? 10.5f : w >= WX_RAIN ? 14.0f : 15.0f;
+  boltT = -1; thunderIn = -1; nextBolt = 3 + frand() * 6;
+  for (int i = 0; i < RAIN_DROPS; i++) { drops2d[i].x = frand() * 340 - 10; drops2d[i].y = frand() * 240; drops2d[i].v = 260 + frand() * 140; drops2d[i].len = 5 + frand() * 6; }
+  if (w >= WX_RAIN) {
+    wav64_set_loop(&sfx[SFX_RAIN], true);
+    wav64_play(&sfx[SFX_RAIN], RAIN_CH);
+    float v = (w == WX_STORM ? 0.8f : 0.55f) * SFX_MASTER * S.sfx / 10.0f;
+    mixer_ch_set_vol(RAIN_CH, v, v);
+  } else mixer_ch_stop(RAIN_CH);
+}
+static void weather_roll(int area) {
+#ifdef WEATHER
+  weather_set(WEATHER); (void)area;                      // test: always this weather
+#else
+  float r = frand();
+  if (area == 0) weather_set(r < 0.65f ? WX_CLEAR : r < 0.8f ? WX_FOG : WX_RAIN);   // the town: mostly calm
+  else weather_set(r < 0.35f ? WX_CLEAR : r < 0.6f ? WX_FOG : r < 0.82f ? WX_RAIN : WX_STORM);
+#endif
+}
+// how bright the lightning is now (0..1): a strike, a flicker, a second strike, then it fades
+static float bolt_light(void) {
+  float t = boltT;
+  if (t < 0) return 0;
+  if (t < 0.07f) return 1;
+  if (t < 0.13f) return 0.15f;
+  if (t < 0.2f) return 0.8f;
+  return t < 0.7f ? 0.8f * (0.7f - t) / 0.5f : 0;
+}
+static void weather_update(float dt, float hx, float hz) {
+  if (weather < WX_RAIN) return;
+  float wind = weather == WX_STORM ? 70 : 25;
+  for (int i = 0; i < RAIN_DROPS; i++) {
+    drops2d[i].y += drops2d[i].v * dt; drops2d[i].x += wind * dt;
+    if (drops2d[i].y > 240) { drops2d[i].y -= 250 + frand() * 20; drops2d[i].x = frand() * 360 - 40; }
+  }
+  // splashes on the ground round the hero
+  int n = 1;
+  for (int k = 0; k < n; k++) if (frand() < (weather == WX_STORM ? 0.8f : 0.5f))
+    parts_emit(hx + (frand() - 0.5f) * 14, 0.05f, hz + (frand() - 0.5f) * 11, 0, 1.2f, 0, 0.18f, 3.0f, 0.06f, 0.02f, RGBA32(190, 205, 230, 170), RGBA32(150, 170, 210, 0), 0);
+  if (weather == WX_STORM) {
+    if (boltT >= 0) { boltT += dt; if (boltT > 0.7f) boltT = -1; }
+    nextBolt -= dt;
+    if (nextBolt <= 0) { boltT = 0; nextBolt = 6 + frand() * 10; thunderIn = 0.3f + frand() * 1.4f; }
+    if (thunderIn >= 0) { thunderIn -= dt; if (thunderIn < 0) sfx_play(SFX_THUNDER1 + (rand() & 1), 1.0f); }
+  }
+}
+// the rain's streaks and the lightning's flash, over the 3D (before the HUD)
+static void weather_draw(float hs) {
+  if (weather < WX_RAIN && boltT < 0) return;
+  rdpq_sync_pipe();
+  rdpq_set_mode_standard();
+  rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+  if (weather >= WX_RAIN) {
+    rdpq_set_prim_color(RGBA32(170, 185, 215, weather == WX_STORM ? 120 : 95));
+    int w = hs > 1.5f ? 2 : 1;
+    for (int i = 0; i < RAIN_DROPS; i++) {
+      float x = drops2d[i].x * hs, y = drops2d[i].y * hs, l = drops2d[i].len * hs;
+      if (x < 0 || x >= 320 * hs - w || y + l < 0) continue;
+      rdpq_fill_rectangle(x, y < 0 ? 0 : y, x + w, y + l);
+    }
+  }
+  float b = bolt_light();
+  if (b > 0) { rdpq_set_prim_color(RGBA32(215, 225, 255, (uint8_t)(150 * b))); rdpq_fill_rectangle(0, 0, 320 * hs, 240 * hs); }
+}
+
 // plays one of `count` variants starting at `first`
 static void sfx_var(int first, int count, float vol) { sfx_play(first + rand() % count, vol); }
 
@@ -249,7 +332,7 @@ typedef struct {
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
-static Actor hero;     // (defined below)
+static Actor hero, merc;     // (defined below)
 
 static void rig_init(Rig *r, T3DModel *m, const char *walk, const char *run, const char *attack, const char *hit) {
   r->skel = t3d_skeleton_create_buffered(m, FB_COUNT);
@@ -273,7 +356,7 @@ static void actor_alloc(Actor *a) {
 
 static void actor_set_state(Actor *a, int st) {
   a->state = st; a->stateTime = 0; a->dealt = false; a->swung = false;
-  if (a != &hero) return;                              // (the ghouls have no skeleton: their pictures follow stateTime)
+  if (a != &hero && a != &merc) return;                // (the ghouls have no skeleton: their pictures follow stateTime)
   Rig *r = &a->rig;
   T3DAnim *an = st == ST_ATTACK ? r->atk : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
   if (an) { t3d_anim_set_time(an, 0); t3d_anim_set_playing(an, true); }
@@ -283,7 +366,7 @@ static void actor_set_state(Actor *a, int st) {
 // Returns the locomotion clip that played (for footsteps), or NULL.
 static void sprite_tick(Actor *a, float dt, float speed) {
   a->spd = speed;
-  a->sprT += dt * (speed > 0.05f ? (a == &hero && speed > 1.7f ? speed / JOG_CLIP_SPEED : clampf(speed / WALK_CLIP_SPEED, 0.5f, 1.6f)) : 1.0f);
+  a->sprT += dt * (speed > 0.05f ? ((a == &hero || a == &merc) && speed > 1.7f ? speed / JOG_CLIP_SPEED : clampf(speed / WALK_CLIP_SPEED, 0.5f, 1.6f)) : 1.0f);
   if (a->sprT > 1000) a->sprT -= 1000;
 }
 static T3DAnim *actor_animate(Actor *a, float dt, float speed) {
@@ -323,6 +406,14 @@ static __attribute__((unused)) float dist2(const Actor *a, const Actor *b) { flo
 // ---------------------------------------------------------------- game state
 static Actor hero;
 static Actor ghouls[MAX_GHOULS];
+// the mercenary (as Diablo II's hirelings): hired in the town for gold, follows the hero from place to place and fights
+// beside him; the ghouls go for whichever of the two is nearer. Fallen, he is revived (for gold) at his post in the town.
+enum { MERC_ABSENT, MERC_POST, MERC_FOLLOW };
+static Actor merc;
+static int mercMode = MERC_ABSENT;
+static float mercPost[2];                  // where he waits in the town to be hired
+#define MERC_GEAR (1 * 8 + 2)              // his sword: the sword family's iron model (icons.c numbering)
+static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
 static int gameMode = 0; // 0 title, 1 play, 2 dead
 static int kills = 0, gold = 0;
@@ -412,6 +503,7 @@ static void ghoul_spawn(Actor *g) {
 }
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
+static bool merc_offer(void); static void merc_hire(void); static void merc_place(void);   // (below)
 static bool is_ground(const T3DMaterial *m) {
   static const T3DMaterial *known[48]; static bool isG[48]; static int n;
   for (int i = 0; i < n; i++) if (known[i] == m) return isG[i];
@@ -442,6 +534,8 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
   skills_reset();
+  merc_place();
+  weather_roll(id);
   if (id == AREA_TOWN) P.stamina = P.maxStamina;        // a rest in town fills Stamina (the original's rule)
   camSnap = true; areaBanner = 3.0f;
   music_play(A->song);
@@ -457,9 +551,15 @@ static void new_game(void) {
 #ifdef AUTOPLAY_MENU
   { Item it; for (int k = 0; k < 40 && !bag_full(); k++) if (item_roll_drop(&it, 20 + k % 20, SRC_CHAMPION, 200)) bag_add(&it); }   // test: a bag of loot to look at
 #endif
+#ifdef MERC_TEST
+  P.merc = 1; gold = 500;                               // test: a mercenary from the start
+#endif
   respawn();
 #ifdef TEST_WEAPON
   P.equip[SLOT_WEAPON] = item_make_normal(TEST_WEAPON); stats_recalc(); sync_hero();   // test: start with this base (6: a spear)
+#endif
+#ifdef TEST_ARMOR
+  P.equip[SLOT_CHEST] = item_make_normal(TEST_ARMOR * BASES_PER_TIER + FAMILY_COUNT + 1); stats_recalc(); sync_hero();   // test: body armor of this tier
 #endif
 #ifdef START_GY
   enter_area(AREA_GRAVEYARD, areas[AREA_GRAVEYARD].start[0], areas[AREA_GRAVEYARD].start[1], T3D_PI);   // test: start in the graveyard
@@ -916,6 +1016,41 @@ static void hero_weapon_update(void) {
   if (hero.state != ST_ATTACK) { heroAtkKind = k; hero.rig.atk = &heroAtk[k]; casting = -1; }
 }
 
+// ---------------------------------------------------------------- the body armor shows on the hero
+// His torso, arms and legs take the textures of the worn body armor's tier (tools/build_armor_looks.mjs: leather, studded
+// leather, mail, plate in the tier's metal); none worn, his own clothes. His draw block is recorded again on a change.
+static T3DModel *heroModel;
+static rspq_block_t *dplHero;
+static T3DMaterial *lookMat[5];
+static sprite_t *lookOwn[5], *lookTex[TIER_COUNT][5];
+static int lookNow = -2;
+static void hero_look_update(void) {
+  return;   // (sprite version: the armor looks would need a set of the hero's pictures for each)
+  const Item *a = &P.equip[SLOT_CHEST];
+  int want = a->used ? icon_id(a) - (FAMILY_COUNT * TIER_COUNT + TIER_COUNT) : -1;
+  if (want >= TIER_COUNT) want = TIER_COUNT - 1;
+  if (want == lookNow) return;
+  static const char *const part[5] = {"torso", "arml", "armr", "legl", "legr"};
+  if (lookNow == -2) for (int k = 0; k < 5; k++) {       // the first time: find the materials (hero_m1..m5), keep his own
+    char nm[16]; snprintf(nm, sizeof nm, "hero_m%d", k + 1);
+    lookMat[k] = t3d_model_get_material(heroModel, nm);
+    lookOwn[k] = lookMat[k] ? lookMat[k]->textureA.texture : NULL;
+  }
+  lookNow = want;
+  for (int k = 0; k < 5; k++) {
+    if (!lookMat[k]) continue;
+    sprite_t *t = lookOwn[k];
+    if (want >= 0) {
+      if (!lookTex[want][k]) { char fn[48]; snprintf(fn, sizeof fn, "rom:/ch_hero_%s_a%d.sprite", part[k], want); lookTex[want][k] = sprite_load(fn); }
+      t = lookTex[want][k];
+    }
+    lookMat[k]->textureA.texture = t;
+  }
+  rspq_wait();
+  if (dplHero) rspq_block_free(dplHero);
+  rspq_block_begin(); t3d_model_draw_skinned(heroModel, &hero.rig.skel); dplHero = rspq_block_end();
+}
+
 // drink from the chosen belt slot
 static int pendingIdentify = -1;   // a Scroll of Identify read from this belt slot: the bag opens to choose the piece
 static void belt_drink(void) {
@@ -1060,6 +1195,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   }
 
   // gold is picked up by walking over it; gear, potions and Tomes with the pick-up button (the nearest one in reach)
+  if (merc_offer() && act_in(pressed, ACT_PICKUP)) merc_hire();
   nearDrop = -1;
   float nearD = PICKUP_REACH * PICKUP_REACH;
   for (int i = 0; i < MAX_DROPS; i++) {
@@ -1102,6 +1238,10 @@ static int animParity;     // which half of the ghouls animates this frame
 #else
 #define AGGRO 9.0f
 #endif
+static Actor *ghoul_target(const Actor *g) {
+  if (mercMode != MERC_FOLLOW || !alive(&merc)) return &hero;
+  return dist2(g, &merc) < dist2(g, &hero) ? &merc : &hero;
+}
 static void ghoul_update(Actor *g, float dt) {
   if (g->chill > 0) {                                  // chilled: everything at half speed, frost rising off it
     g->chill -= dt; dt *= 0.5f;
@@ -1112,8 +1252,9 @@ static void ghoul_update(Actor *g, float dt) {
   g->cooldown -= dt;
   g->flash -= dt;
   float speed = 0;
-  float dx = hero.x - g->x, dz = hero.z - g->z, d = sqrtf(dx * dx + dz * dz);
-  bool heroAlive = hero.state != ST_DEAD;
+  Actor *tg = ghoul_target(g);                         // the hero or his mercenary, whichever is nearer
+  float dx = tg->x - g->x, dz = tg->z - g->z, d = sqrtf(dx * dx + dz * dz);
+  bool heroAlive = alive(tg);
 
   switch (g->state) {
     case ST_IDLE: case ST_MOVE:
@@ -1141,7 +1282,12 @@ static void ghoul_update(Actor *g, float dt) {
       if (!g->dealt && t > 0.42f) {
         g->dealt = true;
         float fx = sinf(g->rot), fz = cosf(g->rot);
-        if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
+        if (tg == &merc) {
+          if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
+            Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, merc.def, 0.08f, 0.10f);
+            if (!h.evaded && !h.blocked) hurt(&merc, h.dmg, g->x, g->z, false);
+          }
+        } else if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
           Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
           if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
           else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
@@ -1170,9 +1316,9 @@ static void ghoul_update(Actor *g, float dt) {
 // ---------------------------------------------------------------- the characters' pictures (tools/build_sprites.mjs)
 // one sheet per animation: a row per direction (0 = facing the camera), a column per frame
 enum { SA_IDLE, SA_MOVE, SA_ATTACK, SA_HIT, SA_DEATH, SA_COUNT };
-typedef struct { int frames; float secs; int loop; } SprAnim;
+typedef struct { int frames; float secs; int loop, cw, ch, x0, y0; } SprAnim;   // (cells cropped from the full frame)
 typedef struct { sprite_t *sheet[SA_COUNT]; SprAnim anim[SA_COUNT]; int w, h, ay; } SprChar;
-static SprChar sprHero, sprGhoul;
+static SprChar sprHero, sprGhoul, sprMerc;
 static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta) {
   const SprAnim *m = meta;
   c->w = w; c->h = h; c->ay = ay;
@@ -1201,20 +1347,140 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
   int dir = ((int)lroundf(wrap_angle(a->rot - CAM_YAW) / (T3D_PI / 4)) + 8) & 7;
   // fog as the 3D gets it: by the distance from the camera
   float dx = a->x * U - cam->v[0], dy = y * U - cam->v[1], dz = a->z * U - cam->v[2];
-  float fog = clampf((sqrtf(dx * dx + dy * dy + dz * dz) / U - 7.0f) / 8.0f, 0, 1);
-  rdpq_set_prim_color(RGBA32(tint.r * (1 - fog), tint.g * (1 - fog), tint.b * (1 - fog), 255));
-  rdpq_set_env_color(RGBA32(14 * fog, 15 * fog, 24 * fog, 255));
+  float fog = clampf((sqrtf(dx * dx + dy * dy + dz * dz) / U - fogNear) / (fogFar - fogNear), 0, 1);
+  float lit = 1 + bolt_light() * 0.6f;
+  rdpq_set_prim_color(RGBA32(fminf(255, tint.r * lit) * (1 - fog), fminf(255, tint.g * lit) * (1 - fog), fminf(255, tint.b * lit) * (1 - fog), 255));
+  rdpq_set_env_color(RGBA32(fogCol.r * fog, fogCol.g * fog, fogCol.b * fog, 255));
   // in front of or behind the world: the whole picture at the depth of its feet, a little toward the camera
   float z = (p0.v[2] + 1) * 0.5f - SPR_Z_BIAS;
   rdpq_mode_zoverride(true, clampf(z, 0, 1), 0);
-  rdpq_sprite_blit(c->sheet[anim], p0.v[0] - c->w * 0.5f * sc, p0.v[1] - c->ay * sc, &(rdpq_blitparms_t){
-    .s0 = frame * c->w, .t0 = dir * c->h, .width = c->w, .height = c->h, .scale_x = sc, .scale_y = sc });
+  const SprAnim *A_ = &c->anim[anim];
+  rdpq_sprite_blit(c->sheet[anim], p0.v[0] + (A_->x0 - c->w * 0.5f) * sc, p0.v[1] + (A_->y0 - c->ay) * sc, &(rdpq_blitparms_t){
+    .s0 = frame * A_->cw, .t0 = dir * A_->ch, .width = A_->cw, .height = A_->ch, .scale_x = sc, .scale_y = sc });
+}
+
+// ---------------------------------------------------------------- the mercenary
+// his strength follows the hero's level
+static void merc_stats(void) {
+  int L = P.level;
+  merc.level = L; merc.maxHp = 60 + 14 * L; merc.str = 14 + 3 * L; merc.def = 10 + 3 * L;
+}
+// where he is when the hero arrives somewhere (or a game is loaded)
+static void merc_place(void) {
+  merc_stats();
+  merc.flash = 0; merc.stun = merc.chill = 0; merc.lift = 0;
+  if (P.merc == 1) {                                     // with the hero: just behind him
+    mercMode = MERC_FOLLOW;
+    merc.x = hero.x - sinf(hero.rot) * 1.4f; merc.z = hero.z - cosf(hero.rot) * 1.4f;
+    if (solid_at(merc.x, merc.z, 0.3f)) { merc.x = hero.x + 0.8f; merc.z = hero.z; }
+    if (solid_at(merc.x, merc.z, 0.3f)) { merc.x = hero.x; merc.z = hero.z; }
+    merc.rot = hero.rot;
+    if (merc.hp <= 0 || merc.hp > merc.maxHp) merc.hp = merc.maxHp;
+    if (areaId == AREA_TOWN) merc.hp = merc.maxHp;      // the town heals him
+  } else if (areaId == AREA_TOWN) {                      // waiting at his post to be hired (or revived)
+    mercMode = MERC_POST;
+    merc.x = mercPost[0]; merc.z = mercPost[1]; merc.rot = 0; merc.hp = merc.maxHp;
+  } else mercMode = MERC_ABSENT;
+  if (mercMode != MERC_ABSENT) { actor_set_state(&merc, ST_IDLE); t3d_skeleton_reset(&merc.rig.skel); }
+}
+// the hire / revive offer: the hero stands by the post with nothing to pick up
+static bool merc_offer(void) {
+  if (mercMode != MERC_POST || gameMode != 1) return false;
+  float dx = merc.x - hero.x, dz = merc.z - hero.z;
+  return dx * dx + dz * dz < 1.9f * 1.9f && nearDrop < 0;
+}
+static void merc_hire(void) {
+  int cost = merc_cost();
+  if (gold < cost) { float_add(merc.x, 2.2f, merc.z, FS_RED, "NOT ENOUGH GOLD"); return; }
+  gold -= cost;
+  bool revive = P.merc == 2;
+  P.merc = 1; merc.hp = 0;
+  merc_place();
+  merc.x = mercPost[0]; merc.z = mercPost[1];            // (he walks over from his post)
+  float_add(merc.x, 2.2f, merc.z, FS_GOLD, revive ? "REVIVED" : "HIRED");
+  sfx_play(SFX_LEVELUP, 0.5f);
+}
+static void merc_update(float dt) {
+  if (mercMode == MERC_ABSENT) return;
+  merc.stateTime += dt; merc.cooldown -= dt; merc.flash -= dt;
+  float speed = 0;
+  if (mercMode == MERC_POST) {                           // stands, and turns to the hero when he comes near
+    float dx = hero.x - merc.x, dz = hero.z - merc.z;
+    if (dx * dx + dz * dz < 4.0f * 4.0f) merc.rot += wrap_angle(atan2f(dx, dz) - merc.rot) * clampf(dt * 4.0f, 0, 1);
+    actor_animate(&merc, dt, 0);
+    return;
+  }
+  if (merc.state == ST_DEAD || merc.state == ST_GONE) {
+    if (P.merc == 1) { P.merc = 2; float_add(merc.x, 2.2f, merc.z, FS_RED, "YOUR MERCENARY FELL"); }
+    if (merc.state == ST_DEAD && merc.stateTime > 3.5f) merc.state = ST_GONE;
+    actor_animate(&merc, dt, 0);
+    return;
+  }
+  static float regen; regen += dt * 2.0f;               // two life a second
+  if (regen >= 1) { regen -= 1; if (merc.hp < merc.maxHp) merc.hp++; }
+  // the nearest ghoul near both of them
+  Actor *foe = NULL; float best = 7.0f * 7.0f;
+  for (int i = 0; i < ghoulCount; i++) {
+    Actor *g = &ghouls[i];
+    if (!alive(g) || dist2(g, &hero) > 10.0f * 10.0f) continue;
+    float d = dist2(g, &merc);
+    if (d < best) { best = d; foe = g; }
+  }
+  float hx = hero.x - merc.x, hz = hero.z - merc.z, hd = sqrtf(hx * hx + hz * hz);
+  if (hd > 15.0f) { merc.x = hero.x - sinf(hero.rot); merc.z = hero.z - cosf(hero.rot); hd = 1; }   // left far behind: catches up
+  switch (merc.state) {
+    case ST_IDLE: case ST_MOVE: {
+      float tx, tz, stop;
+      if (foe) { tx = foe->x; tz = foe->z; stop = 1.15f; }
+      else { tx = hero.x - sinf(hero.rot) * 1.2f; tz = hero.z - cosf(hero.rot) * 1.2f; stop = hd > 2.6f ? 0.4f : 99; }
+      float dx = tx - merc.x, dz = tz - merc.z, d = sqrtf(dx * dx + dz * dz);
+      if (d > stop) {
+        speed = foe ? 2.6f : clampf(d * 1.6f, 1.2f, HERO_SPEED);
+        float mx = dx / d, mz = dz / d;
+        steer(merc.x, merc.z, &mx, &mz, &merc.side);
+        merc.rot += wrap_angle(atan2f(mx, mz) - merc.rot) * clampf(dt * 8.0f, 0, 1);
+        move_slide(&merc.x, &merc.z, mx * speed * dt, mz * speed * dt, 0.28f);
+        merc.state = ST_MOVE;
+      } else {
+        merc.state = ST_IDLE;
+        if (foe) {
+          merc.rot += wrap_angle(atan2f(dx, dz) - merc.rot) * clampf(dt * 10.0f, 0, 1);
+          if (merc.cooldown <= 0) actor_set_state(&merc, ST_ATTACK);
+        }
+      }
+      break;
+    }
+    case ST_ATTACK: {
+      float t = t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk);
+      if (!merc.dealt && t > 0.44f) {
+        merc.dealt = true;
+        float fx = sinf(merc.rot), fz = cosf(merc.rot);
+        for (int i = 0; i < ghoulCount; i++) {            // the sword hits what is in front, within reach
+          Actor *g = &ghouls[i];
+          if (!alive(g)) continue;
+          float dx = g->x - merc.x, dz = g->z - merc.z, d = sqrtf(dx * dx + dz * dz);
+          if (d > 1.6f || (dx * fx + dz * fz) / (d + 0.001f) < 0.4f) continue;
+          Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, 0, CRIT_BASE_CHANCE, g->def, 0, 0);
+          hurt(g, h.dmg, merc.x, merc.z, h.crit);
+          if (g->state == ST_DEAD) ghoul_killed(g); else sfx_var(SFX_GHURT1, 2, 0.4f);
+          break;
+        }
+      }
+      if (!t3d_anim_is_playing(merc.rig.atk)) { merc.state = ST_IDLE; merc.cooldown = 0.35f; }
+      break;
+    }
+    case ST_HIT:
+      if (!t3d_anim_is_playing(&merc.rig.hit) || merc.stateTime > 0.3f) merc.state = ST_IDLE;
+      break;
+  }
+  actor_animate(&merc, dt, speed);
 }
 
 // keep everybody from standing inside each other
 static void separate(void) {
-  Actor *all[MAX_GHOULS + 1]; int n = 0;
+  Actor *all[MAX_GHOULS + 2]; int n = 0;
   all[n++] = &hero;
+  if (mercMode != MERC_ABSENT && alive(&merc)) all[n++] = &merc;
   for (int i = 0; i < ghoulCount; i++) if (alive(&ghouls[i])) all[n++] = &ghouls[i];
   for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
     float dx = all[j]->x - all[i]->x, dz = all[j]->z - all[i]->z, d2 = dx * dx + dz * dz;
@@ -1235,6 +1501,12 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   in->stick_x = in->stick_y = 0;
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.05f && t > 2.0f) pressed->start = 1; return; }
+#ifdef MERC_VIEW
+  // test: stand by the mercenary's post (hire him after 4 s)
+  { static bool put; if (!put) { put = true; hero.x = mercPost[0] - 1.3f; hero.z = mercPost[1] + 0.6f; hero.rot = 1.2f; gold = 500; } }
+  if (t > 9.0f && t < 9.05f) pressed->a = 1;
+  return;
+#endif
 #ifdef AUTOPLAY_DIRS
   // stick test: right, left, up, down for 2.5 s each (label drawn on screen)
   static const int8_t sticks[4][2] = {{80, 0}, {-80, 0}, {0, 80}, {0, -80}};
@@ -1355,7 +1627,7 @@ int main(void) {
   rdpq_init();
   joypad_init();
   audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
-  mixer_init(MUSIC_VOICES + SFX_VOICES);
+  mixer_init(MUSIC_VOICES + SFX_VOICES + 1);   // (the last: the rain's loop)
 #ifndef MUSIC_MIDI
   wav64_init_compression(2);            // ULC: the two game songs (light on the RSP)
   wav64_init_compression(3);            // Opus: the sound test's songs (the 3D game is not running then)
@@ -1389,6 +1661,7 @@ int main(void) {
   areas[AREA_TOWN].model = t3d_model_load("rom:/town.t3dm");
   areas[AREA_GRAVEYARD].model = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
+  T3DModel *mMerc = t3d_model_load("rom:/merc.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
@@ -1411,9 +1684,19 @@ int main(void) {
     actor_alloc(&ghouls[i]);
   }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  actor_alloc(&merc);
+  rig_init(&merc.rig, mMerc, "Walk_Loop", "Jog_Fwd_Loop", "Atk_sword", "Hit_Chest");
+  // his post: by the town's square, on free ground
+  mercPost[0] = areas[AREA_TOWN].start[0] + 2.5f; mercPost[1] = areas[AREA_TOWN].start[1] - 1.5f;
+  areaId = AREA_TOWN; A = &areas[AREA_TOWN];
+  for (int k = 0; k < 24 && solid_at(mercPost[0], mercPost[1], 0.4f); k++) { mercPost[0] += 0.5f * ((k & 1) ? 1 : -1) * (k / 2 + 1); }
 
   spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim);
   spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim);
+#ifndef NO_MERC_SPR
+  spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim);
+#endif
+  heroModel = mHero;
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mGold); rspq_block_t *dplGold = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
@@ -1449,7 +1732,6 @@ int main(void) {
   uint8_t colMoon[4] = {120, 130, 175, 0xFF};
   T3DVec3 moonDir = {{-0.45f, 0.8f, 0.4f}};
   t3d_vec3_norm(&moonDir);
-  const color_t fogColor = RGBA32(14, 15, 24, 0xFF);
 
   float lastTime = (float)get_ticks_us() / 1e6f;
   float time = 0;
@@ -1480,7 +1762,7 @@ int main(void) {
 #endif
     if (gameMode == 0) {
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (pressed.a && hasSave) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; } gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+      else if (pressed.a && hasSave) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); } gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
       else if (pressed.start) { gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
@@ -1503,7 +1785,7 @@ int main(void) {
         if (save_game(gold)) { hasSave = true; pause_say("Game saved"); } else pause_say("no save memory on this cartridge");
       } else if (r == PAUSE_LOAD) {
         int g;
-        if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; gameMode = 1; areaBanner = 3.0f; }
+        if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; areaBanner = 3.0f; }
         else pause_say("no saved game");
       } else if (r == PAUSE_QUIT) { new_game(); gameMode = 0; music_play("title"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
@@ -1603,6 +1885,8 @@ int main(void) {
         else ghoul_update(g, gdt);
       }
     }
+    if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); }
+    hero_look_update();                                 // (a change of body armor: his look follows)
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
@@ -1626,6 +1910,7 @@ int main(void) {
     t3d_viewport_look_at(&viewport, &camPos, &target, &(T3DVec3){{0, 1, 0}});
 
     actor_matrix(&hero, fb, 0);
+    if (mercMode != MERC_ABSENT) actor_matrix(&merc, fb, merc.state == ST_GONE ? clampf(merc.stateTime * 0.4f, 0, 2.0f) : 0);
     for (int i = 0; i < ghoulCount; i++) {
       Actor *g = &ghouls[i];
       float sink = g->state == ST_GONE ? clampf(g->stateTime * 0.4f, 0, 2.0f) : 0; // the dead sink into the earth
@@ -1664,10 +1949,10 @@ int main(void) {
 
     rdpq_mode_antialias(AA_MODE);
     rdpq_mode_fog(RDPQ_FOG_STANDARD);
-    rdpq_set_fog_color(fogColor);
-    t3d_screen_clear_color(fogColor);
+    rdpq_set_fog_color(fogCol);
+    t3d_screen_clear_color(fogCol);
     t3d_screen_clear_depth();
-    t3d_fog_set_range(7.0f * U, 15.0f * U);
+    t3d_fog_set_range(fogNear * U, fogFar * U);
     t3d_fog_set_enabled(true);
 
     // area, culled per chunk. Its lighting is baked into the vertex colours (tools/build_area.mjs),
@@ -1688,7 +1973,7 @@ int main(void) {
         // only what the hero could see: in the view, and nearer the camera than the end of the fog
         const int16_t *mn = iter.object->aabbMin, *mx = iter.object->aabbMax;
         float qx = clampf(camPos.v[0], mn[0], mx[0]) - camPos.v[0], qy = clampf(camPos.v[1], mn[1], mx[1]) - camPos.v[1], qz = clampf(camPos.v[2], mn[2], mx[2]) - camPos.v[2];
-        if (qx * qx + qy * qy + qz * qz > (DRAW_DIST * U) * (DRAW_DIST * U)) continue;
+        if (qx * qx + qy * qy + qz * qz > ((fogFar + 1.5f) * U) * ((fogFar + 1.5f) * U)) continue;   // (past the fog: nothing to see)
         if (nv < 512 && t3d_frustum_vs_aabb_s16(&frustum, mn, mx)) vis[nv++] = iter.object;
       }
       // the ground first, with no depth test or write: it lies under everything, and skipping the depth buffer for the
@@ -1712,7 +1997,11 @@ int main(void) {
     t3d_matrix_pop(1);
 
     // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
-    t3d_light_set_ambient(colAmbient);
+    {
+      float b = bolt_light();
+      uint8_t amb[4] = {colAmbient[0] + (uint8_t)((200 - colAmbient[0]) * b), colAmbient[1] + (uint8_t)((205 - colAmbient[1]) * b), colAmbient[2] + (uint8_t)((230 - colAmbient[2]) * b), 0xFF};
+      t3d_light_set_ambient(amb);
+    }
     t3d_light_set_directional(0, colMoon, &moonDir);
     static int order[64]; static float dist[64];        // (the big fields have many fires)
     for (int i = 0; i < A->nLights; i++) {
@@ -1778,6 +2067,7 @@ int main(void) {
     // blob shadows (blended, drawn last)
     rdpq_set_prim_color(RGBA32(0, 0, 0, 110));
     t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
+    if (mercMode != MERC_ABSENT && merc.state != ST_GONE) { t3d_matrix_push(&merc.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1); }
     for (int i = 0; i < ghoulCount; i++) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
@@ -1791,7 +2081,7 @@ int main(void) {
     rdpq_mode_zbuf(true, true);
     rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
     {
-      Actor *order[MAX_GHOULS + 1]; float key[MAX_GHOULS + 1]; int n = 0;
+      Actor *order[MAX_GHOULS + 2]; float key[MAX_GHOULS + 2]; int n = 0;
       float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
@@ -1803,6 +2093,7 @@ int main(void) {
         order[n] = g; key[n++] = g->x * fx + g->z * fz;
       }
       order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz;
+      if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) { order[n] = &merc; key[n++] = merc.x * fx + merc.z * fz; }
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
         float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
       }
@@ -1811,6 +2102,9 @@ int main(void) {
         if (a == &hero) {
           float k = hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1;
           spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
+        } else if (a == &merc) {
+          float k = merc.state == ST_ATTACK ? t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk) : -1;
+          spr_draw(&viewport, &camPos, &sprMerc, &merc, k, 1.0f, merc.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(225, 222, 215, 255));
         } else {
           color_t t = a->flash > 0 ? RGBA32(255, 100, 90, 255) : a->chill > 0 ? RGBA32(150, 195, 255, 255) : a->champion ? RGBA32(150, 165, 255, 255) : RGBA32(205, 215, 200, 255);
           spr_draw(&viewport, &camPos, &sprGhoul, a, -1, a->champion ? 1.15f : 1.0f, t);
@@ -1826,6 +2120,7 @@ int main(void) {
 #endif
     rdpq_mode_zbuf(true, true);
 
+    weather_draw(hs);                                    // rain over the world, the lightning's flash
     STAGE(5);                                            // the 2D: names, numbers, HUD
     // ---- 2D
     rdpq_sync_pipe();
@@ -1860,6 +2155,15 @@ int main(void) {
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
 
+    if (gameMode == 1 && mercMode == MERC_FOLLOW && P.merc == 1) {
+      int x = (int)(14 * hs), y = (int)(14 * hs), w = (int)(44 * hs), h = (int)(3 * hs) < 2 ? 2 : (int)(3 * hs);
+      rdpq_set_prim_color(RGBA32(20, 16, 14, 200)); rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
+      rdpq_set_prim_color(RGBA32(170, 30, 24, 255)); rdpq_fill_rectangle(x, y, x + w * merc.hp / (merc.maxHp ? merc.maxHp : 1), y + h);
+      text_raw(FS_GREY, x, y + h + (int)(9 * hs), "Guard");
+    }
+    if (merc_offer()) {
+      text_c(FS_GOLD, 186, "%s  %s mercenary (%d gold)", btn_names[S.binds[ACT_PICKUP]], P.merc == 2 ? "revive your" : "hire a", merc_cost());
+    }
     if (gameMode == 1 && nearDrop >= 0 && drops[nearDrop].on) {
       Drop *d = &drops[nearDrop];
       char buf[48];

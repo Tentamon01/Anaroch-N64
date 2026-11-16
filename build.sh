@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 if [ "$1" = "assets" ]; then
   node tools/convert_char.mjs hero --model squire --tris 800 --clips Idle_Loop,Walk_Loop,Jog_Fwd_Loop,Sword_Idle,Hit_Chest,Death01,Spell_Simple_Shoot --poses sword,dagger,axe,mace,spear,hammer,whip,bow,fist --hand
   node tools/convert_char.mjs ghoul --model beggar --tris 280 --atlas --clips Idle_Loop,Walk_Loop,Punch_Cross,Hit_Head,Death01
+  node tools/convert_char.mjs merc --model guard_1_morion --tris 360 --atlas --clips Idle_Loop,Walk_Loop,Jog_Fwd_Loop,Hit_Chest,Death01 --poses sword --hand
   python tools/build_textures.py
   node tools/build_area.mjs
   node tools/build_town.mjs
@@ -16,10 +17,12 @@ if [ "$1" = "assets" ]; then
   node tools/build_items.mjs
   node tools/build_icons.mjs
   node tools/build_gear_models.mjs
+  node tools/build_armor_looks.mjs     # (after convert_char.mjs hero: restyles his baked clothes per body armor tier)
   python tools/build_skill_icons.py
   # the characters' pictures (8 directions, every animation): the sprite version draws these instead of the 3D models
-  node tools/build_sprites.mjs hero --model squire --anims Idle_Loop:6,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:3,Death01:8 --weapon gear_w1_3
-  node tools/build_sprites.mjs ghoul --model beggar --size 56x72 --tint ghoul --anims Idle_Loop:6,Walk_Loop:8,Punch_Cross:6,Hit_Head:3,Death01:8
+  node tools/build_sprites.mjs hero --model squire --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_3
+  node tools/build_sprites.mjs ghoul --model beggar --size 56x72 --tint ghoul --anims Idle_Loop:4,Walk_Loop:8,Punch_Cross:6,Hit_Head:2,Death01:6
+  node tools/build_sprites.mjs merc --model guard_1_morion --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_2
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
 exec /c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain; cd '$(pwd)' && make -j8"

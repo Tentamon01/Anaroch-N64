@@ -322,15 +322,26 @@ anims.forEach((a, ai) => {
     const world = poseAt(clip, t);
     for (let d = 0; d < DIRS; d++) renderFrame(world, d * Math.PI * 2 / DIRS, sheet, f * FW, d * FH, sw);
   }
+  // cropped to the box every frame of the animation fits in (most of a frame is empty: memory is short)
+  let x0 = FW, y0 = FH, x1 = -1, y1 = -1;
+  for (let y = 0; y < shh; y++) for (let x = 0; x < sw; x++) if (sheet[(y * sw + x) * 4 + 3]) {
+    const cx = x % FW, cy = y % FH; x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+  }
+  x0 &= ~1; const cw = Math.min(FW - x0, (x1 - x0 + 2) & ~1), ch = y1 - y0 + 1;   // (even widths for the texture loads)
+  const cs = new Uint8Array(cw * a.n * ch * DIRS * 4);
+  for (let d = 0; d < DIRS; d++) for (let f = 0; f < a.n; f++) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const so = ((d * FH + y0 + y) * sw + f * FW + x0 + x) * 4, dO = ((d * ch + y) * cw * a.n + f * cw + x) * 4;
+    cs.set(sheet.subarray(so, so + 4), dO);
+  }
   const file = `spr_${outName}_${ai}.png`;
-  writePNG(path.resolve('out', '_spr.png'), sw, shh, sheet);
+  writePNG(path.resolve('out', '_spr.png'), cw * a.n, ch * DIRS, cs);
   execFileSync('magick', [path.resolve('out', '_spr.png'), '-dither', 'None', '-colors', '255', `PNG8:${path.resolve('assets', file)}`]);
   fs.unlinkSync(path.resolve('out', '_spr.png'));
-  meta.push(`{${a.n}, ${clip.duration.toFixed(3)}f, ${loop ? 1 : 0}}`);
-  bytes += sw * shh;
-  console.log(`  ${file}: ${a.clip}, ${a.n} frames x ${DIRS} directions (${sw}x${shh}), ${clip.duration.toFixed(2)} s`);
+  meta.push(`{${a.n}, ${clip.duration.toFixed(3)}f, ${loop ? 1 : 0}, ${cw}, ${ch}, ${x0}, ${y0}}`);
+  bytes += cw * a.n * ch * DIRS;
+  console.log(`  ${file}: ${a.clip}, ${a.n} frames x ${DIRS} directions (${cw * a.n}x${ch * DIRS}, cells ${cw}x${ch}), ${clip.duration.toFixed(2)} s`);
 });
-h += `// per animation: frames, seconds, loops\nstatic const struct { int frames; float secs; int loop; } spr_${outName}_anim[${anims.length}] = {${meta.join(', ')}};\n`;
+h += `// per animation: frames, seconds, loops\nstatic const struct { int frames; float secs; int loop, cw, ch, x0, y0; } spr_${outName}_anim[${anims.length}] = {${meta.join(', ')}};\n`;
 h += `#define SPR_${outName.toUpperCase()}_ANIMS ${anims.length}\n`;
 fs.writeFileSync(`src/spr_${outName}.h`, h);
 console.log(`wrote src/spr_${outName}.h; about ${Math.round(bytes / 1024)} KB of pixels`);
