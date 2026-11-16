@@ -2032,9 +2032,9 @@ int main(void) {
     }
 
     for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on)
-      t3d_mat4fp_from_srt_euler(&earrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, -atan2f(earrows[i].dz, earrows[i].dx), 0}, (float[3]){earrows[i].x * U, 1.2f * U, earrows[i].z * U});
+      t3d_mat4fp_from_srt_euler(&earrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, atan2f(earrows[i].dz, earrows[i].dx), 0}, (float[3]){earrows[i].x * U, 1.2f * U, earrows[i].z * U});
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on)
-      t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, -atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
+      t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on && (arrows[i].kind == 2 || arrows[i].kind == 3))   // bolts of fire are orbs
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1.2f, 1.2f, 1.2f}, (float[3]){0, time * 6.0f, 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     bool portalHere = portal.on && (areaId == portal.area || areaId == AREA_TOWN);
