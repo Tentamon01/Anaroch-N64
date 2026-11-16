@@ -30,7 +30,7 @@
 #include "particles.h"
 #include "gear_grip.h"
 
-#define FB_COUNT 3
+#define FB_COUNT 2            // (two: a third would let finished pictures queue up, and the game would answer late)
 #ifndef SPR_Z_BIAS
 #define SPR_Z_BIAS 0.002f
 #endif
@@ -2228,7 +2228,9 @@ int main(void) {
   dfs_init(DFS_DEFAULT_LOCATION);
 
   display_init(DISPLAY_RES, DEPTH_16_BPP, FB_COUNT, GAMMA_NONE, DISPLAY_FILTER);
-  display_set_fps_limit(FPS_LIMIT); // steady 30 like most N64 games (a 60 Hz TV shows 30 or 60 evenly; 45 or 50 would judder)
+  // a steady 30 (a 60 Hz TV shows 30 or 60 evenly; 45 or 50 would judder). Interlaced, swapping on whole field pairs
+  // already gives 30: libdragon's limiter on top halves it again (15 shown, 30 made: the pictures queued up, late)
+  if (DISPLAY_RES.interlaced != INTERLACE_FULL) display_set_fps_limit(FPS_LIMIT);
   rdpq_init();
   joypad_init();
   audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
@@ -2366,6 +2368,7 @@ int main(void) {
     fb = (fb + 1) % FB_COUNT;
     float now = (float)get_ticks_us() / 1e6f;
     float realDt = clampf(now - lastTime, 0, 0.1f);
+    static float fpsShown = 30; if (realDt > 0) fpsShown += (1.0f / realDt - fpsShown) * 0.1f;   // (measured: libdragon's guess is off when interlaced)
     // in whole frames: the TV shows each frame for exactly two fields, so the world must move by exactly one frame's
     // worth each time (the measured time wobbles by a few milliseconds and the camera and walkers judder with it)
     { float q = roundf(realDt * FPS_LIMIT); realDt = (q < 1 ? 1 : q) / FPS_LIMIT; }
@@ -2913,7 +2916,7 @@ int main(void) {
       else snprintf(pts, sizeof pts, "%d SKILL POINT%s (%s)", P.skillPoints, P.skillPoints > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
       text_c(FS_GOLD, 204, "%s", pts);
     }
-    text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
+    text(FS_GREY, 252, 20, "%.0f FPS", fpsShown);
 
     if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);
     for (int i = 0; i < ghoulCount && gameMode == 1; i++) if (ghouls[i].boss && alive(&ghouls[i]) && ghouls[i].alert) {
@@ -2988,7 +2991,7 @@ int main(void) {
 #endif
     rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
     hud_rect(16, 8, 120, 5, RGBA32(40, 40, 40, 255));                        // the frame rate as a bar: full = 30 FPS
-    hud_rect(16, 8, (int)(display_get_fps() * 4), 5, display_get_fps() >= 24 ? RGBA32(80, 220, 80, 255) : RGBA32(230, 60, 40, 255));
+    hud_rect(16, 8, (int)(fpsShown * 4), 5, fpsShown >= 24 ? RGBA32(80, 220, 80, 255) : RGBA32(230, 60, 40, 255));
     hud_rect(16 + 24 * 4, 6, 1, 9, RGBA32(255, 255, 255, 255));              // the 24 FPS mark
     { int voices = 0; for (int c = 0; c < MUSIC_VOICES; c++) voices += mixer_ch_playing(c);
       heap_stats_t hst; sys_get_heap_stats(&hst);
