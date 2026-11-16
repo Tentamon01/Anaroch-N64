@@ -14,7 +14,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_act1.mjs           # (after build_area.mjs: reads the graveyard's gates)
   node tools/build_gore.mjs
   node tools/build_props.mjs
-  node tools/build_sprites.mjs titlehero --model squire --look plate --size 200x340 --ppm 150 --pitch 0.18 --anims Idle_Loop:1 --weapon gear_w1_5 && rm -f src/spr_titlehero.h   # (the title's picture: the hero large, the dead walking toward us)
+  node tools/build_sprites.mjs titlehero --model squire --look plate --size 220x400 --ppm 150 --pitch 0.18 --anims Idle_Loop:1 --weapon gear_w1_5 && rm -f src/spr_titlehero.h   # (the title's picture: the hero large, the dead walking toward us)
   node tools/build_sprites.mjs titleghoul --model beggar --tint ghoul --size 90x140 --ppm 64 --pitch 0.25 --anims Walk_Loop:4 && rm -f src/spr_titleghoul.h
   node tools/build_sprites.mjs titleskel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 90x140 --ppm 64 --pitch 0.25 --weapon gear_w8_1 --anims Walk_Loop:4 && rm -f src/spr_titleskel.h
   node tools/build_title.mjs

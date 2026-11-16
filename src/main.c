@@ -2954,7 +2954,6 @@ int main(void) {
       rdpq_set_mode_copy(false);
       rdpq_sprite_blit(titleBg, 0, 0, &(rdpq_blitparms_t){ .scale_x = hs / 2, .scale_y = hs / 2 });
       rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-      text_c(FS_GREY, 80, "A TALE OF STORMREACH");
       static const char *const items[4] = {"NEW GAME", "CONTINUE", "OPTIONS", "SOUND TEST"};
       for (int i = 0; i < 4; i++) text_c(i == 1 && !hasSave ? FS_GREY : i == titleCur ? FS_GOLD : FS_WHITE, 166 + i * 15, i == titleCur ? "-  %s  -" : "%s", items[i]);
     } else if (gameMode == 7) {
