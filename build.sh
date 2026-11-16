@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")"
 if [ "$1" = "assets" ]; then
-  node tools/convert_char.mjs hero --model squire --tris 1300 --clips Idle_Loop,Walk_Loop,Jog_Fwd_Loop,Sword_Idle,Hit_Chest,Death01 --poses sword,dagger,axe,mace,spear,hammer,whip,fist --hand
+  node tools/convert_char.mjs hero --model squire --tris 1300 --clips Idle_Loop,Walk_Loop,Jog_Fwd_Loop,Sword_Idle,Hit_Chest,Death01 --poses sword,dagger,axe,mace,spear,hammer,whip,bow,fist --hand
   node tools/convert_char.mjs ghoul --model beggar --tris 650 --clips Idle_Loop,Walk_Loop,Punch_Cross,Hit_Head,Death01
   node tools/build_area.mjs
   node tools/build_town.mjs
@@ -13,6 +13,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_sfx.mjs
   node tools/build_ost.mjs
   node tools/build_items.mjs
+  node tools/build_icons.mjs
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
 exec /c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain; cd '$(pwd)' && make -j8"

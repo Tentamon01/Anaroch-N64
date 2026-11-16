@@ -25,7 +25,7 @@ const KEYS = [
   'defense_percent', 'gold_find_percent', 'magic_find_percent', 'life_per_kill',
 ];
 const TENTHS = new Set(['life_regen_percent']);         // stored as tenths of a percent
-const MELEE = Object.keys(PROFILES).filter(k => PROFILES[k].kind === 'melee' && k !== 'none');   // dagger sword axe mace flail hammer spear whip
+const MELEE = [...Object.keys(PROFILES).filter(k => PROFILES[k].kind === 'melee' && k !== 'none'), 'bow'];   // dagger sword axe mace flail hammer spear whip, and the bow
 const SLOTS = ['weapon', 'head', 'chest', 'legs', 'shield', 'ring', 'amulet'];
 const TAG = { weapon: 1, melee: 2, ranged: 4, armor: 8, shield: 16, legs: 32, jewelry: 64 };
 const BASE = { hp: 1, str: 2, def: 3, acc: 0 };
@@ -45,25 +45,32 @@ h += `static const char *const tier_names[TIER_COUNT] = {${G.TIER_NAMES.map(cstr
 h += `static const uint8_t tier_levels[TIER_COUNT] = {${G.TIER_LEVELS.join(', ')}};${NL}`;
 h += `static const uint8_t tier_requires[TIER_COUNT] = {${G.TIER_REQUIRES.join(', ')}};${NL}${NL}`;
 
+h += `enum { SLOT_WEAPON, SLOT_HEAD, SLOT_CHEST, SLOT_LEGS, SLOT_SHIELD, SLOT_RING, SLOT_AMULET, SLOT_COUNT };${NL}`;
 // ---- weapon families (bare hands are family -1: the original's 'none')
 h += `#define FAMILY_COUNT ${MELEE.length}${NL}`;
-h += `typedef struct { const char *name; float swing, reach; } Family;${NL}`;
-h += `static const Family families[FAMILY_COUNT] = {${NL}${MELEE.map(k => `  {${cstr(B.WEAPON_NAMES[k])}, ${PROFILES[k].speed.toFixed(2)}f, ${PROFILES[k].reach.toFixed(2)}f},`).join(NL)}${NL}};${NL}`;
+// reach: metres for a melee weapon (1 tile = 1 m), the shot distance for a bow; proj: the arrow's speed (m/s), 0 for melee
+// w, h: the size of the weapon in the bag's grid (cells), as in Diablo
+const GRID = { dagger: [1, 2], sword: [1, 3], axe: [2, 3], mace: [1, 3], flail: [2, 3], hammer: [2, 3], spear: [1, 4], whip: [2, 2], bow: [2, 3] };
+h += `typedef struct { const char *name; float swing, reach, proj; uint8_t ranged, w, h; } Family;${NL}`;
+h += `static const Family families[FAMILY_COUNT] = {${NL}${MELEE.map(k => { const p = PROFILES[k], r = p.kind === 'ranged'; return `  {${cstr(B.WEAPON_NAMES[k])}, ${p.speed.toFixed(2)}f, ${(r ? p.range : p.reach).toFixed(2)}f, ${(r ? p.proj : 0).toFixed(1)}f, ${r ? 1 : 0}, ${GRID[k][0]}, ${GRID[k][1]}},`; }).join(NL)}${NL}};${NL}`;
+h += `#define FAMILY_BOW ${MELEE.indexOf('bow')}${NL}`;
+h += `// the bag size of the other slots: head chest legs shield ring amulet${NL}static const uint8_t slot_grid[SLOT_COUNT][2] = {{0, 0}, {2, 2}, {2, 3}, {2, 2}, {2, 3}, {1, 1}, {1, 1}};${NL}`;
 h += `#define BARE_SWING ${PROFILES.none.speed.toFixed(2)}f${NL}#define BARE_REACH ${PROFILES.none.reach.toFixed(2)}f${NL}${NL}`;
 
 // ---- bases: every family and slot in every tier
-h += `enum { SLOT_WEAPON, SLOT_HEAD, SLOT_CHEST, SLOT_LEGS, SLOT_SHIELD, SLOT_RING, SLOT_AMULET, SLOT_COUNT };${NL}`;
+
 h += `typedef struct { const char *name; uint8_t slot; int8_t family; uint8_t tier, req; int32_t wMin, wMax, str, hp, def; } Base;${NL}`;
 const bases = [];
 for (let t = 0; t < G.TIER_NAMES.length; t++) {
   for (const [fi, f] of MELEE.entries()) { const d = B.baseDef(t, f); bases.push({ ...d, ...d.bonus, name: B.baseNameOf(t, f), slot: 0, family: fi, tier: t, req: d.level_requirement }); }
   for (const s of SLOTS.slice(1)) { const d = B.baseDef(t, s); bases.push({ ...d, ...d.bonus, name: B.baseNameOf(t, s), slot: SLOTS.indexOf(s), family: -1, tier: t, req: d.level_requirement, wMin: 0, wMax: 0 }); }
 }
+h += `#define BASES_PER_TIER ${MELEE.length + SLOTS.length - 1}   // the weapon families, then head chest legs shield ring amulet${NL}`;
 h += `#define BASE_COUNT ${bases.length}${NL}static const Base item_bases[BASE_COUNT] = {${NL}`;
 h += bases.map(b => `  {${cstr(b.name)}, ${b.slot}, ${b.family}, ${b.tier}, ${b.req}, ${b.wMin || 0}, ${b.wMax || 0}, ${b.str || 0}, ${b.hp || 0}, ${b.def || 0}},`).join(NL) + `${NL}};${NL}${NL}`;
 
 // ---- affixes
-const affs = AF.AFFIXES.filter(a => KEYS.includes(a.key) && !(a.tags.length === 1 && a.tags[0] === 'ranged'));
+const affs = AF.AFFIXES.filter(a => KEYS.includes(a.key));
 h += `typedef struct { uint8_t suffix, key, tags, base, isInt, minLevel, weight; float lo, hi; const char *names[3]; } Affix;${NL}`;
 h += `#define AFFIX_COUNT ${affs.length}${NL}static const Affix affixes[AFFIX_COUNT] = {${NL}`;
 h += affs.map(a => `  {${a.kind === 'suffix' ? 1 : 0}, K_${up(a.key)}, ${a.tags.reduce((m, t) => m | (TAG[t] || 0), 0)}, ${BASE[a.base] || 0}, ${a.int ? 1 : 0}, ${a.minLevel}, ${a.weight}, ${a.lo.toFixed(2)}f, ${a.hi.toFixed(2)}f, {${a.names.map(cstr).join(', ')}}},`).join(NL) + `${NL}};${NL}`;

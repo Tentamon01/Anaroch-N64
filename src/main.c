@@ -18,6 +18,7 @@
 #include "settings.h"
 #include "save.h"
 #include "hero_rig.h"
+#include "icons.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
@@ -303,7 +304,8 @@ static int ghoulCount = 0;      // how many are in play: none in the town
 static int gameMode = 0; // 0 title, 1 play, 2 dead
 static int kills = 0, gold = 0;
 static int beltSel = 0;            // the belt slot C-left / C-right chose
-static bool hasSave = false;       // a saved game is on the cartridge
+static bool hasSave = false;
+static sprite_t *vialFull, *vialEmpty;   // the life vial of the HUD       // a saved game is on the cartridge
 static float hitstop = 0;   // gameplay freezes for a moment when a blow lands
 static float shake = 0;     // camera shake strength (metres)
 
@@ -353,6 +355,11 @@ static void drop_item(const Item *it, float x, float z) {
   }
 }
 
+static struct { bool on; int area; float x, z, t; } portal;   // an open Town Portal (see read_portal_scroll)
+#define MAX_ARROWS 6
+typedef struct { bool on; float x, z, dx, dz, left; T3DMat4FP *mat; } Arrow;
+static Arrow arrows[MAX_ARROWS];
+
 // ---------------------------------------------------------------- spawning
 static void ghoul_spawn(Actor *g) {
   // pick a spawn point that is not close to the hero
@@ -386,6 +393,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < ghoulCount; i++) ghoul_spawn(&ghouls[i]);
   for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
+  for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
   camSnap = true; areaBanner = 3.0f;
   music_play(A->song);
 }
@@ -396,7 +404,7 @@ static void respawn(void) {
 }
 // a new game: level 1, nothing in the pockets, in the town
 static void new_game(void) {
-  items_new_player(); sync_hero(); hero.hp = hero.maxHp; gold = 0; kills = 0; beltSel = 0;
+  items_new_player(); sync_hero(); hero.hp = hero.maxHp; gold = 0; kills = 0; beltSel = 0; portal.on = false;
 #ifdef AUTOPLAY_MENU
   { Item it; for (int k = 0; k < 40 && !bag_full(); k++) if (item_roll_drop(&it, 20 + k % 20, SRC_CHAMPION, 200)) bag_add(&it); }   // test: a bag of loot to look at
 #endif
@@ -444,7 +452,8 @@ static void ghoul_killed(Actor *g) {
   gain_exp(xp_for_kill(g->level + 1, P.level, g->champion));   // ghouls of level 0..2 count as monster levels 1..3
   if (g->champion || frand() < GOLD_DROP_CHANCE)
     drop_spawn(DROP_GOLD, (int)(GHOUL_GOLD * lm * k) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, g->x, g->z);
-  if (frand() < 0.15f) drop_spawn(DROP_POTION, 1, g->x, g->z);
+  if (frand() < 0.15f) { Item pot = item_make_potion(); drop_item(&pot, g->x, g->z); }
+  if (frand() < (g->champion ? 0.25f : 0.05f)) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, g->x, g->z); }
   if (frand() < TOME_CHANCE * (g->champion ? 10 : 1)) drop_spawn(DROP_TOME, 1, g->x, g->z);
   Item it;
   int src = g->champion ? SRC_CHAMPION : SRC_NORMAL;
@@ -472,13 +481,108 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   else if (a->state != ST_ATTACK || a != &hero) actor_set_state(a, ST_HIT);
 }
 
+// ---------------------------------------------------------------- the hero's blows
+static bool hero_strike(Actor *g, bool *critOut) {
+  float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f;
+  Hit h = calc_damage(P.Str, P.wMin, P.wMax, P.mod[K_ENHANCE_DAMAGE_PERCENT], critChance, g->def, 0, 0);
+  int dmg = h.dmg * (100 + P.mod[K_DAMAGE_VS_UNDEAD_PERCENT]) / 100   // ghouls are undead
+          + P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
+  if (P.mod[K_CULLING_STRIKE_PERCENT] && g->hp - dmg > 0 && (g->hp - dmg) * 100 < g->maxHp * P.mod[K_CULLING_STRIKE_PERCENT]) dmg = g->hp;
+  bool knock = P.mod[K_KNOCKBACK_PERCENT] && frand() * 100 < P.mod[K_KNOCKBACK_PERCENT];
+  hurt(g, dmg, hero.x, hero.z, h.crit || knock);
+  if (P.mod[K_LIFESTEAL_PERCENT] && dmg > 0) { int st = dmg * P.mod[K_LIFESTEAL_PERCENT] / 100; hero.hp += st < 1 ? 1 : st; if (hero.hp > hero.maxHp) hero.hp = hero.maxHp; }
+  if (g->state == ST_DEAD) ghoul_killed(g);
+  else sfx_var(SFX_GHURT1, 2, 0.5f);
+  *critOut = h.crit;
+  return true;
+}
+static void strike_feedback(bool crit) {
+  sfx_play(crit ? SFX_CRIT1 : SFX_HIT1 + rand() % 2, 0.8f);
+  hitstop = crit ? 0.09f : 0.05f;
+  shake = fmaxf(shake, crit ? 0.10f : 0.05f);
+}
+
+// arrows of a bow: fly straight at the weapon's shot speed until they hit a ghoul or reach the bow's range
+static void arrow_shoot(void) {
+  // aim at the nearest ghoul in front (within 35 degrees), else straight ahead
+  float fx = sinf(hero.rot), fz = cosf(hero.rot), best = 1e9f;
+  for (int i = 0; i < ghoulCount; i++) {
+    Actor *g = &ghouls[i];
+    if (!alive(g)) continue;
+    float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
+    if (d < P.reach && d < best && (dx * sinf(hero.rot) + dz * cosf(hero.rot)) / (d + 1e-3f) > 0.82f) { best = d; fx = dx / d; fz = dz / d; }
+  }
+  for (int i = 0; i < MAX_ARROWS; i++) if (!arrows[i].on) {
+    arrows[i] = (Arrow){ true, hero.x + fx * 0.5f, hero.z + fz * 0.5f, fx, fz, P.reach, arrows[i].mat };
+    return;
+  }
+}
+static void arrows_update(float dt) {
+  float speed = P.ranged ? families[FAMILY_BOW].proj : 13.0f;
+  for (int i = 0; i < MAX_ARROWS; i++) {
+    Arrow *a = &arrows[i];
+    if (!a->on) continue;
+    float step = speed * dt;
+    a->x += a->dx * step; a->z += a->dz * step; a->left -= step;
+    if (a->left <= 0) { a->on = false; continue; }
+    for (int k = 0; k < ghoulCount; k++) {
+      Actor *g = &ghouls[k];
+      if (!alive(g)) continue;
+      float dx = g->x - a->x, dz = g->z - a->z;
+      if (dx * dx + dz * dz < 0.45f * 0.45f) { bool crit; hero_strike(g, &crit); strike_feedback(crit); a->on = false; break; }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Town Portal
+// Read in the field, a Scroll of Town Portal opens a portal there and its twin in the town. Walking into the town's one takes
+// the hero back to the field, and both close behind him.
+#define TOWN_PORTAL_X (areas[AREA_TOWN].start[0] + 1.6f)
+#define TOWN_PORTAL_Z (areas[AREA_TOWN].start[1] - 1.0f)
+static struct { int area; float x, z, rot; bool closePortal; } travelTo;   // where a fade to black leads
+
+static bool read_portal_scroll(void) {
+  if (areaId == AREA_TOWN) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "ALREADY IN TOWN"); return false; }
+  portal.on = true; portal.area = areaId; portal.t = 0;
+  portal.x = hero.x + sinf(hero.rot) * 1.4f; portal.z = hero.z + cosf(hero.rot) * 1.4f;
+  sfx_play(SFX_LEVELUP, 0.5f);
+  return true;
+}
+static void portal_update(float dt) {
+  if (!portal.on || fadeDir != 0) return;
+  portal.t += dt;
+  bool here = areaId == portal.area, inTown = areaId == AREA_TOWN;
+  if (!here && !inTown) return;
+  float px = here ? portal.x : TOWN_PORTAL_X, pz = here ? portal.z : TOWN_PORTAL_Z;
+  float dx = hero.x - px, dz = hero.z - pz;
+  if (dx * dx + dz * dz > 0.6f * 0.6f || portal.t < 1.0f) return;
+  if (here) travelTo = (typeof(travelTo)){ AREA_TOWN, TOWN_PORTAL_X, TOWN_PORTAL_Z + 1.0f, 0, false };
+  else travelTo = (typeof(travelTo)){ portal.area, portal.x - sinf(hero.rot) * 0.0f, portal.z + 0.9f, 0, true };
+  fadeDir = 1;
+}
+
+// reads or drinks a potion or scroll (from the belt or the bag); false if it was not used up
+static bool use_consumable(const Item *it) {
+  if (it->kind == KIND_POTION) {
+    if (hero.hp >= hero.maxHp) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL LIFE"); return false; }
+    int heal = hero.maxHp * 45 * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 10000; if (heal < 1) heal = 1;
+    if (hero.hp + heal > hero.maxHp) heal = hero.maxHp - hero.hp;
+    hero.hp += heal;
+    float_num(&hero, FS_GREEN, heal, "+");
+    sfx_play(SFX_DRINK, 0.7f);
+    return true;
+  }
+  if (it->kind == KIND_SCROLL && it->base == SCROLL_PORTAL) return read_portal_scroll();
+  return false;
+}
+
 // ---------------------------------------------------------------- the hero's weapon
 // attack clips in weapon family order (dagger sword axe mace flail hammer spear whip), then bare hands
 static T3DAnim heroAtk[FAMILY_COUNT + 1];
-static const char *const heroAtkClip[FAMILY_COUNT + 1] = {"Atk_dagger", "Atk_sword", "Atk_axe", "Atk_mace", "Atk_mace", "Atk_hammer", "Atk_spear", "Atk_whip", "Atk_fist"};
-static const float heroAtkHit[FAMILY_COUNT + 1] = {0.40f, 0.44f, 0.52f, 0.50f, 0.50f, 0.56f, 0.45f, 0.50f, 0.40f};   // when the blow lands (share of the clip)
+static const char *const heroAtkClip[FAMILY_COUNT + 1] = {"Atk_dagger", "Atk_sword", "Atk_axe", "Atk_mace", "Atk_mace", "Atk_hammer", "Atk_spear", "Atk_whip", "Atk_bow", "Atk_fist"};
+static const float heroAtkHit[FAMILY_COUNT + 1] = {0.40f, 0.44f, 0.52f, 0.50f, 0.50f, 0.56f, 0.45f, 0.50f, 0.50f, 0.40f};   // when the blow lands / the arrow leaves
 // where each weapon model is held: its grip along the model's x (metres, tools/build_loot_models.mjs)
-static const float weaponGrip[FAMILY_COUNT] = {-0.16f, -0.23f, -0.30f, -0.25f, -0.22f, -0.32f, -0.15f, -0.27f};
+static const float weaponGrip[FAMILY_COUNT] = {-0.16f, -0.23f, -0.30f, -0.25f, -0.22f, -0.32f, -0.15f, -0.27f, 0.0f};
 static T3DMat4FP *weaponHold;      // per family: weapon model -> right hand bone
 static int heroAtkKind = FAMILY_COUNT;
 
@@ -506,16 +610,12 @@ static void hero_weapon_update(void) {
 }
 
 // drink from the chosen belt slot
+static int pendingIdentify = -1;   // a Scroll of Identify read from this belt slot: the bag opens to choose the piece
 static void belt_drink(void) {
   Item *b = &P.belt[beltSel];
   if (!b->used) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "EMPTY SLOT"); return; }
-  if (hero.hp >= hero.maxHp) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL LIFE"); return; }
-  int heal = hero.maxHp * 45 * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 10000; if (heal < 1) heal = 1;
-  if (hero.hp + heal > hero.maxHp) heal = hero.maxHp - hero.hp;
-  hero.hp += heal;
-  if (--b->qty == 0) memset(b, 0, sizeof(Item));
-  float_num(&hero, FS_GREEN, heal, "+");
-  sfx_play(SFX_DRINK, 0.7f);
+  if (b->kind == KIND_SCROLL && b->base == SCROLL_IDENTIFY) { pendingIdentify = beltSel; return; }
+  if (use_consumable(b)) memset(b, 0, sizeof(Item));
 }
 
 // ---------------------------------------------------------------- update
@@ -563,31 +663,17 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     if (!hero.swung && t > hitAt - 0.15f) { hero.swung = true; sfx_var(SFX_SWING1, 3, 0.6f); }
     if (!hero.dealt && t > hitAt) {
       hero.dealt = true;
-      float fx = sinf(hero.rot), fz = cosf(hero.rot);
-      bool landed = false, anyCrit = false;
-      for (int i = 0; i < ghoulCount; i++) {
-        Actor *g = &ghouls[i];
-        if (!alive(g)) continue;
-        float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
-        if (d < P.reach + 0.3f && (dx * fx + dz * fz) / (d + 0.001f) > 0.2f) {
-          float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f;
-          Hit h = calc_damage(P.Str, P.wMin, P.wMax, P.mod[K_ENHANCE_DAMAGE_PERCENT], critChance, g->def, 0, 0);
-          int dmg = h.dmg * (100 + P.mod[K_DAMAGE_VS_UNDEAD_PERCENT]) / 100   // ghouls are undead
-                  + P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
-          if (P.mod[K_CULLING_STRIKE_PERCENT] && g->hp - dmg > 0 && (g->hp - dmg) * 100 < g->maxHp * P.mod[K_CULLING_STRIKE_PERCENT]) dmg = g->hp;
-          bool crit = h.crit;
-          bool knock = P.mod[K_KNOCKBACK_PERCENT] && frand() * 100 < P.mod[K_KNOCKBACK_PERCENT];
-          hurt(g, dmg, hero.x, hero.z, crit || knock);
-          if (P.mod[K_LIFESTEAL_PERCENT] && dmg > 0) { int st = dmg * P.mod[K_LIFESTEAL_PERCENT] / 100; hero.hp += st < 1 ? 1 : st; if (hero.hp > hero.maxHp) hero.hp = hero.maxHp; }
-          if (g->state == ST_DEAD) ghoul_killed(g);
-          else sfx_var(SFX_GHURT1, 2, 0.5f);
-          landed = true; anyCrit |= crit;
+      if (P.ranged) arrow_shoot();
+      else {
+        float fx = sinf(hero.rot), fz = cosf(hero.rot);
+        bool landed = false, anyCrit = false;
+        for (int i = 0; i < ghoulCount; i++) {
+          Actor *g = &ghouls[i];
+          if (!alive(g)) continue;
+          float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
+          if (d < P.reach + 0.3f && (dx * fx + dz * fz) / (d + 0.001f) > 0.2f) { bool crit; hero_strike(g, &crit); landed = true; anyCrit |= crit; }
         }
-      }
-      if (landed) {
-        sfx_play(anyCrit ? SFX_CRIT1 : SFX_HIT1 + rand() % 2, 0.8f);
-        hitstop = anyCrit ? 0.09f : 0.05f;
-        shake = fmaxf(shake, anyCrit ? 0.10f : 0.05f);
+        if (landed) strike_feedback(anyCrit);
       }
     }
     // chain a new swing late in the animation, and cancel into movement after the blow
@@ -600,7 +686,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   if (fadeDir == 0 && gameMode == 1) {
     for (int gi = 0; gi < A->nGates; gi++) {
       const Gate *g = &A->gates[gi];
-      if (hero.x > g->x0 && hero.x < g->x1 && hero.z > g->z0 && hero.z < g->z1) { travelGate = gi; fadeDir = 1; }
+      if (hero.x > g->x0 && hero.x < g->x1 && hero.z > g->z0 && hero.z < g->z1) { travelGate = gi; travelTo = (typeof(travelTo)){ g->dest, g->ax, g->az, g->arot, false }; fadeDir = 1; }
     }
   }
 
@@ -638,7 +724,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
       float_add(hero.x, 1.9f, hero.z, FS_GOLD, buf);
       sfx_play(SFX_COIN, 0.7f);
     } else if (d->type == DROP_POTION) {
-      Item pot = item_make_potion(1);
+      Item pot = item_make_potion();
       if (!bag_add(&pot)) { float_add(hero.x, 1.9f, hero.z, FS_RED, "BAG FULL"); continue; }
       d->on = false;
       float_add(hero.x, 1.9f, hero.z, FS_RED, "POTION");
@@ -767,7 +853,7 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   }
   float tx, tz;
   Drop *loot = NULL;
-  for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on && drops[i].t > 0.4f && (drops[i].type == DROP_GOLD || (drops[i].type == DROP_POTION && !bag_full()) || (drops[i].type == DROP_ITEM && !bag_full()) || drops[i].type == DROP_TOME)) loot = &drops[i];
+  for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on && drops[i].t > 0.4f && (drops[i].type == DROP_GOLD || (drops[i].type == DROP_ITEM && !bag_full()) || drops[i].type == DROP_TOME)) loot = &drops[i];
   bool toGate = ghoulCount == 0;
 #ifdef AUTOPLAY_TRAVEL
   if (t > 25.0f) toGate = true;                  // from the fields back to the town
@@ -890,6 +976,7 @@ int main(void) {
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
+  vialFull = sprite_load("rom:/hud_vial_full.sprite"); vialEmpty = sprite_load("rom:/hud_vial_empty.sprite");
 
   // the areas are drawn per object (chunk) so off-screen chunks are skipped
   for (int a = 0; a < AREA_COUNT; a++) {
@@ -918,12 +1005,20 @@ int main(void) {
   rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
   // gear on the ground looks like what it is: one model for every weapon family (items_data.h order), then helm, armor,
   // greaves, shield, ring, amulet (light grey, tinted by quality when drawn; tools/build_loot_models.mjs)
-  static const char *const lootModels[FAMILY_COUNT + 7] = {
+  // then a Tome, a scroll, the portal and an arrow
+  #define M_TOME (FAMILY_COUNT + 6)
+  #define M_SCROLL (FAMILY_COUNT + 7)
+  #define M_PORTAL (FAMILY_COUNT + 8)
+  #define M_ARROW (FAMILY_COUNT + 9)
+  static const char *const lootModels[FAMILY_COUNT + 10] = {
     "rom:/loot_dagger.t3dm", "rom:/loot_sword.t3dm", "rom:/loot_axe.t3dm", "rom:/loot_mace.t3dm", "rom:/loot_flail.t3dm",
-    "rom:/loot_hammer.t3dm", "rom:/loot_spear.t3dm", "rom:/loot_whip.t3dm",
-    "rom:/loot_helm.t3dm", "rom:/loot_chest.t3dm", "rom:/loot_legs.t3dm", "rom:/loot_shield.t3dm", "rom:/loot_ring.t3dm", "rom:/loot_amulet.t3dm", "rom:/loot_tome.t3dm"};
-  rspq_block_t *dplItem[FAMILY_COUNT + 7];          // the last one: a Tome
-  for (int m = 0; m < FAMILY_COUNT + 7; m++) { T3DModel *im = t3d_model_load(lootModels[m]); rspq_block_begin(); t3d_model_draw(im); dplItem[m] = rspq_block_end(); }
+    "rom:/loot_hammer.t3dm", "rom:/loot_spear.t3dm", "rom:/loot_whip.t3dm", "rom:/loot_bow.t3dm",
+    "rom:/loot_helm.t3dm", "rom:/loot_chest.t3dm", "rom:/loot_legs.t3dm", "rom:/loot_shield.t3dm", "rom:/loot_ring.t3dm", "rom:/loot_amulet.t3dm",
+    "rom:/loot_tome.t3dm", "rom:/loot_scroll.t3dm", "rom:/loot_portal.t3dm", "rom:/loot_arrow.t3dm"};
+  rspq_block_t *dplItem[FAMILY_COUNT + 10];
+  for (int i = 0; i < MAX_ARROWS; i++) arrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  T3DMat4FP *portalMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  for (int m = 0; m < FAMILY_COUNT + 10; m++) { T3DModel *im = t3d_model_load(lootModels[m]); rspq_block_begin(); t3d_model_draw(im); dplItem[m] = rspq_block_end(); }
 
   T3DMat4FP *areaMat = malloc_uncached(sizeof(T3DMat4FP));
   t3d_mat4fp_identity(areaMat);
@@ -996,7 +1091,6 @@ int main(void) {
     bool menuOpen = gameMode == 4 || gameMode == 5;
     if (gameMode == 4) {
       joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
-      int dropIndex = -1;
 #ifdef AUTOPLAY_MENU
       static float menuTime = 0; menuTime += realDt;            // the test looks at both pages, then closes
       // inventory: the first bag cell after 1.5 s (its tooltip); the character page from 10 s; closed at 20 s
@@ -1004,10 +1098,12 @@ int main(void) {
       else if ((int)(menuTime * 10) == 100) pressed.r = 1;
       else if ((int)(menuTime * 10) == 15) in.stick_x = 80;
 #endif
-      int r = menu_input(in, pressed, held, realDt, &dropIndex);
-      if (r == MENU_DROP && dropIndex >= 0) { drop_item(&P.bag[dropIndex], hero.x + sinf(hero.rot) * 0.8f, hero.z + cosf(hero.rot) * 0.8f); memset(&P.bag[dropIndex], 0, sizeof(Item)); }
+      int r = menu_input(in, pressed, held, realDt);
+      if (r == MENU_DROP) drop_item(&menu_item, hero.x + sinf(hero.rot) * 0.8f, hero.z + cosf(hero.rot) * 0.8f);
+      if (r == MENU_USE && !use_consumable(&menu_item)) bag_add(&menu_item);   // not used (full life, already in town): back in the bag
+      if (r == MENU_USE && menu_item.kind == KIND_SCROLL) r = MENU_CLOSE;     // a portal opened: back to the game to walk in
       sync_hero();
-      if (r == MENU_CLOSE) gameMode = 1;
+      if (r == MENU_CLOSE) { gameMode = 1; icons_release(); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
 
@@ -1022,8 +1118,8 @@ int main(void) {
       fade += fadeDir * realDt * 4.0f;
       if (fadeDir > 0 && fade >= 1.0f) {
         fade = 1.0f; fadeDir = -1;
-        const Gate g = A->gates[travelGate];
-        enter_area(g.dest, g.ax, g.az, g.arot);
+        enter_area(travelTo.area, travelTo.x, travelTo.z, travelTo.rot);
+        if (travelTo.closePortal) portal.on = false;      // back through the portal: it closes
       } else if (fadeDir < 0 && fade <= 0.0f) { fade = 0; fadeDir = 0; }
     }
     if (areaBanner > 0) areaBanner -= realDt;
@@ -1034,6 +1130,9 @@ int main(void) {
     if (hitstop > 0 && !menuOpen) { hitstop -= realDt; dt = 0; }
 
     hero_update(dt, in, pressed);
+    arrows_update(dt);
+    portal_update(dt);
+    if (pendingIdentify >= 0) { gameMode = 4; menu_open_identify(pendingIdentify); pendingIdentify = -1; }
     for (int i = 0; i < ghoulCount; i++) ghoul_update(&ghouls[i], gameMode == 0 ? 0 : dt);
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
@@ -1074,6 +1173,15 @@ int main(void) {
       float spin = still ? i * 1.3f : time * 1.6f + i;
       if (still) y = pop + 0.02f;
       t3d_mat4fp_from_srt_euler(&d->mat[fb], (float[3]){s, s, s}, (float[3]){0, spin, 0}, (float[3]){d->x * U, y * U, d->z * U});
+    }
+
+    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on)
+      t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, -atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
+    bool portalHere = portal.on && (areaId == portal.area || areaId == AREA_TOWN);
+    if (portalHere) {
+      float px = areaId == portal.area ? portal.x : TOWN_PORTAL_X, pz = areaId == portal.area ? portal.z : TOWN_PORTAL_Z;
+      float grow = clampf(portal.t * 2.0f, 0.05f, 1.0f);
+      t3d_mat4fp_from_srt_euler(&portalMat[fb], (float[3]){grow, grow, grow}, (float[3]){0, -CAM_YAW, 0}, (float[3]){px * U, 0, pz * U});
     }
 
     // ---- draw 3D
@@ -1137,7 +1245,12 @@ int main(void) {
       Drop *d = &drops[i];
       if (!d->on || !ON_SCREEN(d->x, d->z)) continue;
       t3d_matrix_push(&d->mat[fb]);
-      if (d->type == DROP_ITEM) {
+      if (d->type == DROP_ITEM && d->item.kind == KIND_POTION) rspq_block_run(dplPotion);
+      else if (d->type == DROP_ITEM && d->item.kind == KIND_SCROLL) {
+        rdpq_set_prim_color(RGBA32(235, 220, 180, 255));
+        rspq_block_run(dplItem[M_SCROLL]);
+        rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+      } else if (d->type == DROP_ITEM) {
         static const color_t tint[RAR_COUNT] = {{130, 130, 130, 255}, {235, 232, 225, 255}, {100, 130, 255, 255}, {255, 230, 90, 255}, {230, 140, 50, 255}};
         int slot = item_slot(&d->item), fam = item_family(&d->item);
         rdpq_set_prim_color(tint[d->item.rarity]);
@@ -1145,10 +1258,17 @@ int main(void) {
         rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
       } else if (d->type == DROP_TOME) {
         rdpq_set_prim_color(RGBA32(255, 210, 110, 255));
-        rspq_block_run(dplItem[FAMILY_COUNT + 6]);
+        rspq_block_run(dplItem[M_TOME]);
         rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
       } else rspq_block_run(d->type == DROP_GOLD ? dplGold : dplPotion);
       t3d_matrix_pop(1);
+    }
+    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on) { t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[M_ARROW]); t3d_matrix_pop(1); }
+    if (portalHere) {                                    // a blue glow that pulses
+      uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));
+      rdpq_set_prim_color(RGBA32(90, g, 255, 255));
+      t3d_matrix_push(&portalMat[fb]); rspq_block_run(dplItem[M_PORTAL]); t3d_matrix_pop(1);
+      rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     }
 
     // characters (skipped when outside the view); flash red when struck
@@ -1230,32 +1350,28 @@ int main(void) {
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
     {
-      // the vial: cork, neck, glass body; the red liquid drops as life is lost, a light streak on the glass
-      const int vx = 10, vy = 166, vw = 22, vh = 62;
-      float f = clampf((float)hero.hp / hero.maxHp, 0, 1);
-      hud_rect(vx + 7, vy - 12, 8, 4, RGBA32(110, 72, 40, 255));                 // cork
-      hud_rect(vx + 6, vy - 8, 10, 9, RGBA32(150, 140, 125, 255));               // neck (rim)
-      hud_rect(vx + 7, vy - 7, 8, 8, RGBA32(16, 12, 14, 255));
-      hud_rect(vx - 1, vy - 1, vw + 2, vh + 2, RGBA32(150, 140, 125, 255));      // the glass edge
-      hud_rect(vx, vy, vw, vh, RGBA32(16, 12, 14, 255));
-      int lh = (int)(f * (vh - 2));
-      if (lh > 0) {
-        hud_rect(vx + 1, vy + vh - 1 - lh, vw - 2, lh, RGBA32(165, 18, 22, 255));
-        hud_rect(vx + 1, vy + vh - 1 - lh, vw - 2, 2, RGBA32(220, 60, 55, 255)); // the surface
+      // the vial (painted by tools/build_icons.mjs): the empty flask, then the full one cut at the level of life
+      {
+        const float vs = 0.5f * hs;                       // 40x128 picture -> 20x64 units
+        const int vx = 10, vy = 160, top = 15, bot = 121; // liquid rows of the picture
+        float f = clampf((float)hero.hp / hero.maxHp, 0, 1);
+        int cut = top + (int)((1 - f) * (bot - top));
+        rdpq_set_mode_standard(); rdpq_mode_alphacompare(1); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_filter(FILTER_BILINEAR);
+        rdpq_sprite_blit(vialEmpty, vx * hs, vy * hs, &(rdpq_blitparms_t){ .scale_x = vs, .scale_y = vs });
+        if (f > 0) rdpq_sprite_blit(vialFull, vx * hs, vy * hs + cut * vs, &(rdpq_blitparms_t){ .t0 = cut, .height = 128 - cut, .scale_x = vs, .scale_y = vs });
+        rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
       }
-      hud_rect(vx + 3, vy + 4, 2, vh - 10, RGBA32(255, 230, 230, 70));            // glint
       // the belt: four slots, the chosen one framed in gold
       for (int k = 0; k < BELT_SIZE; k++) {
         int bx = 122 + k * 20, by = 214;
         hud_rect(bx - 1, by - 1, 18, 18, k == beltSel ? RGBA32(220, 170, 40, 255) : RGBA32(70, 58, 40, 255));
         hud_rect(bx, by, 16, 16, RGBA32(20, 16, 12, 255));
-        if (P.belt[k].used) { hud_rect(bx + 5, by + 2, 6, 3, RGBA32(150, 140, 125, 255)); hud_rect(bx + 3, by + 5, 10, 9, RGBA32(165, 18, 22, 255)); }
+        if (P.belt[k].used) icon_draw(&P.belt[k], bx, by, 16, 16);
       }
       hud_bar(38, 226, 70, 2, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
     }
     text(FS_WHITE, 38, 212, "LV%d", P.level);
     text(FS_GREY, 38, 222, "%d/%d", hero.hp, hero.maxHp);
-    for (int k = 0; k < BELT_SIZE; k++) if (P.belt[k].used && P.belt[k].qty > 1) text(FS_WHITE, 133 + k * 20, 230, "%d", P.belt[k].qty);
     if (P.points > 0 && gameMode == 1) text(FS_GOLD, 212, 226, "%d POINT%s (%s)", P.points, P.points > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
     if (levelFlash > 0 && gameMode == 1) text_c(FS_GOLD, 84, "LEVEL UP!  LEVEL %d", P.level);
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());

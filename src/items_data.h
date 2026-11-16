@@ -40,24 +40,29 @@ static const char *const tier_names[TIER_COUNT] = {"Wooden", "Copper", "Bronze",
 static const uint8_t tier_levels[TIER_COUNT] = {2, 12, 22, 32, 42, 52, 62, 72};
 static const uint8_t tier_requires[TIER_COUNT] = {0, 8, 18, 28, 38, 48, 58, 68};
 
-#define FAMILY_COUNT 8
-typedef struct { const char *name; float swing, reach; } Family;
+enum { SLOT_WEAPON, SLOT_HEAD, SLOT_CHEST, SLOT_LEGS, SLOT_SHIELD, SLOT_RING, SLOT_AMULET, SLOT_COUNT };
+#define FAMILY_COUNT 9
+typedef struct { const char *name; float swing, reach, proj; uint8_t ranged, w, h; } Family;
 static const Family families[FAMILY_COUNT] = {
-  {"Dagger", 0.55f, 1.50f},
-  {"Sword", 0.75f, 1.80f},
-  {"Axe", 0.85f, 1.80f},
-  {"Mace", 0.90f, 1.80f},
-  {"Flail", 0.85f, 2.10f},
-  {"Hammer", 1.10f, 1.90f},
-  {"Spear", 0.80f, 2.60f},
-  {"Whip", 0.70f, 3.00f},
+  {"Dagger", 0.55f, 1.50f, 0.0f, 0, 1, 2},
+  {"Sword", 0.75f, 1.80f, 0.0f, 0, 1, 3},
+  {"Axe", 0.85f, 1.80f, 0.0f, 0, 2, 3},
+  {"Mace", 0.90f, 1.80f, 0.0f, 0, 1, 3},
+  {"Flail", 0.85f, 2.10f, 0.0f, 0, 2, 3},
+  {"Hammer", 1.10f, 1.90f, 0.0f, 0, 2, 3},
+  {"Spear", 0.80f, 2.60f, 0.0f, 0, 1, 4},
+  {"Whip", 0.70f, 3.00f, 0.0f, 0, 2, 2},
+  {"Bow", 0.80f, 8.00f, 13.0f, 1, 2, 3},
 };
+#define FAMILY_BOW 8
+// the bag size of the other slots: head chest legs shield ring amulet
+static const uint8_t slot_grid[SLOT_COUNT][2] = {{0, 0}, {2, 2}, {2, 3}, {2, 2}, {2, 3}, {1, 1}, {1, 1}};
 #define BARE_SWING 0.70f
 #define BARE_REACH 1.70f
 
-enum { SLOT_WEAPON, SLOT_HEAD, SLOT_CHEST, SLOT_LEGS, SLOT_SHIELD, SLOT_RING, SLOT_AMULET, SLOT_COUNT };
 typedef struct { const char *name; uint8_t slot; int8_t family; uint8_t tier, req; int32_t wMin, wMax, str, hp, def; } Base;
-#define BASE_COUNT 112
+#define BASES_PER_TIER 15   // the weapon families, then head chest legs shield ring amulet
+#define BASE_COUNT 120
 static const Base item_bases[BASE_COUNT] = {
   {"Wooden Dagger", 0, 0, 0, 0, 4, 8, 3, 0, 0},
   {"Wooden Sword", 0, 1, 0, 0, 6, 11, 3, 0, 0},
@@ -67,6 +72,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Wooden Hammer", 0, 5, 0, 0, 9, 16, 3, 0, 0},
   {"Wooden Spear", 0, 6, 0, 0, 7, 12, 3, 0, 0},
   {"Wooden Whip", 0, 7, 0, 0, 6, 10, 3, 0, 0},
+  {"Wooden Bow", 0, 8, 0, 0, 7, 12, 3, 0, 0},
   {"Wooden Helm", 1, -1, 0, 0, 0, 0, 0, 3, 2},
   {"Wooden Armor", 2, -1, 0, 0, 0, 0, 0, 5, 4},
   {"Wooden Greaves", 3, -1, 0, 0, 0, 0, 0, 4, 2},
@@ -81,6 +87,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Copper Hammer", 0, 5, 1, 8, 21, 39, 15, 0, 0},
   {"Copper Spear", 0, 6, 1, 8, 15, 28, 15, 0, 0},
   {"Copper Whip", 0, 7, 1, 8, 14, 25, 15, 0, 0},
+  {"Copper Bow", 0, 8, 1, 8, 15, 28, 15, 0, 0},
   {"Copper Helm", 1, -1, 1, 8, 0, 0, 0, 7, 7},
   {"Copper Armor", 2, -1, 1, 8, 0, 0, 0, 13, 16},
   {"Copper Greaves", 3, -1, 1, 8, 0, 0, 0, 8, 9},
@@ -95,6 +102,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Bronze Hammer", 0, 5, 2, 18, 34, 62, 44, 0, 0},
   {"Bronze Spear", 0, 6, 2, 18, 25, 45, 44, 0, 0},
   {"Bronze Whip", 0, 7, 2, 18, 21, 39, 44, 0, 0},
+  {"Bronze Bow", 0, 8, 2, 18, 25, 45, 44, 0, 0},
   {"Bronze Helm", 1, -1, 2, 18, 0, 0, 0, 23, 22},
   {"Bronze Armor", 2, -1, 2, 18, 0, 0, 0, 41, 49},
   {"Bronze Greaves", 3, -1, 2, 18, 0, 0, 0, 26, 27},
@@ -109,6 +117,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Iron Hammer", 0, 5, 3, 28, 46, 84, 122, 0, 0},
   {"Iron Spear", 0, 6, 3, 28, 34, 61, 122, 0, 0},
   {"Iron Whip", 0, 7, 3, 28, 30, 54, 122, 0, 0},
+  {"Iron Bow", 0, 8, 3, 28, 34, 61, 122, 0, 0},
   {"Iron Helm", 1, -1, 3, 28, 0, 0, 0, 65, 61},
   {"Iron Armor", 2, -1, 3, 28, 0, 0, 0, 113, 134},
   {"Iron Greaves", 3, -1, 3, 28, 0, 0, 0, 73, 73},
@@ -123,6 +132,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Steel Hammer", 0, 5, 4, 38, 59, 107, 324, 0, 0},
   {"Steel Spear", 0, 6, 4, 38, 43, 78, 324, 0, 0},
   {"Steel Whip", 0, 7, 4, 38, 37, 68, 324, 0, 0},
+  {"Steel Bow", 0, 8, 4, 38, 43, 78, 324, 0, 0},
   {"Steel Helm", 1, -1, 4, 38, 0, 0, 0, 172, 162},
   {"Steel Armor", 2, -1, 4, 38, 0, 0, 0, 301, 356},
   {"Steel Greaves", 3, -1, 4, 38, 0, 0, 0, 194, 194},
@@ -137,6 +147,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Mithril Hammer", 0, 5, 5, 48, 72, 130, 823, 0, 0},
   {"Mithril Spear", 0, 6, 5, 48, 52, 95, 823, 0, 0},
   {"Mithril Whip", 0, 7, 5, 48, 46, 83, 823, 0, 0},
+  {"Mithril Bow", 0, 8, 5, 48, 52, 95, 823, 0, 0},
   {"Mithril Helm", 1, -1, 5, 48, 0, 0, 0, 439, 412},
   {"Mithril Armor", 2, -1, 5, 48, 0, 0, 0, 768, 906},
   {"Mithril Greaves", 3, -1, 5, 48, 0, 0, 0, 494, 494},
@@ -151,6 +162,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Adamant Hammer", 0, 5, 6, 58, 84, 153, 1913, 0, 0},
   {"Adamant Spear", 0, 6, 6, 58, 61, 111, 1913, 0, 0},
   {"Adamant Whip", 0, 7, 6, 58, 53, 97, 1913, 0, 0},
+  {"Adamant Bow", 0, 8, 6, 58, 61, 111, 1913, 0, 0},
   {"Adamant Helm", 1, -1, 6, 58, 0, 0, 0, 1020, 957},
   {"Adamant Armor", 2, -1, 6, 58, 0, 0, 0, 1785, 2104},
   {"Adamant Greaves", 3, -1, 6, 58, 0, 0, 0, 1147, 1148},
@@ -165,6 +177,7 @@ static const Base item_bases[BASE_COUNT] = {
   {"Runite Hammer", 0, 5, 7, 68, 96, 175, 3981, 0, 0},
   {"Runite Spear", 0, 6, 7, 68, 70, 128, 3981, 0, 0},
   {"Runite Whip", 0, 7, 7, 68, 62, 112, 3981, 0, 0},
+  {"Runite Bow", 0, 8, 7, 68, 70, 128, 3981, 0, 0},
   {"Runite Helm", 1, -1, 7, 68, 0, 0, 0, 2123, 1991},
   {"Runite Armor", 2, -1, 7, 68, 0, 0, 0, 3715, 4379},
   {"Runite Greaves", 3, -1, 7, 68, 0, 0, 0, 2388, 2389},
@@ -313,12 +326,13 @@ static const int32_t base_stats[101][3] = {   // maxHp, str, def
 };
 
 typedef struct { const char *name; uint8_t slot; int8_t family; uint8_t level, req; int32_t wMin, wMax, str, hp, def; uint8_t nmods; uint8_t keys[6]; int32_t values[6]; } Unique;
-#define UNIQUE_COUNT 13
+#define UNIQUE_COUNT 14
 static const Unique uniques[UNIQUE_COUNT] = {
   {"Gloomfang", 0, 0, 22, 18, 20, 36, 51, 0, 0, 3, {K_DEADLY_STRIKE_PERCENT, K_ATTACK_SPEED_PERCENT, K_POISON_DAMAGE}, {15, 18, 13}},
   {"Venomspire", 0, 6, 30, 26, 37, 67, 115, 0, 0, 1, {K_POISON_DAMAGE}, {55}},
   {"Cinderwhip", 0, 7, 26, 22, 29, 52, 77, 0, 0, 1, {K_FIRE_DAMAGE}, {30}},
   {"Soulreaper", 0, 1, 38, 34, 43, 77, 252, 0, 0, 4, {K_CULLING_STRIKE_PERCENT, K_LIFE_PER_KILL, K_ENHANCE_DAMAGE_PERCENT, K_CRIT_CHANCE_PERCENT}, {8, 15, 45, 8}},
+  {"Stormpiercer", 0, 8, 45, 41, 53, 95, 496, 0, 0, 1, {K_LIGHTNING_DAMAGE}, {216}},
   {"Winter's Edge", 0, 2, 48, 44, 59, 107, 658, 0, 0, 1, {K_COLD_DAMAGE}, {343}},
   {"Kingsfall", 0, 5, 55, 51, 86, 158, 1233, 0, 0, 2, {K_ENHANCE_DAMAGE_PERCENT, K_KNOCKBACK_PERCENT}, {60, 15}},
   {"Dreadgreaves", 3, -1, 32, 28, 0, 0, 0, 84, 84, 2, {K_MOVE_SPEED_PERCENT, K_EVADE_CHANCE_PERCENT}, {15, 8}},

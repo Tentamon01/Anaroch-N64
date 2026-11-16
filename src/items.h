@@ -13,15 +13,20 @@ enum { RAR_POOR, RAR_NORMAL, RAR_MAGIC, RAR_RARE, RAR_UNIQUE, RAR_COUNT };
 enum { SRC_NORMAL, SRC_CHAMPION, SRC_BOSS };
 enum { STAT_HP, STAT_STR, STAT_DEF };
 #define MAX_MODS 6
-#define BAG_SIZE 20
-#define BELT_SIZE 4
-#define STACK_MAX 10             // potions of one kind in one bag cell or belt slot
-enum { KIND_GEAR, KIND_POTION }; // what an Item is (a Potion uses no base, no affixes)
+// the bag is a grid, as in Diablo: every piece covers w x h cells (a sword 1x3, an armor 2x3, a ring 1x1)
+#define BAG_COLS 10
+#define BAG_ROWS 4
+#define BAG_SIZE (BAG_COLS * BAG_ROWS)   // at most this many pieces (all 1x1)
+#define BELT_SIZE 4                      // one potion or scroll in each slot
+enum { KIND_GEAR, KIND_POTION, KIND_SCROLL };   // what an Item is (potions and scrolls use no base and no affixes)
+enum { SCROLL_PORTAL, SCROLL_IDENTIFY };        // the `base` of a scroll
 
 typedef struct { uint8_t key; int16_t value; } Mod;
 typedef struct {
   uint8_t used, rarity;
-  uint8_t kind, qty;       // KIND_GEAR (qty 1) or KIND_POTION (how many in the stack)
+  uint8_t kind;            // KIND_*
+  uint8_t ident;           // 0: Magic, Rare and Unique pieces drop unidentified (their name and properties hidden)
+  uint8_t gx, gy;          // where it lies in the bag (top-left cell)
   uint8_t base;            // index in item_bases (in uniques for a Unique)
   uint8_t ilvl;
   uint8_t nmods; Mod mods[MAX_MODS];
@@ -35,12 +40,13 @@ typedef struct {
   int level;               // starts at 1
   int xp;                  // experience gathered towards the next level
   int points;              // stat points not spent yet
-  Item bag[BAG_SIZE];
+  Item bag[BAG_SIZE];      // the pieces in the bag; each has its own place (gx, gy)
   Item equip[SLOT_COUNT];
-  Item belt[BELT_SIZE];    // potions put there by hand from the bag; C-down drinks from the chosen one
+  Item belt[BELT_SIZE];    // potions and scrolls put there by hand from the bag; the belt button uses the chosen one
   // worked out from the above (stats_recalc)
   int maxLife, Str, Def, wMin, wMax, mod[K_COUNT];
-  float swing, reach;      // seconds per swing (before attack speed), reach in metres
+  float swing, reach;      // seconds per swing (before attack speed), reach in metres (a bow: its range)
+  bool ranged;             // a bow is worn: attacks shoot arrows
 } Player;
 extern Player P;
 
@@ -68,9 +74,15 @@ void mod_text(uint8_t key, int value, char *buf, int n);
 extern const char *const slot_names[SLOT_COUNT];
 extern const char slot_letters[SLOT_COUNT];
 
-Item item_make_potion(int qty);
-bool bag_add(const Item *it);            // potions join a stack of their kind first
-bool belt_put(int bagIndex);             // a potion stack from the bag to the belt (joins one of its kind or takes a free slot)
+Item item_make_potion(void);
+Item item_make_scroll(int which);        // SCROLL_*
+void item_size(const Item *it, int *w, int *h);      // cells it covers in the bag
+int  bag_at(int x, int y);                           // the bag index of the piece covering this cell, -1 if none
+bool bag_fits(int w, int h, int x, int y, int ignore); // a w x h piece could lie with its corner here (ignore: one bag index not counted)
+bool bag_place(const Item *it, int x, int y);        // puts it there if the cells are free
+bool bag_add(const Item *it);                        // puts it in the first place it fits (top to bottom, left to right)
+void bag_remove(int bagIndex);
+bool belt_put(int bagIndex);             // a potion or scroll from the bag to a free belt slot
 bool belt_take(int beltIndex);           // a belt slot back into the bag
 bool bag_full(void);
 bool equip_from_bag(int bagIndex);       // swaps with what is worn; false if the level is too low

@@ -3,112 +3,209 @@
 #include "hud.h"
 #include "items.h"
 #include "settings.h"
+#include "icons.h"
 
-// cursor: 0..6 the equipment slots, 7..26 the bag (5 x 4), 27..30 the belt; on the character page 0..2 the stats
-static int tab = 0, cur = 0, ccur = 0;
-static float repeat = 0;
-static char note[48]; static float noteTime = 0;   // a short message ("level 3!", "the bag is full")
+// ---------------------------------------------------------------- layout (320 x 240 units)
+#define CELL 15                          // a bag cell
+#define GRID_X 158
+#define GRID_Y 30
+#define BELT_X 188
+#define BELT_Y 98
+#define DCELL 14                         // a cell of the paper doll's boxes
+// the boxes of the paper doll, in slot order: weapon head chest legs shield ring amulet (x, y, w, h in cells)
+static const uint8_t doll[SLOT_COUNT][4] = {{16, 46, 2, 4}, {62, 26, 2, 2}, {62, 60, 2, 3}, {62, 106, 2, 2}, {108, 46, 2, 4}, {36, 112, 1, 1}, {98, 32, 1, 1}};
+// where the cursor goes from a doll box: up, down, left, right (-1: into the bag on the right / stay)
+static const int8_t dollNext[SLOT_COUNT][4] = {
+  /* weapon */ {SLOT_HEAD, SLOT_RING, SLOT_WEAPON, SLOT_CHEST}, /* head */ {SLOT_HEAD, SLOT_CHEST, SLOT_WEAPON, SLOT_AMULET},
+  /* chest */ {SLOT_HEAD, SLOT_LEGS, SLOT_WEAPON, SLOT_SHIELD}, /* legs */ {SLOT_CHEST, SLOT_LEGS, SLOT_RING, SLOT_SHIELD},
+  /* shield */ {SLOT_AMULET, SLOT_LEGS, SLOT_CHEST, -1}, /* ring */ {SLOT_WEAPON, SLOT_RING, SLOT_RING, SLOT_LEGS},
+  /* amulet */ {SLOT_AMULET, SLOT_SHIELD, SLOT_HEAD, -1}};
 
-#define BAG_COLS 5
-#define BAG_ROWS 4
-#define BELT_AT (SLOT_COUNT + BAG_SIZE)
-int menuGold;                                        // shown on the inventory page (the game sets it)
-
-void menu_open(void) { repeat = 0.25f; noteTime = 0; }
+enum { Z_DOLL, Z_GRID, Z_BELT };
+static int tab, zone = Z_GRID, dslot, cx, cy, bx, ccur;
+static Item hand;                        // the piece being carried (hand.used = 0: nothing)
+static int handFrom, handA, handB;       // where it came from (zone, then slot / cell / belt index), to put it back
+static int identifyFrom = -2;            // reading a Scroll of Identify: -1 from the bag (already taken), 0..3 a belt slot; -2 no
+static float repeat, noteTime;
+static char note[48];
+Item menu_item;
+int menuGold;
 
 static void say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof note - 1] = 0; noteTime = 2.0f; }
+void menu_open(void) { repeat = 0.25f; noteTime = 0; identifyFrom = -2; tab = 0; }
+void menu_open_identify(int b) { menu_open(); identifyFrom = b; say("choose a piece to identify"); }
 
-int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt, int *dropIndex) {
+// puts the carried piece back where it was taken from (or anywhere in the bag); false if there is no room
+static bool hand_return(void) {
+  if (!hand.used) return true;
+  bool ok = false;
+  if (handFrom == Z_DOLL && !P.equip[handA].used) { P.equip[handA] = hand; ok = true; }
+  else if (handFrom == Z_GRID) ok = bag_place(&hand, handA, handB);
+  else if (handFrom == Z_BELT && !P.belt[handA].used) { P.belt[handA] = hand; ok = true; }
+  if (!ok) ok = bag_add(&hand);
+  if (ok) { memset(&hand, 0, sizeof hand); stats_recalc(); }
+  return ok;
+}
+static void take(Item *src, int from, int a, int b) { hand = *src; memset(src, 0, sizeof(Item)); handFrom = from; handA = a; handB = b; stats_recalc(); }
+
+// the piece the cursor points at (NULL: an empty place)
+static Item *pointed(void) {
+  if (zone == Z_DOLL) return P.equip[dslot].used ? &P.equip[dslot] : NULL;
+  if (zone == Z_BELT) return P.belt[bx].used ? &P.belt[bx] : NULL;
+  int k = bag_at(cx, cy); return k >= 0 ? &P.bag[k] : NULL;
+}
+
+static void identify_with(Item *it) {
+  if (!it || it->kind != KIND_GEAR || it->ident) { say("choose an unidentified piece"); return; }
+  it->ident = 1;
+  if (identifyFrom >= 0) memset(&P.belt[identifyFrom], 0, sizeof(Item));   // the scroll is read (from the bag it was taken already)
+  identifyFrom = -2;
+  char b[48]; say(item_title(it, b, sizeof b));
+}
+
+static void move_cursor(int dx, int dy) {
+  int w = 1, h = 1;
+  if (hand.used) item_size(&hand, &w, &h);
+  if (zone == Z_DOLL) {
+    int d = dy < 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3, n = dollNext[dslot][d];
+    if (n < 0) { zone = Z_GRID; cx = 0; cy = dslot == SLOT_AMULET ? 0 : 1; }
+    else dslot = n;
+  } else if (zone == Z_BELT) {
+    if (dy < 0) { zone = Z_GRID; cy = BAG_ROWS - h; cx = 2 + bx; }
+    else if (dx) { bx += dx; if (bx < 0) { zone = Z_DOLL; dslot = SLOT_SHIELD; bx = 0; } else if (bx >= BELT_SIZE) bx = BELT_SIZE - 1; }
+  } else {
+    cx += dx; cy += dy;
+    if (cx < 0) { zone = Z_DOLL; dslot = cy < 2 ? SLOT_AMULET : SLOT_SHIELD; cx = 0; }
+    else if (cx > BAG_COLS - w) cx = BAG_COLS - w;
+    if (cy < 0) cy = 0;
+    else if (cy > BAG_ROWS - h) { zone = Z_BELT; bx = cx - 2 < 0 ? 0 : cx - 2 >= BELT_SIZE ? BELT_SIZE - 1 : cx - 2; cy = BAG_ROWS - h; }
+  }
+  if (zone == Z_GRID && !hand.used) {                     // over a piece, the cursor sits on all of it
+    int k = bag_at(cx, cy); (void)k;
+  }
+}
+
+// A: pick up, put down, swap, wear
+static void press_a(void) {
+  if (identifyFrom != -2) { identify_with(pointed()); return; }
+  if (zone == Z_GRID) {
+    if (!hand.used) { int k = bag_at(cx, cy); if (k >= 0) take(&P.bag[k], Z_GRID, P.bag[k].gx, P.bag[k].gy); return; }
+    int w, h; item_size(&hand, &w, &h);
+    int under = -1, n = 0;                               // the pieces the carried one would lie on
+    for (int y = cy; y < cy + h; y++) for (int x = cx; x < cx + w; x++) { int k = bag_at(x, y); if (k >= 0 && k != under) { if (under >= 0 && k != under) n = 2; else { under = k; n = n ? n : 1; } } }
+    if (n > 1) { say("no room: more than one piece there"); return; }
+    Item swap; swap.used = 0;
+    if (under >= 0) { swap = P.bag[under]; bag_remove(under); }
+    if (!bag_place(&hand, cx, cy)) { if (swap.used) bag_place(&swap, swap.gx, swap.gy); say("no room"); return; }
+    memset(&hand, 0, sizeof hand);
+    if (swap.used) { hand = swap; handFrom = Z_GRID; handA = swap.gx; handB = swap.gy; }
+  } else if (zone == Z_DOLL) {
+    if (!hand.used) { if (P.equip[dslot].used) take(&P.equip[dslot], Z_DOLL, dslot, 0); return; }
+    if (hand.kind != KIND_GEAR || item_slot(&hand) != dslot) { say("it is not worn there"); return; }
+    if (item_req(&hand) > P.level) { char m[32]; snprintf(m, sizeof m, "needs level %d", item_req(&hand)); say(m); return; }
+    Item old = P.equip[dslot];
+    P.equip[dslot] = hand; memset(&hand, 0, sizeof hand);
+    if (old.used) { hand = old; handFrom = Z_DOLL; handA = dslot; }
+    stats_recalc();
+  } else {
+    if (!hand.used) { if (P.belt[bx].used) take(&P.belt[bx], Z_BELT, bx, 0); return; }
+    if (hand.kind == KIND_GEAR) { say("only potions and scrolls go on the belt"); return; }
+    Item old = P.belt[bx];
+    P.belt[bx] = hand; memset(&hand, 0, sizeof hand);
+    if (old.used) { hand = old; handFrom = Z_BELT; handA = bx; }
+  }
+}
+
+int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt) {
   if (noteTime > 0) noteTime -= dt;
-  if (pressed.b || pressed.start || act_in(pressed, ACT_BAG)) return MENU_CLOSE;
-  if (pressed.l || pressed.r) { tab ^= 1; return MENU_STAY; }
+  bool closing = pressed.b || pressed.start || act_in(pressed, ACT_BAG);
+  if (closing) {
+    if (identifyFrom != -2) {                            // not reading after all: a scroll from the bag goes back
+      if (identifyFrom == -1) { Item s = item_make_scroll(SCROLL_IDENTIFY); bag_add(&s); }
+      identifyFrom = -2; say("not identified"); return MENU_STAY;
+    }
+    if (hand.used) { if (!hand_return()) say("no room to put it back"); if (pressed.b) return MENU_STAY; }
+    if (!hand.used) return MENU_CLOSE;
+    return MENU_STAY;
+  }
+  if ((pressed.l || pressed.r) && !hand.used && identifyFrom == -2) { tab ^= 1; return MENU_STAY; }
 
   // direction with key repeat (stick or D-pad)
   repeat -= dt;
   int dx = 0, dy = 0;
   bool up = held.d_up || in.stick_y > 45, down = held.d_down || in.stick_y < -45;
   bool left = held.d_left || in.stick_x < -45, right = held.d_right || in.stick_x > 45;
-  if ((up || down || left || right) && repeat <= 0) {
-    dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0;
-    repeat = 0.16f;
-  }
+  if ((up || down || left || right) && repeat <= 0) { dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0; repeat = 0.14f; }
   if (!up && !down && !left && !right) repeat = 0;
 
-  if (tab == 1) {                                       // CHARACTER: choose a stat, A spends a point on it
+  if (tab == 1) {                                        // CHARACTER: choose a stat, A spends a point on it
     ccur = (ccur + dy + 3) % 3;
     if (pressed.a && !spend_point(ccur)) say("no stat points: gain a level");
     return MENU_STAY;
   }
 
-  // INVENTORY
-  if (dx || dy) {
-    if (cur < SLOT_COUNT) {                              // in the equipment list
-      if (dy) cur = (cur + dy + SLOT_COUNT) % SLOT_COUNT;
-      if (dx > 0) cur = SLOT_COUNT + (cur < BAG_ROWS ? cur : BAG_ROWS - 1) * BAG_COLS;
-    } else if (cur >= BELT_AT) {                         // on the belt
-      int k = cur - BELT_AT;
-      if (dy < 0) cur = SLOT_COUNT + (BAG_ROWS - 1) * BAG_COLS + k;
-      else if (dx < 0 && k == 0) cur = SLOT_COUNT - 1;
-      else if (dx) cur = BELT_AT + (k + dx + BELT_SIZE) % BELT_SIZE;
-    } else {
-      int b = cur - SLOT_COUNT, r = b / BAG_COLS, c = b % BAG_COLS;
-      if (dx < 0 && c == 0) cur = r * 2 < SLOT_COUNT ? r * 2 : SLOT_COUNT - 1;   // back to the equipment
-      else if (dy > 0 && r == BAG_ROWS - 1) cur = BELT_AT + (c < BELT_SIZE ? c : BELT_SIZE - 1);   // down to the belt
-      else {
-        c = (c + dx + BAG_COLS) % BAG_COLS; r = (r + dy + BAG_ROWS) % BAG_ROWS;
-        cur = SLOT_COUNT + r * BAG_COLS + c;
-      }
-    }
+  if (dx || dy) move_cursor(dx, dy);
+  if (pressed.a) press_a();
+
+  // Z: drop what is carried, or the piece under the cursor
+  if (pressed.z && identifyFrom == -2) {
+    if (hand.used) { menu_item = hand; memset(&hand, 0, sizeof hand); return MENU_DROP; }
+    Item *p = pointed();
+    if (p) { menu_item = *p; memset(p, 0, sizeof(Item)); stats_recalc(); return MENU_DROP; }
   }
-  if (pressed.a) {
-    if (cur < SLOT_COUNT) { if (P.equip[cur].used && !unequip(cur)) say("the bag is full"); }
-    else if (cur >= BELT_AT) { if (P.belt[cur - BELT_AT].used && !belt_take(cur - BELT_AT)) say("the bag is full"); }
-    else {
-      int b = cur - SLOT_COUNT;
-      if (P.bag[b].used && P.bag[b].kind == KIND_POTION) { if (!belt_put(b)) say("the belt is full"); }
-      else if (P.bag[b].used && !equip_from_bag(b)) { char m[48]; snprintf(m, sizeof m, "needs level %d", item_req(&P.bag[b])); say(m); }
-    }
+  // the use button (C-Down by default): drink, read, or wear at once
+  if (act_in(pressed, ACT_BELT_USE) && !hand.used && identifyFrom == -2) {
+    Item *p = pointed();
+    if (!p) return MENU_STAY;
+    if (p->kind == KIND_SCROLL && p->base == SCROLL_IDENTIFY) {
+      if (zone == Z_BELT) identifyFrom = bx; else { memset(p, 0, sizeof(Item)); identifyFrom = -1; }
+      say("choose a piece to identify");
+    } else if (p->kind != KIND_GEAR) { menu_item = *p; memset(p, 0, sizeof(Item)); return MENU_USE; }
+    else if (zone == Z_GRID) { int k = bag_at(cx, cy); if (!equip_from_bag(k)) say(item_req(p) > P.level ? "level too low" : "no room for what is worn"); }
   }
-  if (pressed.z && cur >= SLOT_COUNT && cur < BELT_AT && P.bag[cur - SLOT_COUNT].used) { *dropIndex = cur - SLOT_COUNT; return MENU_DROP; }
   return MENU_STAY;
 }
 
 // ---------------------------------------------------------------- drawing
-static const color_t PANEL = {22, 19, 17, 235}, PANEL_EDGE = {96, 74, 40, 255}, SEL = {150, 115, 50, 255};
-static color_t rarity_color(const Item *it) {
-  static const color_t c[RAR_COUNT] = {{70, 70, 70, 255}, {90, 88, 84, 255}, {40, 52, 120, 255}, {120, 104, 30, 255}, {130, 70, 20, 255}};
-  return c[it->rarity];
-}
+static const color_t PANEL = {22, 19, 17, 235}, PANEL_EDGE = {96, 74, 40, 255}, SEL = {170, 130, 55, 255};
 static void panel(int x, int y, int w, int h) { hud_rect(x - 1, y - 1, w + 2, h + 2, PANEL_EDGE); hud_rect(x, y, w, h, PANEL); }
-
-static void trunc_copy(char *dst, const char *src, int n) { strncpy(dst, src, n); dst[n] = 0; }
 
 // the tooltip of a piece, from line y down
 static void tooltip(const Item *it, int y) {
   char buf[64], line[64];
   if (it->kind == KIND_POTION) {
-    text(FS_RED, 16, y, "Healing Potion  x%d", it->qty); y += 10;
+    text(FS_RED, 16, y, "Healing Potion"); y += 10;
     text(FS_WHITE, 16, y, "Heals 45%% of life"); y += 10;
-    text(FS_GREY, 16, y, "on the belt, %s drinks it", btn_names[S.binds[ACT_BELT_USE]]);
+    text(FS_GREY, 16, y, "%s: drink", btn_names[S.binds[ACT_BELT_USE]]);
     return;
   }
+  if (it->kind == KIND_SCROLL) {
+    text(FS_WHITE, 16, y, "%s", item_base_name(it)); y += 10;
+    text(FS_WHITE, 16, y, "%s", it->base == SCROLL_PORTAL ? "Opens a portal to the town; walk back through it to return" : "Reveals the properties of a piece of gear"); y += 10;
+    text(FS_GREY, 16, y, "%s: read", btn_names[S.binds[ACT_BELT_USE]]);
+    return;
+  }
+  bool unknown = !it->ident && it->rarity >= RAR_MAGIC;
   text(item_style(it), 16, y, "%s", item_title(it, buf, sizeof buf)); y += 10;
-  if (it->rarity == RAR_MAGIC || it->rarity == RAR_RARE || it->rarity == RAR_POOR) { text(FS_GREY, 16, y, "%s", item_base_name(it)); y += 10; }
+  if (!unknown && (it->rarity == RAR_MAGIC || it->rarity == RAR_RARE || it->rarity == RAR_POOR)) { text(FS_GREY, 16, y, "%s", item_base_name(it)); y += 10; }
   int wMin, wMax, str, hp, def;
   item_numbers(it, &wMin, &wMax, &str, &hp, &def);
+  if (unknown) {                                         // only what any piece of its kind has
+    const Base *b = &item_bases[0]; (void)b;
+  }
   int f = item_family(it);
   if (item_slot(it) == SLOT_WEAPON && f >= 0) {
-    text(FS_WHITE, 16, y, "Damage %d-%d   %s   %.2f s   reach %.1f", wMin, wMax, families[f].name, families[f].swing, families[f].reach); y += 10;
+    text(FS_WHITE, 16, y, "Damage %d-%d   %s   %.2f s   %s %.1f", wMin, wMax, families[f].name, families[f].swing, families[f].ranged ? "range" : "reach", families[f].reach); y += 10;
   }
   line[0] = 0;
   if (def) { snprintf(buf, sizeof buf, "Defense +%d   ", def); strcat(line, buf); }
   if (hp) { snprintf(buf, sizeof buf, "Life +%d   ", hp); strcat(line, buf); }
   if (str) { snprintf(buf, sizeof buf, "Strength +%d", str); strcat(line, buf); }
-  if (line[0]) { text(FS_WHITE, 16, y, "%s", line); y += 10; }
+  if (line[0] && !unknown) { text(FS_WHITE, 16, y, "%s", line); y += 10; }
   int req = item_req(it);
   if (req > 0) { text(req > P.level ? FS_RED : FS_GREY, 16, y, "Requires level %d", req); y += 10; }
-  // properties in two columns
-  int col = 0, ny = y;
+  if (unknown) { text(FS_RED, 16, y, "Unidentified"); return; }
+  int col = 0, ny = y;                                   // properties in two columns
   for (int m = 0; m < it->nmods; m++) {
     if (it->mods[m].key == K_HP || it->mods[m].key == K_STR || it->mods[m].key == K_DEF) continue;
     mod_text(it->mods[m].key, it->mods[m].value, buf, sizeof buf);
@@ -119,45 +216,65 @@ static void tooltip(const Item *it, int y) {
 }
 
 static void draw_inventory(void) {
-  // boxes first (text switches the RDP mode)
-  panel(8, 24, 146, 132); panel(160, 24, 152, 132); panel(8, 162, 304, 68);
-  for (int s = 0; s < SLOT_COUNT; s++) if (cur == s) hud_rect(10, 27 + s * 16, 142, 15, SEL);
-  static const color_t POTION = {120, 24, 20, 255};
-  for (int r = 0; r < BAG_ROWS; r++) for (int c = 0; c < BAG_COLS; c++) {
-    int i = r * BAG_COLS + c, x = 165 + c * 29, y = 28 + r * 25;
-    if (cur == SLOT_COUNT + i) hud_rect(x - 2, y - 2, 28, 27, SEL);
-    hud_rect(x, y, 24, 23, (color_t){12, 10, 9, 255});
-    if (P.bag[i].used) hud_rect(x + 2, y + 2, 20, 19, P.bag[i].kind == KIND_POTION ? POTION : rarity_color(&P.bag[i]));
+  panel(8, 22, 140, 128); panel(154, 22, 158, 128); panel(8, 156, 304, 76);
+  // the paper doll: boxes, worn pieces, the cursor
+  for (int s = 0; s < SLOT_COUNT; s++) {
+    int x = doll[s][0], y = doll[s][1], w = doll[s][2] * DCELL, h = doll[s][3] * DCELL;
+    bool on = zone == Z_DOLL && dslot == s;
+    hud_rect(x - 1, y - 1, w + 2, h + 2, on ? SEL : (color_t){60, 48, 32, 255});
+    hud_rect(x, y, w, h, (color_t){10, 9, 8, 255});
+    if (P.equip[s].used) icon_draw(&P.equip[s], x, y, w, h);
   }
-  for (int k = 0; k < BELT_SIZE; k++) {                 // the belt
-    int x = 194 + k * 29, y = 130;
-    if (cur == BELT_AT + k) hud_rect(x - 2, y - 2, 28, 27, SEL);
-    hud_rect(x, y, 24, 23, (color_t){30, 22, 14, 255});
-    if (P.belt[k].used) hud_rect(x + 2, y + 2, 20, 19, POTION);
+  // the bag
+  for (int y = 0; y < BAG_ROWS; y++) for (int x = 0; x < BAG_COLS; x++)
+    hud_rect(GRID_X + x * CELL, GRID_Y + y * CELL, CELL - 1, CELL - 1, (color_t){12, 10, 9, 255});
+  for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used) {
+    int w, h; item_size(&P.bag[i], &w, &h);
+    int x = GRID_X + P.bag[i].gx * CELL, y = GRID_Y + P.bag[i].gy * CELL;
+    if (item_req(&P.bag[i]) > P.level) hud_rect(x, y, w * CELL - 1, h * CELL - 1, (color_t){70, 14, 14, 255});   // red: a level too low to use it, as in Diablo
+    icon_draw(&P.bag[i], x, y, w * CELL - 1, h * CELL - 1);
   }
+  // the belt
+  for (int k = 0; k < BELT_SIZE; k++) {
+    int x = BELT_X + k * (CELL + 3);
+    bool on = zone == Z_BELT && bx == k;
+    hud_rect(x - 1, BELT_Y - 1, CELL + 1, CELL + 1, on ? SEL : (color_t){90, 70, 40, 255});
+    hud_rect(x, BELT_Y, CELL - 1, CELL - 1, (color_t){26, 20, 13, 255});
+    if (P.belt[k].used) icon_draw(&P.belt[k], x, BELT_Y, CELL - 1, CELL - 1);
+  }
+  // the cursor in the bag: a frame round the piece under it, or round the place the carried piece would take
+  if (zone == Z_GRID) {
+    int fx = cx, fy = cy, fw = 1, fh = 1;
+    if (hand.used) item_size(&hand, &fw, &fh);
+    else { int k = bag_at(cx, cy); if (k >= 0) { fx = P.bag[k].gx; fy = P.bag[k].gy; item_size(&P.bag[k], &fw, &fh); } }
+    int x = GRID_X + fx * CELL, y = GRID_Y + fy * CELL, w = fw * CELL - 1, h = fh * CELL - 1;
+    color_t c = identifyFrom != -2 ? (color_t){90, 140, 255, 255} : SEL;
+    hud_rect(x - 1, y - 1, w + 2, 1, c); hud_rect(x - 1, y + h, w + 2, 1, c); hud_rect(x - 1, y, 1, h, c); hud_rect(x + w, y, 1, h, c);
+  }
+  // the carried piece, drawn over the cursor
+  if (hand.used) {
+    int w, h; item_size(&hand, &w, &h);
+    int x, y;
+    if (zone == Z_GRID) { x = GRID_X + cx * CELL + 3; y = GRID_Y + cy * CELL + 3; }
+    else if (zone == Z_BELT) { x = BELT_X + bx * (CELL + 3) + 3; y = BELT_Y - 6; }
+    else { x = doll[dslot][0] + 4; y = doll[dslot][1] + 4; }
+    icon_draw(&hand, x, y, w * CELL - 1, h * CELL - 1);
+  }
+
   // text
-  char buf[64], shortName[24];
+  char buf[64];
   text(tab == 0 ? FS_GOLD : FS_GREY, 70, 16, "INVENTORY");
   text(tab == 1 ? FS_GOLD : FS_GREY, 190, 16, "CHARACTER");
-  for (int s = 0; s < SLOT_COUNT; s++) {
-    int y = 37 + s * 16;
-    text(FS_GREY, 13, y, "%s", slot_names[s]);
-    if (P.equip[s].used) { trunc_copy(shortName, item_title(&P.equip[s], buf, sizeof buf), 17); text(item_style(&P.equip[s]), 56, y, "%s", shortName); }
-    else text(FS_GREY, 56, y, "-");
-  }
-  for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used) {
-    int r = i / BAG_COLS, c = i % BAG_COLS;
-    if (P.bag[i].kind == KIND_POTION) text(FS_WHITE, 169 + c * 29, 44 + r * 25, "%d", P.bag[i].qty);
-    else text(item_style(&P.bag[i]), 173 + c * 29, 44 + r * 25, "%c", slot_letters[item_slot(&P.bag[i])]);
-  }
-  text(FS_GREY, 164, 146, "BELT");
-  for (int k = 0; k < BELT_SIZE; k++) if (P.belt[k].used) text(FS_WHITE, 198 + k * 29, 146, "%d", P.belt[k].qty);
-  text(FS_GOLD, 252, 16, "GOLD %d", menuGold);
-  const Item *sel = cur < SLOT_COUNT ? &P.equip[cur] : cur >= BELT_AT ? &P.belt[cur - BELT_AT] : &P.bag[cur - SLOT_COUNT];
-  if (sel->used) tooltip(sel, 172);
-  else text(FS_GREY, 16, 172, cur < SLOT_COUNT ? "nothing worn here" : cur >= BELT_AT ? "an empty belt slot: put potions here from the bag" : "an empty place in the bag");
-  text(FS_GREY, 12, 238, cur < SLOT_COUNT ? "A take off   L/R pages   B close" : cur >= BELT_AT ? "A back to the bag   L/R pages   B close"
-       : sel->used && sel->kind == KIND_POTION ? "A put on the belt   Z drop   L/R pages   B close" : "A wear   Z drop   L/R pages   B close");
+  text(FS_GOLD, 158, 124, "GOLD %d", menuGold);
+  text(FS_GREY, 158, 107, "BELT");
+  const Item *sel = hand.used ? &hand : pointed();
+  if (sel) tooltip(sel, 166);
+  else if (zone == Z_DOLL) text(FS_GREY, 16, 166, "%s: nothing worn", slot_names[dslot]);
+  (void)buf;
+  const char *help = identifyFrom != -2 ? "A identify   B cancel"
+    : hand.used ? "A put down   Z drop   B put back"
+    : "A pick up   C-Down use or wear   Z drop   L/R pages   B close";
+  text(FS_GREY, 12, 238, "%s", help);
 }
 
 static void draw_character(void) {
@@ -201,7 +318,7 @@ static void draw_character(void) {
   if (elem) ROW(FS_BLUE, "  +%d elemental", elem);
   ROW(FS_WHITE, "Damage taken -%d%%", (int)(dr * 100));
   ROW(FS_WHITE, "Critical %d%% (x1.6)", (int)(CRIT_BASE_CHANCE * 100) + P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]);
-  ROW(FS_WHITE, "Swing %.2f s   reach %.1f", swing, P.reach);
+  ROW(FS_WHITE, "Swing %.2f s   %s %.1f", swing, P.ranged ? "range" : "reach", P.reach);
   if (P.mod[K_LIFESTEAL_PERCENT]) ROW(FS_BLUE, "Life stolen %d%%", P.mod[K_LIFESTEAL_PERCENT]);
   if (P.mod[K_LIFE_PER_KILL]) ROW(FS_BLUE, "Life per kill +%d", P.mod[K_LIFE_PER_KILL]);
   if (P.mod[K_LIFE_REGEN_PERCENT]) ROW(FS_BLUE, "Regenerate %d.%d%%/s", P.mod[K_LIFE_REGEN_PERCENT] / 10, P.mod[K_LIFE_REGEN_PERCENT] % 10);
@@ -224,5 +341,5 @@ void menu_draw(void) {
   rdpq_set_mode_standard();
   rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
   if (tab == 0) draw_inventory(); else draw_character();
-  if (noteTime > 0) text_c(FS_GOLD, 140, "%s", note);
+  if (noteTime > 0) text_c(FS_GOLD, 146, "%s", note);
 }

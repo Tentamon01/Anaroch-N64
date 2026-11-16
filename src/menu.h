@@ -1,11 +1,18 @@
-// The pause menu (Start): INVENTORY (equipment, bag, tooltips) and CHARACTER (stats, stat points to spend, everything the gear gives).
+// The bag (C-Up by default), as in Diablo: INVENTORY (a paper doll of what is worn, the bag's 10 x 4 grid where each piece
+// covers its own size, the 4-slot belt, gold, tooltips) and CHARACTER (stats, stat points to spend, everything the gear gives).
+// A piece is picked up into the hand, moved, and put down (swapping with a single piece under it) in the bag, on the doll
+// or on the belt.
 #pragma once
 #include <libdragon.h>
+#include "items.h"
 
-enum { MENU_STAY, MENU_CLOSE, MENU_DROP };
+enum { MENU_STAY, MENU_CLOSE, MENU_DROP, MENU_USE };
 
 void menu_open(void);
-// input for one frame; MENU_DROP asks the game to put the item of bag cell *dropIndex on the ground
-int  menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt, int *dropIndex);
+void menu_open_identify(int beltIndex);  // opened by reading a Scroll of Identify from the belt: choose what to identify
+// input for one frame. MENU_DROP: put menu_item on the ground. MENU_USE: the game uses menu_item (a potion or a portal
+// scroll); the menu has already taken it out of the bag
+int  menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt);
 void menu_draw(void);
-extern int menuGold;                             // shown on the inventory page
+extern Item menu_item;
+extern int menuGold;                     // shown on the inventory page (the game sets it)

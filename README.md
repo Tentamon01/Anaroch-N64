@@ -72,8 +72,16 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Controls (defaults; every one can be rebound in Start > Options > Controls, kept on the EEPROM): B attack, A pick up,
   Z skill (none yet), C-Up bag, C-Left / C-Right choose a belt slot, C-Down drink from it, Start pause menu
   (Resume, Save, Load, Options with music and effects volume, Quit to title). `src/settings.c`, `src/pause.c`.
-- The bag (C-Up): INVENTORY (equipment, 20-slot bag, 4-slot belt, gold, tooltips; A wear / take off / move potions
-  between bag and belt, Z drop) and CHARACTER. Potions stack by ten and are put on the belt by hand.
+- The bag (C-Up), as in Diablo: a paper doll of what is worn, a 10 x 4 grid where each piece covers its size (dagger 1x2,
+  sword 1x3, spear 1x4, axe / armor / bow / shield 2x3, helm / boots 2x2, ring / amulet / potion / scroll 1x1), the 4-slot belt
+  and gold. A picks a piece up into the hand and puts it down (swapping with one piece under it), on the doll to wear it, on
+  the belt for potions and scrolls; C-Down uses or wears at once; Z drops; a red ground marks a level too low.
+- Magic, Rare and Unique pieces drop unidentified: a Scroll of Identify (read, then choose the piece) shows their name and
+  properties. A Scroll of Town Portal opens a portal in the field and its twin in town; walking back through the town's one
+  returns to the field and closes both. Bows shoot arrows (aimed at the nearest ghoul ahead) to their range.
+- Item pictures and the life vial are painted offline by `tools/build_icons.mjs` (detailed models from primitives, rendered
+  by `tools/iconlib.mjs`: key, fill and rim light, metals reflecting a studio, wood, leather, glass, gems) into
+  `assets/icons/*.png` (RGBA32 sprites, loaded while the bag is open).
 - One save slot on a 16 kbit EEPROM (`src/save.c`): stats, level, XP, gear, bag, belt, gold; loading starts in town.
   The title screen offers A continue when a save exists.
 - The HUD: a vial of life (bottom left), level and XP, the belt with the chosen slot framed.

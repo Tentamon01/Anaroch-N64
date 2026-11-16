@@ -44,9 +44,16 @@ int main(void) {
   assert(bag_add(&ring));
   int before = P.maxLife; assert(equip_from_bag(0)); printf("equipped %s: life %d -> %d\n", item_title(&ring, buf, sizeof buf), before, P.maxLife);
   assert(unequip(item_slot(&ring)) && P.maxLife == before);
-  Item high; high = item_make_normal(14 * 7 + 1);            // a Runite Sword needs level 68
-  assert(bag_add(&high)); assert(!equip_from_bag(1));
-  for (int i = 0; i < BAG_SIZE; i++) bag_add(&high);
+  Item high; high = item_make_normal(BASES_PER_TIER * 7 + 1);   // a Runite Sword needs level 68
+  memset(P.bag, 0, sizeof P.bag);                           // an empty bag for the grid checks
+  assert(bag_add(&high)); assert(!equip_from_bag(bag_at(0, 0)));
+  // the grid: a 1x3 sword lies at the top left, so cells (0,0)..(0,2) are taken and (0,3) is free
+  assert(bag_at(0, 0) >= 0 && bag_at(0, 2) == bag_at(0, 0) && bag_at(0, 3) < 0);
+  Item armor = item_make_normal(FAMILY_COUNT + 1);           // 2x3
+  assert(bag_add(&armor) && bag_at(1, 0) >= 0 && bag_at(2, 2) == bag_at(1, 0));
+  int swords = 0; while (bag_add(&high)) swords++;
+  Item pot = item_make_potion(); int pots = 0; while (bag_add(&pot)) pots++;
+  printf("grid: then %d more swords and %d potions fit\n", swords, pots);
   assert(bag_full());
 
   // levels from experience: 2 stat points each; low monsters give less

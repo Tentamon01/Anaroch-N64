@@ -86,6 +86,23 @@ model('amulet', (S, m) => {
   PR(S, m, 0, 0, 0.13, 0.08, 0.06, 0.04, 6, METAL); PR(S, m, 0, 0.04, 0.13, 0.04, 0.02, 0.03, 6, GEM);
 });
 
+model('bow', (S, m) => {
+  // a recurve: the limbs curve back from the grip, the string straight across
+  for (let k = -6; k <= 6; k++) { const t = k / 6, x = t * 0.55, z = -0.12 * (1 - t * t) + 0.05 * Math.abs(t) ** 3; B(S, m, x, 0, z, 0.1, 0.04, 0.045, k === 0 ? GRIP : DARK, { ry: Math.atan2(-0.24 * t, 1) }); }
+  bar(S, m, -0.56, 0.56, 0.012, 0.012, METAL, 0.0);                                               // the string
+});
+model('arrow', (S, m) => {
+  bar(S, m, -0.35, 0.3, 0.02, 0.02, GRIP); B(S, m, 0.33, 0, 0, 0.08, 0.02, 0.06, METAL); B(S, m, -0.32, 0, 0, 0.1, 0.06, 0.012, GEM);
+});
+model('scroll', (S, m) => {
+  PR(S, m, 0, 0, 0, 0.06, 0.06, 0.34, 8, METAL, { rz: Math.PI / 2 }); B(S, m, 0, 0.02, 0.08, 0.3, 0.012, 0.16, METAL);   // rolled, a flap open
+  B(S, m, 0, 0.01, 0, 0.05, 0.125, 0.125, DARK);                                                     // the seal ribbon
+});
+model('portal', (S, m) => {
+  // an upright oval ring of stones with a flat glowing pane inside
+  for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; B(S, m, Math.cos(a) * 0.55, 1.05 + Math.sin(a) * 0.95, 0, 0.16, 0.2, 0.12, METAL, { rz: a }); }
+  S.poly(m, Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return [Math.cos(a) * 0.5, 1.05 + Math.sin(a) * 0.88, 0]; }), GEM, [0, 0, 1]);
+});
 model('tome', (S, m) => {
   B(S, m, 0, 0, 0, 0.34, 0.1, 0.44, DARK);                                                                     // the covers
   B(S, m, 0.02, 0.01, 0, 0.31, 0.08, 0.41, METAL);                                                             // the pages
