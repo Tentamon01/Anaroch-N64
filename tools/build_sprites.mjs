@@ -29,9 +29,9 @@ const glbPath = opt('glb', ''), holdSpec = opt('hold', '');
 // body armor; the skin, head, hands and boots stay), keeping the clothes' shading
 const look = opt('look', ''), lookCol = parseInt(opt('metal', look === 'leather' ? '7a4e2c' : look === 'mail' ? '8a8b90' : 'a4aab4'), 16);
 const DIRS = 8, SS = 4;
-const PPM = 24;                 // pixels per metre: the game's camera at its usual distance (12.75 m, 44 degrees, 240 lines)
-const ANCHOR_Y = FH - 14;       // the feet's pixel row (the frame's centre column)
-const CAM_PITCH = 0.90;         // as the game's camera
+const PPM = +opt('ppm', 24);   // pixels per metre: 24 is the game's camera at its usual distance (12.75 m, 44 degrees, 240 lines)
+const ANCHOR_Y = FH - Math.round(14 * PPM / 24);   // the feet's pixel row (the frame's centre column)
+const CAM_PITCH = +opt('pitch', 0.90);   // as the game's camera (the title's picture looks from lower)
 
 const vrm = readGLB(`${ENGINE}/VRM/${modelName}.vrm`);
 const J = vrm.json;

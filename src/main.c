@@ -451,6 +451,7 @@ static float mercPost[2];                  // where he waits in the town to be h
 #define SKEL_BOW_GEAR (FAMILY_BOW * 8 + 1)       // a plain bow (icons.c numbering)              // his sword: the sword family's iron model (icons.c numbering)
 static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
+static sprite_t *titleBg;           // the title's picture (300 KB): loaded on the title, freed while playing
 static int gameMode = 7; // 0 title, 1 play, 2 dead, 3 sound test, 4 bag, 5 pause, 6 waypoints, 7 the warning at boot
 static int kills = 0, gold = 0;
 static int beltSel = 0;            // the belt slot C-left / C-right chose
@@ -2348,7 +2349,7 @@ int main(void) {
   t3d_mat4fp_identity(areaMat);
 
   new_game();
-  sprite_t *titleLogo = sprite_load("rom:/title_logo.sprite");
+  titleBg = sprite_load("rom:/title_bg.sprite");
   // the title's backdrop: the graveyard in a storm, empty, the camera drifting over it
   enter_area(AREA_GRAVEYARD, 0, 0, 0);
   ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM);
@@ -2535,6 +2536,7 @@ int main(void) {
 #endif
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
     if (sayT > 0) sayT -= realDt;
+    if (gameMode == 1 && titleBg) { rspq_wait(); sprite_free(titleBg); titleBg = NULL; }
     if (areaId == AREA_TOWN) {                              // the traveler idles, turned to the hero when he comes
       sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0);
       float dx = hero.x - traveler.x, dz = hero.z - traveler.z;
@@ -2947,15 +2949,14 @@ int main(void) {
       rdpq_mode_blender(0);
     }
     if (gameMode == 0) {
-      // the logo, the menu
-      hud_dim(70);
-      rdpq_set_mode_standard(); rdpq_mode_alphacompare(1); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-      rdpq_sprite_blit(titleLogo, (display_get_width() - titleLogo->width * hs / 2) / 2, 26 * hs, &(rdpq_blitparms_t){ .scale_x = hs / 2, .scale_y = hs / 2 });
+      // the picture (the logo is painted in it), the menu
+      if (!titleBg) titleBg = sprite_load("rom:/title_bg.sprite");
+      rdpq_set_mode_copy(false);
+      rdpq_sprite_blit(titleBg, 0, 0, &(rdpq_blitparms_t){ .scale_x = hs / 2, .scale_y = hs / 2 });
       rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-      text_c(FS_GREY, 112, "A TALE OF STORMREACH");
+      text_c(FS_GREY, 80, "A TALE OF STORMREACH");
       static const char *const items[4] = {"NEW GAME", "CONTINUE", "OPTIONS", "SOUND TEST"};
-      for (int i = 0; i < 4; i++) text_c(i == 1 && !hasSave ? FS_GREY : i == titleCur ? FS_GOLD : FS_WHITE, 140 + i * 16, i == titleCur ? "-  %s  -" : "%s", items[i]);
-      text_c(FS_GREY, 222, "up / down choose    A or START select");
+      for (int i = 0; i < 4; i++) text_c(i == 1 && !hasSave ? FS_GREY : i == titleCur ? FS_GOLD : FS_WHITE, 166 + i * 15, i == titleCur ? "-  %s  -" : "%s", items[i]);
     } else if (gameMode == 7) {
       rdpq_set_mode_fill(RGBA32(4, 3, 3, 255)); rdpq_fill_rectangle(0, 0, display_get_width(), display_get_height());
       rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);

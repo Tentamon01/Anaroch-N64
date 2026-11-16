@@ -81,6 +81,12 @@ filesystem/spr_%.sprite: assets/spr_%.png
 	@echo "    [CHARACTER] $@"
 	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
 
+# the title's picture: 256 colours (300 KB, loaded on the title only)
+filesystem/title_bg.sprite: assets/title_bg.png
+	@mkdir -p $(dir $@)
+	@echo "    [TITLE] $@"
+	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
+
 # the title's logo: full colour and soft edges (loaded on the title only)
 filesystem/title_%.sprite: assets/title_%.png
 	@mkdir -p $(dir $@)
