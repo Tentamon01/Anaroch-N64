@@ -87,13 +87,13 @@ static void areas_init(void) {
     .name = "STORMREACH KEEP", .song = "town", .w = TN_W, .h = TN_H, .grid = tn_grid,
     .nLights = TN_LIGHTS, .lights = tn_lights, .nSpawns = 0, .spawns = NULL,
     .start = { tn_start[0], tn_start[1] },
-    .nGates = 1, .gates = {{ tn_gate[0], tn_gate[1], tn_gate[2], tn_gate[3], AREA_GRAVEYARD, gy_arrive[0], gy_arrive[1], T3D_PI }},
+    .nGates = 1, .gates = {{ tn_gate[0], tn_gate[1], tn_gate[2], tn_gate[3], AREA_GRAVEYARD, gy_arrive[0], gy_arrive[1], -T3D_PI / 2 }},   // west through the graveyard's east gate
   };
   areas[AREA_GRAVEYARD] = (Area){
     .name = "THE GRAVEYARD", .song = "graveyard", .w = GY_W, .h = GY_H, .grid = gy_grid,
     .nLights = GY_LIGHTS, .lights = gy_lights, .nSpawns = GY_SPAWNS, .spawns = gy_spawns,
     .start = { gy_start[0], gy_start[1] },
-    .nGates = 1, .gates = {{ gy_gate[0], gy_gate[1], gy_gate[2], gy_gate[3], AREA_TOWN, tn_arrive[0], tn_arrive[1], T3D_PI / 2 }},
+    .nGates = 1, .gates = {{ gy_gate[0], gy_gate[1], gy_gate[2], gy_gate[3], AREA_TOWN, tn_arrive[0], tn_arrive[1], T3D_PI / 2 }},       // east through the town's west gate
   };
   A = &areas[AREA_TOWN];
 }

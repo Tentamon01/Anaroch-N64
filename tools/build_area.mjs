@@ -86,13 +86,13 @@ const STONE = hex(0x77736c), STONE_DARK = hex(0x55524e), STONE_PALE = hex(0x9a95
 const IRON = hex(0x2c2a2a), ROOF = hex(0x3d3f46), FIRE = hex(0xffb040), BONE = hex(0xd8d0bc), DOOR = hex(0x1a1512);
 
 // ---------- layout ----------
-const isPath = (cx, cz) => (Math.abs(cx - 15.5) <= 1 && cz >= 8) || (cz >= 17 && cz <= 18 && cx >= 2 && cx <= 29);
+const isPath = (cx, cz) => (Math.abs(cx - 15.5) <= 1 && cz >= 8 && cz <= 18) || (cz >= 17 && cz <= 18 && cx >= 2 && cx <= 31);
 const lights = [];
 const spawns = [];
 
-// perimeter wall with a south gate (cells 14..17 open)
-const GATE = [14, 15, 16, 17];
-for (let i = 0; i < W; i++) { block(i, 0); block(0, i); block(W - 1, i); if (!GATE.includes(i)) block(i, H - 1); }
+// perimeter wall with an east gate (cells z 16..19 open): the town of Stormreach lies east, its west gate leads here
+const GATE = [16, 17, 18, 19];
+for (let i = 0; i < W; i++) { block(i, 0); block(0, i); block(i, H - 1); if (!GATE.includes(i)) block(W - 1, i); }
 function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at chunk borders
   const len = Math.hypot(x1 - x0, z1 - z0); const steps = Math.ceil(len / 4);
   for (let i = 0; i < steps; i++) {
@@ -114,10 +114,10 @@ function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at ch
 }
 MAT = 'stonewall';
 const E = W / 2 - 0.5;
-wallRun(-E, -E, E, -E); wallRun(-E, -E, -E, E); wallRun(E, -E, E, E);
-wallRun(-E, E, wz(GATE[0]) - 0.5, E); wallRun(wz(GATE[3]) + 1.5, E, E, E);
+wallRun(-E, -E, E, -E); wallRun(-E, -E, -E, E); wallRun(-E, E, E, E);
+wallRun(E, -E, E, wz(GATE[0]) - 0.5); wallRun(E, wz(GATE[3]) + 1.5, E, E);
 // gate posts
-for (const gx of [wx(GATE[0]) - 0.1, wx(GATE[3]) + 1.1]) { box(gx, 0, E, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(gx, 2.8, E, 0.8, 0.5, 0.8, STONE_DARK); }
+for (const gz of [wz(GATE[0]) - 0.1, wz(GATE[3]) + 1.1]) { box(E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
 
 // crypt (cells 12..19, 2..7)
 for (let cz = 2; cz <= 7; cz++) for (let cx = 12; cx <= 19; cx++) block(cx, cz);
@@ -184,7 +184,7 @@ for (const [cx, cz] of [[4, 4], [27, 4], [3, 19], [28, 15], [6, 29], [25, 29], [
 
 // braziers with fire: point lights
 MAT = 'plain';
-for (const [cx, cz] of [[11, 9], [20, 9], [12, 30], [19, 30], [3, 17], [28, 18]]) {
+for (const [cx, cz] of [[11, 9], [20, 9], [12, 30], [19, 30], [3, 17], [29, 14], [29, 21]]) {
   block(cx, cz);
   const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
   prism(x, 0, z, 0.3, 0.22, 0.25, 6, STONE_DARK);
@@ -325,9 +325,9 @@ h += '};\n\n';
 h += `#define GY_LIGHTS ${lights.length}\nstatic const float gy_lights[GY_LIGHTS][3] = {\n${lights.map(l => `  {${l.map(v => v.toFixed(2) + 'f').join(', ')}},`).join('\n')}\n};\n\n`;
 h += `#define GY_SPAWNS ${spawns.length}\nstatic const float gy_spawns[GY_SPAWNS][2] = {\n${spawns.map(s => `  {${s.map(v => v.toFixed(2) + 'f').join(', ')}},`).join('\n')}\n};\n\n`;
 h += `static const float gy_start[2] = {0.0f, ${(wz(29) + 0.5).toFixed(2)}f};\n`;
-// the south gate (cells 14..17) leads back to the town; you come in from the town just inside it
-h += `static const float gy_gate[4] = {${wx(14).toFixed(2)}f, ${(H / 2 - 0.9).toFixed(2)}f, ${wx(18).toFixed(2)}f, ${(H / 2 + 2).toFixed(2)}f};      // x0 z0 x1 z1: walking in here leaves for the town\n`;
-h += `static const float gy_arrive[2] = {0.0f, ${(H / 2 - 2.2).toFixed(2)}f};      // where you stand when you come from the town\n`;
+// the east gate (cells z 16..19) leads back to the town; you come in from the town just inside it, facing west
+h += `static const float gy_gate[4] = {${(W / 2 - 0.9).toFixed(2)}f, ${wz(16).toFixed(2)}f, ${(W / 2 + 2).toFixed(2)}f, ${wz(20).toFixed(2)}f};      // x0 z0 x1 z1: walking in here leaves for the town\n`;
+h += `static const float gy_arrive[2] = {${(W / 2 - 2.2).toFixed(2)}f, ${wz(18).toFixed(2)}f};      // where you stand when you come from the town\n`;
 fs.writeFileSync('src/area_graveyard.h', h);
 console.log('wrote src/area_graveyard.h');
 

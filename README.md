@@ -108,7 +108,7 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - **Stormreach Keep** (the town; the hero starts here) is built from the ORIGINAL game's own map: `tools/export_town.mts` runs its generator
   (`buildTown`, with the engine's tsx) and `tools/build_town.mjs` turns the map into `assets/town.glb` (stone houses with lit windows, the
   wall, plaza, pines, cliffs, the iron spire, torches, the pond) and `src/area_town.h` (collision, lights, spawn, gate). 80x68 tiles, 1 tile = 1 m.
-- **The Graveyard** is the town's field. The west gate of the keep leads to its south gate and back, with a fade to black.
+- **The Graveyard** is the town's field, west of it: the west gate of the keep leads to the graveyard's east gate and back (you keep walking the way you were going), with a fade to black.
 - Textures: `tools/build_textures.py` makes 64x64 grey detail textures (I8, the 4 KB of texture memory) from the ORIGINAL
   game's texture set (public/img/pbr: grass, dirt, cobble, sand, water, rock, stone wall, plaster, shingle and slate roofs,
   planks, moss, mud; trees/bark.jpg). The builders tag every surface with a material (`S.state.mat`, `MAT`), and
