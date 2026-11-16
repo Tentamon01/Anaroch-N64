@@ -124,24 +124,32 @@ function convertPrim(prim, tris, tex) {
       if (body && body[1] > 0.25) bone[i] = body[0];
     }
   }
-  // the vertices on a border between two bones stay where they are while simplifying: a triangle that merged across a
-  // border would follow two bones at once and tear when they move (the spikes seen in the run)
-  const lock = new Uint8Array(vc);
-  for (let t = 0; t < I.length; t += 3) {
-    const a = I[t], b = I[t + 1], c = I[t + 2];
-    if (bone[a] !== bone[b] || bone[b] !== bone[c]) { lock[a] = lock[b] = lock[c] = 1; }
+  // simplify. The original is cut at every seam of its scattered texture pieces (the same point several times over), which
+  // walls the reducer in: those copies are welded first (the textures are baked by position, so their own coordinates do
+  // not matter). Each vertex then carries its bone as a strong attribute (one value per bone), so a merge across two
+  // bones costs much and happens last: a triangle that follows two bones tears when they move.
+  const wkey = new Map(), weldTo = new Uint32Array(vc);
+  for (let i = 0; i < vc; i++) {
+    const k = `${pos[i * 3].toFixed(5)},${pos[i * 3 + 1].toFixed(5)},${pos[i * 3 + 2].toFixed(5)}|${bone[i]}`;
+    if (!wkey.has(k)) wkey.set(k, i);
+    weldTo[i] = wkey.get(k);
   }
-  // simplify. Bone index is an attribute with a big weight so collapses stay inside one bone where possible.
-  const attrs = new Float32Array(vc * 6);
-  for (let i = 0; i < vc; i++) attrs.set([UV[i * 2], UV[i * 2 + 1], nrm[i * 3] * 0.3, nrm[i * 3 + 1] * 0.3, nrm[i * 3 + 2] * 0.3, 0], i * 6);
-  let idx = I, err = 0;
-  for (const e of [0.01, 0.03, 0.08, 0.2, 1]) {
-    [idx, err] = MeshoptSimplifier.simplifyWithAttributes(I, pos, 3, attrs, 6, [1, 1, 1, 1, 1, 0], lock, Math.min(I.length, tris * 3), e, []);
+  const IW = new Uint32Array(I.length);
+  for (let k = 0; k < I.length; k++) IW[k] = weldTo[I[k]];
+  const NB = order.length, STRIDE = 3 + NB, BONE_W = 2.0;
+  const attrs = new Float32Array(vc * STRIDE);
+  for (let i = 0; i < vc; i++) {
+    attrs.set([nrm[i * 3] * 0.3, nrm[i * 3 + 1] * 0.3, nrm[i * 3 + 2] * 0.3], i * STRIDE);
+    attrs[i * STRIDE + 3 + bone[i]] = 1;
+  }
+  const weights = [1, 1, 1, ...Array(NB).fill(BONE_W)];
+  let idx = IW, err = 0;
+  for (const e of [0.01, 0.03, 0.08, 0.2, 0.5, 1]) {
+    [idx, err] = MeshoptSimplifier.simplifyWithAttributes(IW, pos, 3, attrs, STRIDE, weights, null, Math.min(IW.length, tris * 3), e, ['Prune', 'Permissive']);   // (tiny detached bits may go; merges across seams allowed)
     if (idx.length <= tris * 3 * 1.05) break;
   }
-  if (idx.length > tris * 3 * 1.2) {
-    [idx] = [MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, tris * 3, 1)[0]];
-  }
+  // (no "sloppy" fallback when the target is not reached: it drops whole small parts, a head or a hand; better a few
+  // more triangles than a ghoul with a limb missing)
   // compact
   const remap = new Map(); const keep = [];
   const outIdx = new Uint16Array(idx.length);

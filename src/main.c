@@ -30,7 +30,7 @@
 #endif
 #define MAX_DROPS 12
 #define MAX_FLOATS 16
-#define DRAW_DIST 18.5f      // metres from the camera: farther chunks are not drawn (the fog is whole at 17)
+#define DRAW_DIST 16.5f      // metres from the camera: farther chunks are not drawn (the fog is whole at 15)
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
 #ifndef CAM_DIST
@@ -239,6 +239,7 @@ typedef struct {
   int side;            // steering memory: which way round obstacles
   float stun, chill;   // seconds left: stunned (stands still), chilled (half speed, tinted blue)
   float lift;          // metres off the ground (the hero in a Leap Slam)
+  float animDebt;      // time not yet given to the animation (ghouls animate every other frame)
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
@@ -1059,15 +1060,12 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     float dx = d->x - hero.x, dz = d->z - hero.z;
     if (d->type == DROP_GOLD ? dx * dx + dz * dz > 0.7f * 0.7f : !(act_in(pressed, ACT_PICKUP) && i == nearDrop)) continue;
     if (d->type == DROP_GOLD) {
-      gold += d->amount; d->on = false;
-      char buf[12]; snprintf(buf, sizeof buf, "%d GOLD", d->amount);
-      float_add(hero.x, 1.9f, hero.z, FS_GOLD, buf);
+      gold += d->amount; d->on = false;               // (no text on a pickup: the sound says it)
       sfx_play(SFX_COIN, 0.7f);
     } else if (d->type == DROP_POTION) {
       Item pot = item_make_potion();
       if (!bag_add(&pot)) { float_add(hero.x, 1.9f, hero.z, FS_RED, "BAG FULL"); continue; }
       d->on = false;
-      float_add(hero.x, 1.9f, hero.z, FS_RED, "POTION");
       sfx_play(SFX_POTION, 0.7f);
     } else if (d->type == DROP_TOME) {                 // read at once: one more stat point
       P.points++; d->on = false;
@@ -1079,14 +1077,12 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
         continue;
       }
       d->on = false;
-      char buf[48], shortName[12]; item_title(&d->item, buf, sizeof buf);
-      strncpy(shortName, buf, 11); shortName[11] = 0;
-      float_add(hero.x, 1.9f, hero.z, item_style(&d->item), shortName);
       sfx_play(SFX_POTION, 0.5f);
     }
   }
 }
 
+static int animParity;     // which half of the ghouls animates this frame
 #ifdef SWARM
 #define AGGRO 60.0f          // test: every ghoul comes at once
 #else
@@ -1153,7 +1149,9 @@ static void ghoul_update(Actor *g, float dt) {
       if (g->stateTime > 6.0f) ghoul_spawn(g);
       break;
   }
-  actor_animate(g, dt, speed);
+  // ghouls animate at half the frame rate, half of them on each frame (the skeletons are the heaviest work of the CPU)
+  g->animDebt += dt;
+  if (((g - ghouls) & 1) == animParity) { actor_animate(g, g->animDebt, speed); g->animDebt = 0; }
 }
 
 // keep everybody from standing inside each other
@@ -1542,7 +1540,7 @@ int main(void) {
     }
     if (pendingIdentify >= 0) { gameMode = 4; menu_open_identify(pendingIdentify); pendingIdentify = -1; }
     {   // ghouls far from the hero (12 m and more) think and animate every other frame, with twice the time
-      static int parity; parity ^= 1;
+      static int parity; parity ^= 1; animParity = parity;
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
         float gdt = gameMode == 0 ? 0 : dt, dx = g->x - hero.x, dz = g->z - hero.z;
@@ -1614,7 +1612,7 @@ int main(void) {
     rdpq_set_fog_color(fogColor);
     t3d_screen_clear_color(fogColor);
     t3d_screen_clear_depth();
-    t3d_fog_set_range(8.0f * U, 17.0f * U);
+    t3d_fog_set_range(7.0f * U, 15.0f * U);
     t3d_fog_set_enabled(true);
 
     // area, culled per chunk. Its lighting is baked into the vertex colours (tools/build_area.mjs),
