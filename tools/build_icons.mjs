@@ -263,6 +263,49 @@ pics.push({ id: base + 1, name: 'portal scroll', w: 1, h: 1, mesh: () => scroll(
 pics.push({ id: base + 3, name: 'stamina potion', w: 1, h: 1, mesh: () => potion(0x2a9a22), R: mmul(rotX(0.25), rotY(0.4)) });
 pics.push({ id: base + 2, name: 'identify scroll', w: 1, h: 1, mesh: () => scroll(0xb0201c), R: mmul(rotX(0.35), rotZ(0.5)) });
 
+
+// ---------------------------------------------------------------- the unique weapons: each its own look
+// A unique is its family's shape at its tier, remade in its own materials, with an ornament of its own (its power shown:
+// poison green, ember, frost, storm blue, a king's gold). In the order of items_data.h's uniques (the weapons come first).
+function restyle(M, map) { const N = new Mesh(); for (const t of M.tris) N.tris.push({ ...t, m: map[t.m && t.m.kind] || t.m }); return N; }
+function span(M) { let lo = Infinity, hi = -Infinity; for (const t of M.tris) for (const p of t.p) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); } return [lo, hi]; }
+// small spikes standing out round the long axis at height y
+function crownAt(M, y, r, n, len, m) { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; M.put(lathe([[0.009, 0], [0.0, len]], 6, m), mmul(rotY(-a), rotZ(-Math.PI / 2 + 0.35)), [Math.cos(a) * r, y, Math.sin(a) * r]); } }
+export const UNIQUE_WEAPONS = [
+  { name: 'Gloomfang', fam: 'dagger', build() {                       // black steel, a poison-green fang stone
+    const M = restyle(BUILD.dagger(4), { metal: metal(0x2a2d33, 0.18, { worn: 0.05 }), gem: gem(0x3fd06a), leather: leather(0x1f2a1c) });
+    const [lo, hi] = span(M); M.put(sphere(0.022, gem(0x52f07c), 12), undefined, [0, lo - 0.005, 0]);
+    M.put(lathe([[0.014, 0], [0.0, 0.07]], 8, metal(0x2a2d33, 0.2)), rotZ(0.5), [0.015, hi * 0.55, 0]);   // a second fang
+    return M; } },
+  { name: 'Venomspire', fam: 'spear', build() {                        // verdigris head, green stones down the shaft
+    const M = restyle(BUILD.spear(4), { metal: metal(0x4f8a5a, 0.3, { worn: 0.3 }), gem: gem(0x3fd06a), wood: wood(0x2f3a22), leather: leather(0x26401f) });
+    const [lo, hi] = span(M); for (const k of [0.25, 0.45, 0.62]) M.put(sphere(0.016, gem(0x52f07c), 10), undefined, [0, lo + (hi - lo) * k, 0.012]);
+    return M; } },
+  { name: 'Cinderwhip', fam: 'whip', build() {                         // dark red leather, glowing ember metal
+    const M = restyle(BUILD.whip(4), { metal: metal(0xd2541c, 0.3), gem: gem(0xff8a2a), leather: leather(0x5a1a12), wood: wood(0x3a1a10) });
+    const [lo] = span(M); M.put(sphere(0.024, gem(0xffa040), 12), undefined, [0, lo, 0]);
+    return M; } },
+  { name: 'Soulreaper', fam: 'sword', build() {                         // dark violet steel, a soul stone, spikes on the guard
+    const M = restyle(BUILD.sword(5), { metal: metal(0x4a3a66, 0.15, { worn: 0.05 }), gem: gem(0x9a3ad6), leather: leather(0x1c1424) });
+    const [lo, hi] = span(M); M.put(sphere(0.026, gem(0xb050ff), 12), undefined, [0, lo - 0.01, 0]);
+    crownAt(M, lo + (hi - lo) * 0.2, 0.03, 6, 0.05, metal(0x6a5a86, 0.2));
+    return M; } },
+  { name: 'Stormpiercer', fam: 'bow', build() {                         // dark wood, storm-blue tips and string
+    return restyle(BUILD.bow(5), { metal: metal(0x5ab0ff, 0.15), gem: gem(0x9fe0ff), wood: wood(0x26303c), leather: leather(0x1a2a3a), cloth: cloth(0x9fe0ff) }); } },
+  { name: "Winter's Edge", fam: 'axe', build() {                        // pale ice steel, frost crystals on the head
+    const M = restyle(BUILD.axe(6), { metal: metal(0xcfe8ff, 0.08, { worn: 0.02 }), gem: gem(0xa8e4ff), wood: wood(0xb8c8d4), leather: leather(0x52708a) });
+    const [lo, hi] = span(M);
+    for (let i = 0; i < 5; i++) M.put(lathe([[0.012, 0], [0.0, 0.05 + i * 0.008]], 6, gem(0xbfeaff)), rotZ(-0.6 + i * 0.3), [0, hi - 0.03 - i * 0.012, 0.01]);
+    void lo; return M; } },
+  { name: 'Kingsfall', fam: 'hammer', build() {                         // gold, a ruby, a crown of spikes on the head
+    const M = restyle(BUILD.hammer(6), { metal: metal(0xe2b552, 0.25, { worn: 0.1 }), gem: gem(0xd62f3c), wood: wood(0x3a2414), leather: leather(0x5c1e1a) });
+    const [, hi] = span(M); crownAt(M, hi - 0.02, 0.05, 8, 0.06, metal(0xe2b552, 0.25));
+    M.put(sphere(0.03, gem(0xd62f3c), 12), undefined, [0, hi + 0.01, 0]);
+    return M; } },
+];
+const UNIQUE_BASE = FAMILIES.length * 8 + SLOTS.length * 8 + 4;
+UNIQUE_WEAPONS.forEach((u, k) => pics.push({ id: UNIQUE_BASE + k, name: u.name, w: GRID[u.fam][0], h: GRID[u.fam][1], mesh: () => u.build(), R: u.fam === 'bow' ? mmul(rotX(0.1), rotY(0.35)) : VIEW_WEAPON }));
+
 // the life vial of the HUD (as on Diablo's PlayStation release): a tall flask in a gilded cage, painted full and empty with
 // the same framing; the game draws the empty one, then the full one cut at the level of life
 function vial(level, liquid = 0xc4101a) {
