@@ -5,6 +5,7 @@
 enum { PAUSE_STAY, PAUSE_RESUME, PAUSE_SAVE, PAUSE_LOAD, PAUSE_QUIT };
 
 void pause_open(void);
+void pause_open_options(void);           // the options page alone (from the title)
 // one frame of input; the game does what the answer asks (and may show a note with pause_say)
 int  pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt);
 void pause_draw(void);

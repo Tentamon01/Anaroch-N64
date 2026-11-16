@@ -451,7 +451,7 @@ static float mercPost[2];                  // where he waits in the town to be h
 #define SKEL_BOW_GEAR (FAMILY_BOW * 8 + 1)       // a plain bow (icons.c numbering)              // his sword: the sword family's iron model (icons.c numbering)
 static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
-static int gameMode = 0; // 0 title, 1 play, 2 dead
+static int gameMode = 7; // 0 title, 1 play, 2 dead, 3 sound test, 4 bag, 5 pause, 6 waypoints, 7 the warning at boot
 static int kills = 0, gold = 0;
 static int beltSel = 0;            // the belt slot C-left / C-right chose
 static bool hasSave = false;
@@ -2192,6 +2192,11 @@ int main(void) {
   t3d_mat4fp_identity(areaMat);
 
   new_game();
+  sprite_t *titleLogo = sprite_load("rom:/title_logo.sprite");
+  // the title's backdrop: the graveyard in a storm, empty, the camera drifting over it
+  enter_area(AREA_GRAVEYARD, 0, 0, 0);
+  ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM);
+  music_play("title");
 
   uint8_t colAmbient[4] = {46, 50, 74, 0xFF};
   uint8_t colMoon[4] = {120, 130, 175, 0xFF};
@@ -2228,10 +2233,28 @@ int main(void) {
     if (gameMode == 3 && time > 3.0f && stPlaying < 0) pressed.a = 1;
     if (gameMode == 3 && time > 9.0f) in.stick_y = -80;
 #endif
+    static float warnT, titleStickY;
+    static bool titleBack;               // the options were opened from the title
+    static int titleCur;
+    if (gameMode == 7) {                                 // the warning: a few seconds, or A / Start
+      warnT += realDt;
+      if (warnT > 9.0f || (warnT > 1.0f && (pressed.a || pressed.start))) { gameMode = 0; warnT = 0; }
+      in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
+    }
     if (gameMode == 0) {
+      hero.x = sinf(time * 0.05f) * 18.0f; hero.z = cosf(time * 0.037f) * 14.0f;   // (the camera follows him: unseen, he drifts)
+      int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
+      if (!dy && in.stick_y > 50 && titleStickY <= 50) dy = -1;
+      if (!dy && in.stick_y < -50 && titleStickY >= -50) dy = 1;
+      titleStickY = in.stick_y;
+      titleCur = (titleCur + dy + 4) % 4;
+      if (titleCur == 1 && !hasSave) titleCur = dy < 0 ? 0 : 2;
+      bool go = pressed.a || pressed.start;
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (pressed.a && hasSave) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); } gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
-      else if (pressed.start) { gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+      else if (go && titleCur == 0) { new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+      else if (go && titleCur == 1) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; } }
+      else if (go && titleCur == 2) { gameMode = 5; pause_open_options(); titleBack = true; }
+      else if (go && titleCur == 3) { gameMode = 3; stSel = 0; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
       if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { respawn(); gameMode = 1; } // rise again in the town, keep level and gold
@@ -2248,14 +2271,14 @@ int main(void) {
 #ifndef MUSIC_MIDI
       if (musicOpen) mixer_ch_set_vol(0, S.music / 10.0f, S.music / 10.0f);
 #endif
-      if (r == PAUSE_RESUME) gameMode = 1;
+      if (r == PAUSE_RESUME) { gameMode = titleBack ? 0 : 1; titleBack = false; }
       else if (r == PAUSE_SAVE) {
         if (save_game(gold)) { hasSave = true; pause_say("Game saved"); } else pause_say("no save memory on this cartridge");
       } else if (r == PAUSE_LOAD) {
         int g;
         if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; areaBanner = 3.0f; }
         else pause_say("no saved game");
-      } else if (r == PAUSE_QUIT) { new_game(); gameMode = 0; music_play("title"); }
+      } else if (r == PAUSE_QUIT) { new_game(); enter_area(AREA_GRAVEYARD, 0, 0, 0); ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM); gameMode = 0; music_play("title"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
     if (gameMode == 6) { wp_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
@@ -2575,7 +2598,7 @@ int main(void) {
     STAGE(3);                                            // shadows
     // blob shadows (blended, drawn last)
     rdpq_set_prim_color(RGBA32(0, 0, 0, 110));
-    t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
+    if (gameMode != 0 && gameMode != 7) { t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1); }
     if (mercMode != MERC_ABSENT && merc.state != ST_GONE) { t3d_matrix_push(&merc.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1); }
     for (int i = 0; i < ghoulCount; i++) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
@@ -2605,7 +2628,7 @@ int main(void) {
 #endif
         order[n] = g; key[n++] = g->x * fx + g->z * fz;
       }
-      order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz;
+      if (gameMode != 0 && gameMode != 7) { order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz; }
       if (areaId == AREA_TOWN && ON_SCREEN(traveler.x, traveler.z)) { order[n] = &traveler; key[n++] = traveler.x * fx + traveler.z * fz; }
       if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) { order[n] = &merc; key[n++] = merc.x * fx + merc.z * fz; }
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
@@ -2692,7 +2715,7 @@ int main(void) {
     // bars: life (red) and progress to the next level (gold)
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-    {
+    if (gameMode != 0 && gameMode != 7) {                // (not on the title)
       // the vial (painted by tools/build_icons.mjs): the empty flask, then the full one cut at the level of life
       {
         const float vs = 0.5f * hs;                       // 40x128 picture -> 20x64 units
@@ -2718,7 +2741,7 @@ int main(void) {
         if (P.belt[k].used) icon_draw(&P.belt[k], bx, by, 16, 16);
       }
     }
-    text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
+    if (gameMode != 0 && gameMode != 7) text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
     // the skill on the skill button, by the Stamina vial
     if (P.activeSkill >= 0) {
       skill_icon_draw(P.activeSkill, 238, 198, 24, 24);
@@ -2728,7 +2751,7 @@ int main(void) {
       }
       text(FS_GREY, 228, 220, "%s", btn_names[S.binds[ACT_SKILL]]);
     }
-    { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_STAMINA, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
+    if (gameMode != 0 && gameMode != 7) { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_STAMINA, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
     if ((P.points > 0 || P.skillPoints > 0) && gameMode == 1) {
       char pts[48];
       if (P.points && P.skillPoints) snprintf(pts, sizeof pts, "%d STAT + %d SKILL POINTS (%s)", P.points, P.skillPoints, btn_names[S.binds[ACT_BAG]]);
@@ -2765,12 +2788,27 @@ int main(void) {
       rdpq_mode_blender(0);
     }
     if (gameMode == 0) {
-      text_c(FS_WHITE, 92, "A N A R O C H");
-      text_c(FS_GREY, 108, "the graveyard gate");
-      if (((int)(time * 2)) & 1) text_c(FS_GOLD, 140, hasSave ? "START new game    A continue" : "PRESS START");
-      text_c(FS_GREY, 170, "%s attack   %s pick up   %s bag   %s/%s/%s belt", btn_names[S.binds[ACT_ATTACK]], btn_names[S.binds[ACT_PICKUP]],
-             btn_names[S.binds[ACT_BAG]], btn_names[S.binds[ACT_BELT_PREV]], btn_names[S.binds[ACT_BELT_NEXT]], btn_names[S.binds[ACT_BELT_USE]]);
-      text_c(FS_GREY, 186, "START pause and options    L: sound test");
+      // the logo, the menu
+      hud_dim(70);
+      rdpq_set_mode_standard(); rdpq_mode_alphacompare(1); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+      rdpq_sprite_blit(titleLogo, (display_get_width() - titleLogo->width * hs / 2) / 2, 26 * hs, &(rdpq_blitparms_t){ .scale_x = hs / 2, .scale_y = hs / 2 });
+      rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+      text_c(FS_GREY, 112, "A TALE OF STORMREACH");
+      static const char *const items[4] = {"NEW GAME", "CONTINUE", "OPTIONS", "SOUND TEST"};
+      for (int i = 0; i < 4; i++) text_c(i == 1 && !hasSave ? FS_GREY : i == titleCur ? FS_GOLD : FS_WHITE, 140 + i * 16, i == titleCur ? "-  %s  -" : "%s", items[i]);
+      text_c(FS_GREY, 222, "up / down choose    A or START select");
+    } else if (gameMode == 7) {
+      rdpq_set_mode_fill(RGBA32(4, 3, 3, 255)); rdpq_fill_rectangle(0, 0, display_get_width(), display_get_height());
+      rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+      if (warnT > 0.3f && warnT < 8.6f) {
+        text_c(FS_RED, 58, "W A R N I N G");
+        text_c(FS_WHITE, 86, "This game contains");
+        text_c(FS_GOLD, 108, "graphic violence and blood");
+        text_c(FS_GOLD, 124, "nudity");
+        text_c(FS_GOLD, 140, "crude medieval language");
+        text_c(FS_WHITE, 166, "It is meant for mature players.");
+        text_c(FS_GREY, 214, "A / START to continue");
+      }
     } else if (gameMode == 2 && hero.stateTime > 2.5f) {
       text_c(FS_RED, 100, "YOU HAVE DIED");
       text_c(FS_GREY, 116, "press START to rise again");

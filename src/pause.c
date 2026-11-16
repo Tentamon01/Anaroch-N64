@@ -13,7 +13,9 @@ static const char *const mainItems[] = {"Resume", "Save", "Load", "Options", "Qu
 #define OPT_N 5                          // music, effects, blood, controls, back
 #define CTRL_N (ACT_COUNT + 2)           // the actions, defaults, back
 
-void pause_open(void) { page = PG_MAIN; cur = 0; waiting = -1; repeat = 0.25f; noteTime = 0; }
+static bool optionsOnly;           // opened from the title: leaving the options leaves the menu
+void pause_open(void) { page = PG_MAIN; cur = 0; waiting = -1; repeat = 0.25f; noteTime = 0; optionsOnly = false; }
+void pause_open_options(void) { pause_open(); page = PG_OPTIONS; optionsOnly = true; }
 void pause_say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof note - 1] = 0; noteTime = 2.0f; }
 
 int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt) {
@@ -56,7 +58,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
     }
     if (cur == 2 && (dx || pressed.a)) S.gore ^= 1;
     if (pressed.a && cur == 3) { page = PG_CONTROLS; cur = 0; }
-    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 3; }
+    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 3; if (optionsOnly) return PAUSE_RESUME; }
   } else {
     if (pressed.a) {
       if (cur < ACT_COUNT) waiting = cur;
