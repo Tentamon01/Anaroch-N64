@@ -109,6 +109,11 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   (`buildTown`, with the engine's tsx) and `tools/build_town.mjs` turns the map into `assets/town.glb` (stone houses with lit windows, the
   wall, plaza, pines, cliffs, the iron spire, torches, the pond) and `src/area_town.h` (collision, lights, spawn, gate). 80x68 tiles, 1 tile = 1 m.
 - **The Graveyard** is the town's field. The west gate of the keep leads to its south gate and back, with a fade to black.
+- Textures: `tools/build_textures.py` makes 64x64 grey detail textures (I8, the 4 KB of texture memory) from the ORIGINAL
+  game's texture set (public/img/pbr: grass, dirt, cobble, sand, water, rock, stone wall, plaster, shingle and slate roofs,
+  planks, moss, mud; trees/bark.jpg). The builders tag every surface with a material (`S.state.mat`, `MAT`), and
+  `writeArea` in `tools/meshlib.mjs` writes one primitive per material with texture coordinates from the surface's
+  orientation; the texture multiplies the coloured, light-baked vertices in one cycle (TEX0 x SHADE), so 30 FPS holds.
 - Each area has its own collision grid, lights, spawn points and song (`areas_init` in `src/main.c`). The town has no enemies.
   Songs: the town plays Ashen Hollow v2, the graveyard the Stormreach Fields song (as in the original game).
 - Dying brings the hero back to the town (level and gold kept).

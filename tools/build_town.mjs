@@ -39,34 +39,31 @@ function groundColor(t, x, y) {
   }
 }
 
-// ---------- ground: shared vertices so the colours blend; low in the water; darker beside walls ----------
+// ---------- ground: a quad per tile, textured by its kind; the corners share colour and height so it still blends ----------
 const CH = 8;
-for (let qz = 0; qz * CH < H; qz++) for (let qx = 0; qx * CH < W; qx++) {
-  const m = S.chunkAt(wx(qx * CH) + 0.5, wz(qz * CH) + 0.5);
-  const x0 = qx * CH, y0 = qz * CH, nx = Math.min(CH, W - x0), ny = Math.min(CH, H - y0);
-  const base = m.pos.length / 3, SV = nx + 1;
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-    const vx = x0 + i, vy = y0 + j;
-    let c = [0, 0, 0], water = 0, solid = 0, cnt = 0;
-    for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
-      const tx = vx + dx, ty = vy + dy;
-      if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
-      const t = tileAt(tx, ty), col = groundColor(t, tx, ty);
-      c = c.map((v, k) => v + col[k]); cnt++;
-      if (t === T.WATER) water++;
-      if (t === T.WALL || t === T.ROCK) solid++;
-    }
-    c = c.map(v => v / Math.max(1, cnt));
-    c = mul(c, 1 - 0.3 * solid / 4);
-    const y = -0.32 * water / 4 + (fbm(vx * 0.7, vy * 0.7) - 0.5) * 0.05;
-    m.pos.push(wx(vx), y, wz(vy)); m.nrm.push(0, 1, 0); m.col.push(...c); m.emit.push(0);
+const GROUND_MAT = t => t === T.GRASS || t === T.FLOWER || t === T.TREE ? 'grass' : t === T.PATH || t === T.GATE ? 'dirt' : t === T.SAND ? 'sand'
+  : t === T.WATER ? 'water' : t === T.ROCK ? 'rock' : 'cobble';
+const corner = (vx, vy) => {
+  let c = [0, 0, 0], water = 0, solid = 0, cnt = 0;
+  for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+    const tx = vx + dx, ty = vy + dy;
+    if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+    const t = tileAt(tx, ty), col = groundColor(t, tx, ty);
+    c = c.map((v, k) => v + col[k]); cnt++;
+    if (t === T.WATER) water++;
+    if (t === T.WALL || t === T.ROCK) solid++;
   }
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const a = base + j * SV + i;
-    m.idx.push(a, a + SV, a + 1, a + 1, a + SV, a + SV + 1);
-  }
+  c = c.map(v => v / Math.max(1, cnt));
+  c = mul(c, 1 - 0.3 * solid / 4);
+  return { p: [wx(vx), -0.32 * water / 4 + (fbm(vx * 0.7, vy * 0.7) - 0.5) * 0.05, wz(vy)], c };
+};
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const q = [corner(x, y), corner(x, y + 1), corner(x + 1, y + 1), corner(x + 1, y)];
+  S.state.mat = GROUND_MAT(tileAt(x, y));
+  S.poly(S.chunkAt(wx(x) + 0.5, wz(y) + 0.5), q.map(v => v.p), q.map(v => v.c), [0, 1, 0]);
 }
 
+S.state.mat = 'stonewall';
 // ---------- the wall round the keep (stone tiles that belong to no house), in runs cut at chunk borders ----------
 const isWall = (x, y) => tileAt(x, y) === T.WALL && owner[y * W + x] < 0;
 const used = new Uint8Array(W * H);
@@ -87,6 +84,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   if (isWall(x, y) && (x % 4 === 0 && y % 4 === 0)) S.box(wx(x) + 0.5, 0, wz(y) + 0.5, 1.4, 3.3, 1.4, STONE, { top: STONE_PALE });
 }
 
+S.state.mat = 'rock';
 // ---------- cliffs and boulders (rock tiles; the ones at the edge of the map are tall) ----------
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   if (tileAt(x, y) !== T.ROCK) continue;
@@ -101,7 +99,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   if (tileAt(x, y) !== T.TREE) continue;
   const cx = wx(x) + 0.5, cz = wz(y) + 0.5, k = 0.9 + hash(x, y) * 0.5, g = mix(PINE, hex(0x3b5a3a), hash(y, x));
-  S.prism(cx, 0, cz, 0.2 * k, 0.13 * k, 1.3 * k, 6, BARK);
+  S.state.mat = 'bark'; S.prism(cx, 0, cz, 0.2 * k, 0.13 * k, 1.3 * k, 6, BARK); S.state.mat = 'moss';
   S.prism(cx, 0.9 * k, cz, 1.15 * k, 0.05, 1.7 * k, 7, g, { ao: 0.7 });
   S.prism(cx, 1.8 * k, cz, 0.9 * k, 0.05, 1.5 * k, 7, g, { ao: 0.8 });
   S.prism(cx, 2.6 * k, cz, 0.62 * k, 0.04, 1.3 * k, 7, g, { ao: 0.9 });
@@ -113,27 +111,31 @@ for (const b of M.buildings) {
   const x0 = wx(b.x), z0 = wz(b.y), x1 = x0 + b.w, z1 = z0 + b.h, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   const wall = mul(hexStr(b.wall), 1.1), roof = hexStr(b.roof);
   const hW = 2.9 + hash(b.seed, 1) * 0.7, fv = FACE[b.face];
-  S.box(cx, 0, cz, b.w + 0.25, 0.32, b.h + 0.25, STONE_DARK, { top: STONE });             // plinth
+  S.state.mat = 'stonewall'; S.box(cx, 0, cz, b.w + 0.25, 0.32, b.h + 0.25, STONE_DARK, { top: STONE });             // plinth
+  S.state.mat = 'plaster';
   S.box(cx, 0.3, cz, b.w, hW - 0.3, b.h, wall, { top: mul(wall, 0.8) });                  // walls
 
   // roof: gabled along the longer side, with eaves
   const m = S.chunkAt(cx, cz), alongX = b.w >= b.h;
   const hx = b.w / 2 + 0.35, hz = b.h / 2 + 0.35, yE = hW + 0.05, rise = 0.9 + Math.min(b.w, b.h) * 0.3, yR = yE + rise;
   const eaveC = mul(roof, 0.85), ridgeC = mul(roof, 1.25);
+  S.state.mat = 'roof';
   if (alongX) {
     S.poly(m, [[cx - hx, yE, cz - hz], [cx + hx, yE, cz - hz], [cx + hx, yR, cz], [cx - hx, yR, cz]], [eaveC, eaveC, ridgeC, ridgeC], [0, 1, -1]);
     S.poly(m, [[cx - hx, yE, cz + hz], [cx + hx, yE, cz + hz], [cx + hx, yR, cz], [cx - hx, yR, cz]], [eaveC, eaveC, ridgeC, ridgeC], [0, 1, 1]);
     const ya = yE + rise * (b.h / 2) / hz;
+    S.state.mat = 'plaster';
     for (const sx of [-1, 1]) S.poly(m, [[cx + sx * b.w / 2, hW, cz - b.h / 2], [cx + sx * b.w / 2, hW, cz + b.h / 2], [cx + sx * b.w / 2, ya, cz]], [mul(wall, 0.9), mul(wall, 0.9), wall], [sx, 0, 0]);
   } else {
     S.poly(m, [[cx - hx, yE, cz - hz], [cx - hx, yE, cz + hz], [cx, yR, cz + hz], [cx, yR, cz - hz]], [eaveC, eaveC, ridgeC, ridgeC], [-1, 1, 0]);
     S.poly(m, [[cx + hx, yE, cz - hz], [cx + hx, yE, cz + hz], [cx, yR, cz + hz], [cx, yR, cz - hz]], [eaveC, eaveC, ridgeC, ridgeC], [1, 1, 0]);
     const ya = yE + rise * (b.w / 2) / hx;
+    S.state.mat = 'plaster';
     for (const sz of [-1, 1]) S.poly(m, [[cx - b.w / 2, hW, cz + sz * b.h / 2], [cx + b.w / 2, hW, cz + sz * b.h / 2], [cx, ya, cz + sz * b.h / 2]], [mul(wall, 0.9), mul(wall, 0.9), wall], [0, 0, sz]);
   }
   if (hash(b.seed, 2) < 0.7) {                                                            // a chimney
     const ox = alongX ? (hash(b.seed, 3) - 0.5) * b.w * 0.5 : 0, oz = alongX ? 0 : (hash(b.seed, 3) - 0.5) * b.h * 0.5;
-    S.box(cx + ox, yR - 0.4, cz + oz, 0.6, 1.2, 0.6, STONE_DARK, { top: IRON });
+    S.state.mat = 'stonewall'; S.box(cx + ox, yR - 0.4, cz + oz, 0.6, 1.2, 0.6, STONE_DARK, { top: IRON });
   }
 
   // a point on the front/side faces: tangent offset t (m, along the face), height y, pushed out by d
@@ -146,8 +148,9 @@ for (const b of M.buildings) {
   const doorOff = fv[0] !== 0 ? (wz(b.doorY) + 0.5) - cz : (wx(b.doorX) + 0.5) - cx;
   const quad = (F, t0, t1, y0, y1, col, d) => S.poly(m, [F.px(t0, y0, d), F.px(t1, y0, d), F.px(t1, y1, d), F.px(t0, y1, d)], col, F.out);
 
-  quad(front, doorOff - 0.75, doorOff + 0.75, 0.3, 2.65, STONE_PALE, 0.02);               // door frame
-  quad(front, doorOff - 0.55, doorOff + 0.55, 0.3, 2.45, DOOR_WOOD, 0.04);                // door
+  S.state.mat = 'stonewall'; quad(front, doorOff - 0.75, doorOff + 0.75, 0.3, 2.65, STONE_PALE, 0.02);               // door frame
+  S.state.mat = 'planks'; quad(front, doorOff - 0.55, doorOff + 0.55, 0.3, 2.45, DOOR_WOOD, 0.04);                // door
+  S.state.mat = 'plain';
   for (const f of ['n', 's', 'e', 'w']) {                                                 // windows
     const F = faceOf(f);
     for (let t = -F.len / 2 + 1.2; t < F.len / 2 - 0.6; t += 2.3) {
@@ -168,6 +171,7 @@ for (const b of M.buildings) {
   }
 }
 
+S.state.mat = 'plain';
 // ---------- props: torches, crates, barrels ----------
 for (const p of M.props) {
   const x = wx(p.x) + 0.5, z = wz(p.y) + 0.5;
@@ -180,9 +184,9 @@ for (const p of M.props) {
     S.state.emit = false;
     S.lights.push([x, 2.0, z]);
   } else if (p.type === 'crate') {
-    S.box(x, 0, z, 0.8, 0.8, 0.8, WOOD, { ry: hash(p.x, p.y) * 1.5 });
+    S.state.mat = 'planks'; S.box(x, 0, z, 0.8, 0.8, 0.8, WOOD, { ry: hash(p.x, p.y) * 1.5 }); S.state.mat = 'plain';
   } else if (p.type === 'barrel') {
-    S.prism(x, 0, z, 0.38, 0.33, 0.95, 8, WOOD, { ao: 0.7 });
+    S.state.mat = 'planks'; S.prism(x, 0, z, 0.38, 0.33, 0.95, 8, WOOD, { ao: 0.7 }); S.state.mat = 'plain';
   }
 }
 
@@ -191,12 +195,12 @@ for (const p of M.props) {
   const lm = M.landmarks.find(l => l.id === 'stormkeep');
   if (lm) {
     const cx = wx(lm.x) + lm.w / 2, cz = wz(lm.y) + lm.h / 2;
-    S.box(cx, 0, cz, lm.w, 0.35, lm.h, STONE_DARK, { top: STONE });
+    S.state.mat = 'stonewall'; S.box(cx, 0, cz, lm.w, 0.35, lm.h, STONE_DARK, { top: STONE });
     S.box(cx, 0.35, cz, lm.w - 1.2, 0.3, lm.h - 1.2, STONE, { top: STONE_PALE });
     S.prism(cx, 0.65, cz, 1.0, 0.55, 4.2, 8, STONE_DARK);
-    S.prism(cx, 4.85, cz, 0.5, 0.1, 9.5, 6, IRON, { ao: 0.8 });
+    S.state.mat = 'plain'; S.prism(cx, 4.85, cz, 0.5, 0.1, 9.5, 6, IRON, { ao: 0.8 });
     S.prism(cx, 14.3, cz, 0.05, 0.02, 2.2, 4, IRON, { ao: 1, cap: false });
-    for (let k = 0; k < 4; k++) S.box(cx + (k < 2 ? -1 : 1) * (lm.w / 2 - 0.4), 0.35, cz + (k % 2 ? -1 : 1) * (lm.h / 2 - 0.4), 0.5, 1.1, 0.5, STONE_DARK, { top: STONE_PALE });
+    S.state.mat = 'stonewall'; for (let k = 0; k < 4; k++) S.box(cx + (k < 2 ? -1 : 1) * (lm.w / 2 - 0.4), 0.35, cz + (k % 2 ? -1 : 1) * (lm.h / 2 - 0.4), 0.5, 1.1, 0.5, STONE_DARK, { top: STONE_PALE });
     S.state.emit = true; S.box(cx, 16.2, cz, 0.18, 0.3, 0.18, hex(0xcfe6ff), { ao: 1 }); S.state.emit = false;
   }
 }
@@ -206,12 +210,12 @@ const gate = M.gates.find(g => String(g.map).startsWith('field:'));
 const gy0 = gate.y - 1, gy1 = gate.y + 2;                 // the gate is three tiles tall (the tiles of type GATE)
 {
   const gx = wx(gate.x) + 0.5;
-  for (const z of [wz(gy0) - 0.2, wz(gy1) + 0.2]) S.box(gx, 0, z, 0.8, 3.6, 0.8, STONE, { top: STONE_PALE });
+  S.state.mat = 'stonewall'; for (const z of [wz(gy0) - 0.2, wz(gy1) + 0.2]) S.box(gx, 0, z, 0.8, 3.6, 0.8, STONE, { top: STONE_PALE });
   S.box(gx, 3.2, (wz(gy0) + wz(gy1)) / 2, 0.6, 0.45, wz(gy1) - wz(gy0) + 1.2, STONE_DARK, { top: STONE });
 }
 
 // ---------- write ----------
-const res = S.write('assets/town.glb', f3dMaterial('town', null, 0, 0), { bake: true, prefix: 'tile' });
+const res = S.writeTextured('assets/town.glb', 'tile', 'town');
 console.log(`${zone}: ${W}x${H} tiles, ${M.buildings.length} houses, ${wallBoxes} wall boxes, ${S.lights.length} lights`);
 console.log(`assets/town.glb: ${res.chunks} chunks, ${res.tris} triangles, ${res.verts} vertices`);
 

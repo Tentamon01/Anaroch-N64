@@ -4,6 +4,7 @@
 // Layout units: 1 cell = 1 metre. Cell (cx, cz) covers world x in [cx-16, cx-15], z in [cz-16, cz-15].
 import fs from 'node:fs';
 import { GLBWriter, f3dMaterial } from './glb.mjs';
+import { writeArea, areaMaterials } from './meshlib.mjs';
 
 const W = 32, H = 32, CHUNK = 8;
 const grid = new Uint8Array(W * H); // 1 = blocked
@@ -29,9 +30,10 @@ const hex = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255];
 // ---------- mesh building ----------
 const chunks = new Map(); // key -> {pos,nrm,col,idx}
 let EMIT = false; // polygons made while set keep their colour (no baked light)
+let MAT = 'plain'; // the material (texture) of what is made now (tools/meshlib.mjs TEX_SCALE)
 function chunkAt(x, z) {
   const k = `${Math.min(W / CHUNK - 1, Math.max(0, Math.floor((x + W / 2) / CHUNK)))},${Math.min(H / CHUNK - 1, Math.max(0, Math.floor((z + H / 2) / CHUNK)))}`;
-  if (!chunks.has(k)) chunks.set(k, { pos: [], nrm: [], col: [], idx: [], emit: [] });
+  if (!chunks.has(k)) chunks.set(k, { pos: [], nrm: [], col: [], idx: [], emit: [], mat: [] });
   return chunks.get(k);
 }
 function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -44,7 +46,7 @@ function poly(m, pts, cols) {
   pts.forEach((p, i) => {
     m.pos.push(...p); m.nrm.push(...n);
     const c = Array.isArray(cols[0]) ? cols[i] : cols;
-    m.col.push(c[0], c[1], c[2]); if (m.emit) m.emit.push(EMIT ? 1 : 0);
+    m.col.push(c[0], c[1], c[2]); if (m.emit) m.emit.push(EMIT ? 1 : 0); if (m.mat) m.mat.push(EMIT ? 'plain' : MAT);
   });
   for (let i = 1; i < pts.length - 1; i++) m.idx.push(base, base + i, base + i + 1);
 }
@@ -110,6 +112,7 @@ function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at ch
     box(px, 2.1, pz, 0.65, 0.25, 0.65, STONE_PALE);
   }
 }
+MAT = 'stonewall';
 const E = W / 2 - 0.5;
 wallRun(-E, -E, E, -E); wallRun(-E, -E, -E, E); wallRun(E, -E, E, E);
 wallRun(-E, E, wz(GATE[0]) - 0.5, E); wallRun(wz(GATE[3]) + 1.5, E, E, E);
@@ -123,19 +126,21 @@ for (let cz = 2; cz <= 7; cz++) for (let cx = 12; cx <= 19; cx++) block(cx, cz);
   box(x, 0, z, 8.4, 0.35, 6.4, STONE_DARK, { top: STONE });
   box(x, 0.35, z, 7.6, 2.9, 5.6, STONE, { top: STONE_PALE });
   // gabled roof along z
+  MAT = 'slate';
   const m = chunkAt(x, z), y0 = 3.25, y1 = 5.0, hx = 4.1, hz = 3.1;
   const R = pts => pts.map(([px, py, pz]) => [x + px, py, z + pz]); // roof corners are relative to the crypt centre
   poly(m, R([[-hx, y0, -hz], [-hx, y0, hz], [0, y1, hz], [0, y1, -hz]]), [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
   poly(m, R([[hx, y0, hz], [hx, y0, -hz], [0, y1, -hz], [0, y1, hz]]), [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
+  MAT = 'stonewall';
   poly(m, R([[-hx, y0, hz], [hx, y0, hz], [0, y1, hz]]), STONE);
   poly(m, R([[hx, y0, -hz], [-hx, y0, -hz], [0, y1, -hz]]), STONE_DARK);
   // door, columns and steps on the south face
   const fz = z + 2.8;
-  poly(m, [[-0.9, 0.35, fz + 0.02], [0.9, 0.35, fz + 0.02], [0.9, 2.4, fz + 0.02], [-0.9, 2.4, fz + 0.02]], DOOR);
+  MAT = 'planks'; poly(m, [[-0.9, 0.35, fz + 0.02], [0.9, 0.35, fz + 0.02], [0.9, 2.4, fz + 0.02], [-0.9, 2.4, fz + 0.02]], DOOR); MAT = 'stonewall';
   for (const cx of [-1.6, 1.6]) prism(cx, 0.35, fz + 0.35, 0.28, 0.24, 2.9, 6, STONE_PALE);
   box(0, 0, fz + 0.9, 3.2, 0.2, 0.8, STONE_DARK, { top: STONE });
   // skull above the door
-  box(0, 2.65, fz + 0.06, 0.45, 0.4, 0.12, BONE);
+  MAT = 'plain'; box(0, 2.65, fz + 0.06, 0.45, 0.4, 0.12, BONE); MAT = 'stonewall';
 }
 
 // graves along the rows
@@ -159,10 +164,11 @@ for (const cz of graveRows) for (const cx of graveCols) {
     prism(x, 0.25, z, 0.22, 0.08, 1.35, 4, tone);
   }
   // grave mound in front (walkable)
-  if (rnd() < 0.7) box(x, 0, z + 0.85, 0.7, 0.12, 1.2, mix(DIRT_DARK, DIRT, rnd() * 0.5), { ry, top: mix(DIRT, MOSS, 0.3) });
+  if (rnd() < 0.7) { MAT = 'mud'; box(x, 0, z + 0.85, 0.7, 0.12, 1.2, mix(DIRT_DARK, DIRT, rnd() * 0.5), { ry, top: mix(DIRT, MOSS, 0.3) }); MAT = 'stonewall'; }
 }
 
 // dead trees
+MAT = 'bark';
 for (const [cx, cz] of [[4, 4], [27, 4], [3, 19], [28, 15], [6, 29], [25, 29], [9, 8], [23, 9]]) {
   block(cx, cz);
   const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
@@ -177,6 +183,7 @@ for (const [cx, cz] of [[4, 4], [27, 4], [3, 19], [28, 15], [6, 29], [25, 29], [
 }
 
 // braziers with fire: point lights
+MAT = 'plain';
 for (const [cx, cz] of [[11, 9], [20, 9], [12, 30], [19, 30], [3, 17], [28, 18]]) {
   block(cx, cz);
   const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
@@ -196,8 +203,8 @@ for (let i = 0; i < 70; i++) {
   const cx = 1 + Math.floor(rnd() * (W - 2)), cz = 1 + Math.floor(rnd() * (H - 2));
   if (blocked(cx, cz) || isPath(cx, cz)) continue;
   const x = wx(cx) + rnd(), z = wz(cz) + rnd();
-  if (rnd() < 0.35) { box(x, 0, z, 0.32, 0.09, 0.08, BONE, { ry: rnd() * 3 }); box(x + 0.1, 0, z + 0.05, 0.14, 0.12, 0.14, BONE); }
-  else box(x, 0, z, 0.25 + rnd() * 0.3, 0.1 + rnd() * 0.15, 0.2 + rnd() * 0.3, mix(STONE_DARK, STONE, rnd()), { ry: rnd() * 3 });
+  if (rnd() < 0.35) { MAT = 'plain'; box(x, 0, z, 0.32, 0.09, 0.08, BONE, { ry: rnd() * 3 }); box(x + 0.1, 0, z + 0.05, 0.14, 0.12, 0.14, BONE); }
+  else if ((MAT = 'rock')) box(x, 0, z, 0.25 + rnd() * 0.3, 0.1 + rnd() * 0.15, 0.2 + rnd() * 0.3, mix(STONE_DARK, STONE, rnd()), { ry: rnd() * 3 });
 }
 
 // ---------- ground ----------
@@ -206,27 +213,24 @@ const occ = (x, z) => { // 0..1 how enclosed a ground vertex is
   let n = 0; for (const [dx, dz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (blocked(Math.floor(x + W / 2) + dx, Math.floor(z + H / 2) + dz)) n++;
   return n / 4;
 };
-for (let qz = 0; qz < H / CHUNK; qz++) for (let qx = 0; qx < W / CHUNK; qx++) {
-  const m = chunkAt(qx * CHUNK - W / 2 + 0.5, qz * CHUNK - H / 2 + 0.5);
-  const base = m.pos.length / 3, S = CHUNK + 1;
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const x = qx * CHUNK + i - W / 2, z = qz * CHUNK + j - H / 2;
-    const gx = x + W / 2, gz = z + H / 2;
-    let c = mix(GRASS_A, GRASS_B, fbm(x * 0.25, z * 0.25));
-    // path: dirt with soft edges
-    let p = 0;
-    for (const [dx, dz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (isPath(Math.floor(gx) + dx, Math.floor(gz) + dz)) p += 0.25;
-    c = mix(c, mix(DIRT, DIRT_DARK, vnoise(x * 0.9, z * 0.9) * 0.6), p);
-    c = mix(c, DIRT_DARK, Math.max(0, fbm(x * 0.4 + 11, z * 0.4) - 0.62) * 1.5); // dark patches
-    c = mul(c, 1 - occ(x, z) * 0.45);
-    const y = (p > 0 ? -0.02 : 0) + (vnoise(x * 1.7, z * 1.7) - 0.5) * 0.06;
-    m.pos.push(x, y, z); m.nrm.push(0, 1, 0); m.col.push(...c);
-  }
-  for (let j = 0; j < CHUNK; j++) for (let i = 0; i < CHUNK; i++) {
-    const a = base + j * S + i;
-    m.idx.push(a, a + S, a + 1, a + 1, a + S, a + S + 1);
-  }
+const groundAt = (x, z) => {
+  const gx = x + W / 2, gz = z + H / 2;
+  let c = mix(GRASS_A, GRASS_B, fbm(x * 0.25, z * 0.25));
+  let p = 0;                                                       // path: dirt with soft edges
+  for (const [dx, dz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (isPath(Math.floor(gx) + dx, Math.floor(gz) + dz)) p += 0.25;
+  c = mix(c, mix(DIRT, DIRT_DARK, vnoise(x * 0.9, z * 0.9) * 0.6), p);
+  c = mix(c, DIRT_DARK, Math.max(0, fbm(x * 0.4 + 11, z * 0.4) - 0.62) * 1.5); // dark patches
+  c = mul(c, 1 - occ(x, z) * 0.45);
+  return { p: [x, (p > 0 ? -0.02 : 0) + (vnoise(x * 1.7, z * 1.7) - 0.5) * 0.06, z], c };
+};
+// a quad per cell (so each takes its own texture), corners shared in colour and height so the ground still blends
+for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
+  const x = cx - W / 2, z = cz - H / 2;
+  const q = [groundAt(x, z), groundAt(x, z + 1), groundAt(x + 1, z + 1), groundAt(x + 1, z)];
+  MAT = isPath(cx, cz) ? 'dirt' : 'grass';
+  poly(chunkAt(x + 0.5, z + 0.5), q.map(v => v.p), q.map(v => v.c));
 }
+MAT = 'plain';
 
 // ---------- spawns ----------
 for (const [cx, cz] of [[8, 12], [24, 12], [6, 22], [26, 22], [15, 13], [10, 26], [22, 26], [15, 20], [5, 6], [26, 7]]) spawns.push([wx(cx) + 0.5, wz(cz) + 0.5]);
@@ -278,7 +282,8 @@ function writeMeshes(file, meshes, material, { bake = false } = {}) {
 }
 const sorted = [...chunks.entries()].sort();
 for (const [k, m] of sorted) if (m.pos.length / 3 > 65535) throw new Error(`chunk ${k} too big`);
-const tris = writeMeshes('assets/graveyard.glb', sorted.map(([k, m]) => [`chunk_${k.replace(',', '_')}`, m]), f3dMaterial('area', null, 0, 0), { bake: true });
+for (const [, m] of sorted) bakeLight(m);
+const tris = writeArea('assets/graveyard.glb', sorted.map(([k, m]) => [`chunk_${k.replace(',', '_')}`, m]), areaMaterials('area')).tris;
 console.log(`graveyard: ${sorted.length} chunks, ${tris} tris, ${lights.length} lights, ${spawns.length} spawns`);
 
 // blob shadow: a 12-gon, darker in the middle (alpha comes from the prim colour at runtime)

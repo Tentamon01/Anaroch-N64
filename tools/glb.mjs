@@ -88,7 +88,7 @@ export class GLBWriter {
 }
 
 /** fast64-style material extras understood by tiny3d's gltf_to_t3d. Texture * shade, 1-cycle. */
-export function f3dMaterial(name, texFile, texW, texH, { cull = true, filter = 2, cutout = false, fog = true } = {}) {
+export function f3dMaterial(name, texFile, texW, texH, { cull = true, filter = 2, cutout = false, fog = true, oneCycle = false } = {}) {
   const log2 = v => Math.round(Math.log2(v));
   if (!texFile) {
     // Vertex colours only: SHADE * PRIM in one cycle (prim colour tints the model at runtime).
@@ -105,6 +105,18 @@ export function f3dMaterial(name, texFile, texW, texH, { cull = true, filter = 2
         },
       },
     };
+  }
+  if (oneCycle) {
+    // one cycle, TEX0 * SHADE: the areas (no tint needed; twice the fill rate of two cycles)
+    const cc = { A: 1, B: 8, C: 4, D: 7, A_alpha: 7, B_alpha: 7, C_alpha: 7, D_alpha: 6 };
+    return { name, extras: { f3d_mat: {
+      combiner1: cc, combiner2: cc,
+      tex0: { tex_set: 1, tex: { name: texFile, type: 'Image' }, S: { mask: log2(texW), shift: 0, low: 0, high: texW - 1 }, T: { mask: log2(texH), shift: 0, low: 0, high: texH - 1 } },
+      tex1: { tex_set: 1, tex: {} },
+      set_prim: 0, prim_color: [1, 1, 1, 1], set_env: 0, env_color: [1, 1, 1, 1], set_blend: 0, blend_color: [0, 0, 0, 1],
+      rdp_settings: { g_mdsft_cycletype: 0, g_cull_back: cull ? 1 : 0, g_cull_front: 0, g_fog: fog ? 1 : 0, g_mdsft_text_filt: filter, g_tex_gen: 0, set_rendermode: 0 },
+      draw_layer: { sm64: 1, oot: 0 },
+    } } };
   }
   return {
     name,

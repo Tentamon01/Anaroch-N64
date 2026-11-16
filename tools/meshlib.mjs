@@ -1,6 +1,61 @@
 // Small helpers for building low-poly areas as vertex-coloured GLBs, split into chunks for culling.
 // (build_area.mjs has its own older copy of these; the town builder uses this one.)
-import { GLBWriter } from './glb.mjs';
+import { GLBWriter, f3dMaterial } from './glb.mjs';
+
+// ---------- textures of the areas (tools/build_textures.py): metres one repeat covers ----------
+export const TEX_SCALE = { grass: 2, dirt: 2, cobble: 2.2, sand: 2, water: 3, rock: 2.5, stonewall: 2.4, plaster: 2.5, roof: 2, slate: 2, planks: 1.6, moss: 2.2, bark: 1.2, darkstone: 2.5, mud: 2 };
+export function areaMaterials(prefix) {
+  const mats = { plain: f3dMaterial(prefix, null, 0, 0) };
+  for (const k of Object.keys(TEX_SCALE)) mats[k] = f3dMaterial(`${prefix}_${k}`, `tex_${k}.png`, 64, 64, { oneCycle: true });
+  return mats;
+}
+const lin = c => Math.pow(Math.min(1, Math.max(0, c)), 2.2);
+// Writes chunks (each { pos, nrm, col, idx, mat: a material name per vertex }) as one mesh per chunk with one primitive
+// per material; textured ones get texture coordinates from their position: the ground (facing up) is mapped from above,
+// walls from the side they face. Coordinates are taken from the chunk's corner so they stay small (the N64 needs that).
+export function writeArea(file, list, mats) {
+  const names = Object.keys(mats), g = new GLBWriter(), j = g.json;
+  j.scene = 0; j.nodes = []; j.meshes = []; j.materials = names.map(n => mats[n]);
+  let tris = 0, verts = 0;
+  for (const [name, m] of list) {
+    const byMat = new Map();
+    for (let t = 0; t < m.idx.length; t += 3) { const k = (m.mat && m.mat[m.idx[t]]) || 'plain'; if (!byMat.has(k)) byMat.set(k, []); byMat.get(k).push(m.idx[t], m.idx[t + 1], m.idx[t + 2]); }
+    const prims = [];
+    for (const [k, idx] of byMat) {
+      const remap = new Map(), pos = [], nrm = [], col = [], uv = [], out = [];
+      const sc = TEX_SCALE[k];
+      let ox = Infinity, oy = Infinity, oz = Infinity;
+      for (const v of idx) { ox = Math.min(ox, m.pos[v * 3]); oy = Math.min(oy, m.pos[v * 3 + 1]); oz = Math.min(oz, m.pos[v * 3 + 2]); }
+      if (sc) { ox = Math.floor(ox / sc) * sc; oy = Math.floor(oy / sc) * sc; oz = Math.floor(oz / sc) * sc; }
+      for (const v of idx) {
+        if (!remap.has(v)) {
+          remap.set(v, pos.length / 3);
+          const x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2], nx = m.nrm[v * 3], ny = m.nrm[v * 3 + 1], nz = m.nrm[v * 3 + 2];
+          pos.push(x, y, z); nrm.push(nx, ny, nz);
+          const bright = sc && !(m.emit && m.emit[v]) ? 1.25 : 1;                 // the texture darkens a little on average
+          col.push(lin(m.col[v * 3] * bright), lin(m.col[v * 3 + 1] * bright), lin(m.col[v * 3 + 2] * bright), 1);
+          if (sc) {
+            if (Math.abs(ny) >= 0.7) uv.push((x - ox) / sc, (z - oz) / sc);
+            else if (Math.abs(nx) >= Math.abs(nz)) uv.push((z - oz) / sc, -(y - oy) / sc);
+            else uv.push((x - ox) / sc, -(y - oy) / sc);
+          }
+        }
+        out.push(remap.get(v));
+      }
+      const mn = [0, 1, 2].map(c => Math.min(...pos.filter((_, q) => q % 3 === c)));
+      const mx = [0, 1, 2].map(c => Math.max(...pos.filter((_, q) => q % 3 === c)));
+      const attributes = { POSITION: g.addAccessor(new Float32Array(pos), 'VEC3', { min: mn, max: mx }), NORMAL: g.addAccessor(new Float32Array(nrm), 'VEC3'), COLOR_0: g.addAccessor(new Float32Array(col), 'VEC4') };
+      if (sc) attributes.TEXCOORD_0 = g.addAccessor(new Float32Array(uv), 'VEC2');
+      prims.push({ attributes, indices: g.addAccessor(new Uint16Array(out), 'SCALAR'), material: names.indexOf(k) });
+      tris += out.length / 3; verts += pos.length / 3;
+    }
+    j.meshes.push({ name, primitives: prims });
+    j.nodes.push({ name, mesh: j.meshes.length - 1 });
+  }
+  j.scenes = [{ nodes: j.nodes.map((_, i) => i) }];
+  g.write(file);
+  return { chunks: list.length, tris, verts };
+}
 
 // ---------- colours and noise ----------
 export const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -24,13 +79,13 @@ export const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v 
 export function makeScene(W, H, CHUNK = 8) {
   const chunks = new Map();
   const lights = [];
-  const state = { emit: false };           // polygons made while true keep their colour (windows, flames): no baked light
+  const state = { emit: false, mat: 'plain' };   // emit: polygons keep their colour (windows, flames), no baked light; mat: the material of what is made
 
   function chunkAt(x, z) {
     const qx = Math.min(Math.ceil(W / CHUNK) - 1, Math.max(0, Math.floor((x + W / 2) / CHUNK)));
     const qz = Math.min(Math.ceil(H / CHUNK) - 1, Math.max(0, Math.floor((z + H / 2) / CHUNK)));
     const k = `${qx},${qz}`;
-    if (!chunks.has(k)) chunks.set(k, { pos: [], nrm: [], col: [], idx: [], emit: [] });
+    if (!chunks.has(k)) chunks.set(k, { pos: [], nrm: [], col: [], idx: [], emit: [], mat: [] });
     return chunks.get(k);
   }
 
@@ -44,7 +99,7 @@ export function makeScene(W, H, CHUNK = 8) {
       const p = pts[i];
       m.pos.push(...p); m.nrm.push(...n);
       const c = Array.isArray(cols[0]) ? cols[i] : cols;
-      m.col.push(c[0], c[1], c[2]); m.emit.push(state.emit ? 1 : 0);
+      m.col.push(c[0], c[1], c[2]); m.emit.push(state.emit ? 1 : 0); m.mat.push(state.emit ? 'plain' : state.mat);
     });
     for (let i = 1; i < pts.length - 1; i++) m.idx.push(base, base + i, base + i + 1);
   }
@@ -100,7 +155,12 @@ export function makeScene(W, H, CHUNK = 8) {
     }
   }
 
-  const lin = c => Math.pow(Math.min(1, Math.max(0, c)), 2.2);
+  // the chunks, light baked, written with their materials (see writeArea)
+  function writeTextured(file, prefix, matPrefix) {
+    const sorted = [...chunks.entries()].sort();
+    for (const [, m] of sorted) bakeLight(m);
+    return writeArea(file, sorted.map(([k, m]) => [`${prefix}_${k.replace(',', '_')}`, m]), areaMaterials(matPrefix));
+  }
   function write(file, material, { bake = true, prefix = 'chunk' } = {}) {
     const sorted = [...chunks.entries()].sort();
     for (const [k, m] of sorted) if (m.pos.length / 3 > 65535) throw new Error(`chunk ${k} too big (${m.pos.length / 3} vertices)`);
@@ -126,5 +186,5 @@ export function makeScene(W, H, CHUNK = 8) {
     return { chunks: sorted.length, tris, verts };
   }
 
-  return { chunks, lights, state, chunkAt, poly, box, prism, write, W, H };
+  return { chunks, lights, state, chunkAt, poly, box, prism, write, writeTextured, W, H };
 }

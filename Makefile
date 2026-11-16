@@ -51,6 +51,12 @@ filesystem/skills/%.sprite: assets/skills/%.png
 	@echo "    [SKILL] $@"
 	$(N64_BINDIR)/mksprite -f RGBA32 -c 1 -o $(dir $@) "$<"
 
+# the textures of the areas: grey detail (I8, 64x64 = the 4 KB of texture memory), multiplied by the vertex colours
+filesystem/tex_%.sprite: assets/tex_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [TEXTURE] $@"
+	$(N64_BINDIR)/mksprite -f I8 -c 1 -o $(dir $@) "$<"
+
 filesystem/hud_%.sprite: assets/hud_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [HUD] $@"
