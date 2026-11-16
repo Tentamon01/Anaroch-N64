@@ -22,6 +22,7 @@
 #include "spr_ghoul.h"
 #include "spr_merc.h"
 #include "spr_skel.h"
+#include "spr_trav.h"
 #include "merc_rig.h"
 #include "skel_rig.h"
 #include "icons.h"
@@ -91,6 +92,8 @@ typedef struct {
   const char *file;            // its model; only the place the hero is in is loaded (see area_load)
   uint8_t lvl0, lvl1;          // the levels of its monsters
   uint8_t dark;                // underground: no moon, no weather, black fog
+  uint8_t hasWp, hasBoss;      // a waypoint here (at wp); the act's boss waits here (at boss)
+  float wp[2], boss[2];
   T3DModel *model;
 } Area;
 enum { AREA_TOWN, AREA_GRAVEYARD };
@@ -348,6 +351,7 @@ typedef struct {
   uint8_t kind;        // monsters: KIND_GHOUL, KIND_ARCHER (by slot, see monster_kind)
   bool alert;          // has seen (or been struck by) the hero or his mercenary: hunts; otherwise wanders near home
   float homeX, homeZ, wanderX, wanderZ, wanderT, lostT, callT;
+  bool boss;           // the act's boss (bigger, stronger, does not come back)
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
@@ -524,7 +528,7 @@ static void ghoul_spawn(Actor *g) {
   if (g->champion) { g->maxHp *= 3; g->str = g->str * 13 / 10; }
   if (g->kind == KIND_ARCHER) { g->maxHp = g->maxHp * 7 / 10; g->str = g->str * 8 / 10; }   // bones: brittle, but they shoot
   g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0; g->stun = g->chill = 0;
-  g->alert = false; g->lostT = 0; g->callT = 0; g->wanderT = frand() * 3;
+  g->alert = false; g->lostT = 0; g->callT = 0; g->wanderT = frand() * 3; g->boss = false;
   g->homeX = g->wanderX = g->x; g->homeZ = g->wanderZ = g->z;
   actor_set_state(g, ST_IDLE);
   g->sprT = frand() * 3;
@@ -584,6 +588,14 @@ static void enter_area(int id, float x, float z, float rot) {
   t3d_skeleton_reset(&hero.rig.skel);
   ghoulCount = A->nSpawns ? MAX_GHOULS : 0;
   for (int i = 0; i < ghoulCount; i++) ghoul_spawn(&ghouls[i]);
+  if (A->hasBoss && !(P.actDone & 1) && ghoulCount) {      // the Carrion Warden, at the far end of the Catacombs
+    Actor *b = &ghouls[0];
+    b->x = b->homeX = b->wanderX = A->boss[0]; b->z = b->homeZ = b->wanderZ = A->boss[1];
+    b->boss = true; b->champion = true; b->level = A->lvl1 + 2;
+    int sp = (int)sp_total[b->level];
+    b->maxHp = (10 + (int)(sp * GHOUL_HP_SHARE)) * 8; b->str = (10 + (int)(sp * GHOUL_STR_SHARE)) * 3 / 2; b->def = 10 + (int)(sp * GHOUL_DEF_SHARE) * 2;
+    b->hp = b->maxHp;
+  }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
@@ -604,6 +616,7 @@ static void respawn(void) {
 // a new game: level 1, nothing in the pockets, in the town
 static void new_game(void) {
   items_new_player(); sync_hero(); hero.hp = hero.maxHp; gold = 0; kills = 0; beltSel = 0; portal.on = false;
+  P.waypoints = 1u << AREA_TOWN;                       // (the town's is known from the start)
 #ifdef AUTOPLAY_MENU
   { Item it; for (int k = 0; k < 40 && !bag_full(); k++) if (item_roll_drop(&it, 20 + k % 20, SRC_CHAMPION, 200)) bag_add(&it); }   // test: a bag of loot to look at
 #endif
@@ -666,7 +679,16 @@ static void gain_exp(int amount) {
   }
 }
 
+static char sayText[2][64]; static float sayT;
+static void say(const char *a, const char *b) { strncpy(sayText[0], a, 63); strncpy(sayText[1], b ? b : "", 63); sayT = 4.5f; }
 static void ghoul_killed(Actor *g) {
+  if (g->boss) {                                       // the act is done: the traveler will take the hero on
+    g->boss = false; P.actDone |= 1;
+    say("ACT I COMPLETE", "The Traveler in Stormreach awaits you");
+    sfx_play(SFX_LEVELUP, 1.0f);
+    for (int k = 0; k < 3; k++) { Item it; if (item_roll_drop(&it, g->level, SRC_BOSS, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x + (frand() - 0.5f), g->z + (frand() - 0.5f)); }
+    drop_spawn(DROP_GOLD, 400 + g->level * 30, g->x, g->z);
+  }
   kills++;
   float lm = 1 + g->level * 0.06f;                    // rewards grow 6 % a level (hunt.js rewardFor)
   int k = g->champion ? 3 : 1;
@@ -1183,6 +1205,69 @@ static __attribute__((unused)) void hero_look_update(void) {   // (the 3D versio
   rspq_block_begin(); t3d_model_draw_skinned(heroModel, &hero.rig.skel); dplHero = rspq_block_end();
 }
 
+// ---------------------------------------------------------------- waypoints
+// A dais in the town, in a few places of each act and every other level of the long dungeons. Coming near one
+// lights it (it is found for good); standing on it, the pick-up button opens the list of those found: any of them
+// is a step away. They are kept in the save (P.waypoints).
+static int wpList[32], wpN, wpCur;
+static float wpStickY;
+static void wp_open(void) {
+  wpN = 0; wpCur = 0;
+  for (int i = 0; i < AREA_COUNT && wpN < 32; i++) if (areas[i].hasWp && (P.waypoints & (1u << i))) { if (i == areaId) wpCur = wpN; wpList[wpN++] = i; }
+  gameMode = 6;
+}
+static bool wp_near(float r) { if (!A->hasWp) return false; float dx = hero.x - A->wp[0], dz = hero.z - A->wp[1]; return dx * dx + dz * dz < r * r; }
+static void wp_update(void) {
+  if (!A->hasWp) return;
+  if (!(P.waypoints & (1u << areaId)) && wp_near(2.4f)) {
+    P.waypoints |= 1u << areaId;
+    say("WAYPOINT ACTIVATED", NULL);
+    sfx_play(SFX_LEVELUP, 0.5f);
+    parts_ring(A->wp[0], A->wp[1], 0.2f, 1.3f, 0.7f, 24, 0.2f, RGBA32(170, 220, 255, 255), RGBA32(40, 100, 255, 0), 0);
+  }
+  if ((P.waypoints & (1u << areaId)) && frand() < 0.3f) {   // a glow rising off a lit one
+    float a = frand() * 6.2832f, r = frand() * 0.7f;
+    parts_emit(A->wp[0] + cosf(a) * r, 0.25f, A->wp[1] + sinf(a) * r, 0, 0.7f + frand() * 0.5f, 0, 0.9f, 0, 0.12f, 0.03f, RGBA32(170, 220, 255, 220), RGBA32(40, 100, 255, 0), 0);
+  }
+}
+// the list: up / down to choose, A to go, B to stay
+static void wp_input(joypad_inputs_t in, joypad_buttons_t pressed) {
+  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
+  if (!dy && in.stick_y > 50 && wpStickY <= 50) dy = -1;
+  if (!dy && in.stick_y < -50 && wpStickY >= -50) dy = 1;
+  wpStickY = in.stick_y;
+  if (dy && wpN) wpCur = (wpCur + dy + wpN) % wpN;
+  if (pressed.b || pressed.start) { gameMode = 1; return; }
+  if (pressed.a && wpN) {
+    int to = wpList[wpCur];
+    gameMode = 1;
+    if (to == areaId) return;
+    travelTo = (typeof(travelTo)){ to, areas[to].wp[0], areas[to].wp[1] + 1.6f, 0, false };
+    fadeDir = 1;
+    sfx_play(SFX_LEVELUP, 0.4f);
+  }
+}
+static void wp_draw(void) {
+  hud_dim(150);
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  int h = 30 + wpN * 14;
+  hud_rect(69, 39, 182, h + 2, (color_t){96, 74, 40, 255}); hud_rect(70, 40, 180, h, (color_t){22, 19, 17, 235});
+  hud_rect(74, 62 + wpCur * 14, 172, 13, (color_t){40, 70, 140, 255});
+  text_c(FS_GOLD, 32, "WAYPOINTS");
+  text(FS_GOLD, 80, 56, "ACT I");
+  for (int i = 0; i < wpN; i++) text(wpList[i] == areaId ? FS_GREY : FS_WHITE, 90, 72 + i * 14, "%s", areas[wpList[i]].name);
+  text_c(FS_GREY, 230, "up / down choose    A travel    B close");
+}
+
+// ---------------------------------------------------------------- the Traveler (in the town)
+// He takes the hero on to the next act, once this one is done (its boss fallen).
+static Actor traveler;
+static bool trav_near(void) { if (areaId != AREA_TOWN) return false; float dx = hero.x - traveler.x, dz = hero.z - traveler.z; return dx * dx + dz * dz < 2.0f * 2.0f; }
+static void trav_talk(void) {
+  if (P.actDone & 1) say("The road to the next act is open...", "but it is not walked yet. (Act II is still to come)");
+  else say("The roads beyond are death for now.", "Silence what stirs under the Ruined Abbey first.");
+}
+
 // drink from the chosen belt slot
 static int pendingIdentify = -1;   // a Scroll of Identify read from this belt slot: the bag opens to choose the piece
 static void belt_drink(void) {
@@ -1328,6 +1413,8 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
 
   // gold is picked up by walking over it; gear, potions and Tomes with the pick-up button (the nearest one in reach)
   if (merc_offer() && act_in(pressed, ACT_PICKUP)) merc_hire();
+  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && wp_near(1.3f) && (P.waypoints & (1u << areaId))) wp_open();
+  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && trav_near()) trav_talk();
   nearDrop = -1;
   float nearD = PICKUP_REACH * PICKUP_REACH;
   for (int i = 0; i < MAX_DROPS; i++) {
@@ -1551,7 +1638,7 @@ static void ghoul_update(Actor *g, float dt) {
 enum { SA_IDLE, SA_MOVE, SA_ATTACK, SA_HIT, SA_DEATH, SA_COUNT };
 typedef struct { int frames; float secs; int loop, cw, ch, x0, y0; } SprAnim;   // (cells cropped from the full frame)
 typedef struct { sprite_t *sheet[SA_COUNT]; SprAnim anim[SA_COUNT]; int w, h, ay; } SprChar;
-static SprChar sprHero, sprGhoul, sprMerc, sprSkel;
+static SprChar sprHero, sprGhoul, sprMerc, sprSkel, sprTrav;
 static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta) {
   const SprAnim *m = meta;
   c->w = w; c->h = h; c->ay = ay;
@@ -1756,6 +1843,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   // test: stand by the mercenary's post (hire him after 4 s)
   { static bool put; if (!put) { put = true; hero.x = mercPost[0] - 1.3f; hero.z = mercPost[1] + 0.6f; hero.rot = 1.2f; gold = 500; } }
   if (t > 9.0f && t < 9.05f) pressed->a = 1;
+#ifdef WP_VIEW
+  if (t > 14.0f && t < 14.05f) { P.waypoints = ~0u; wp_open(); }   // test: the list with every waypoint
+#endif
   return;
 #endif
 #ifdef AUTOPLAY_DIRS
@@ -1942,6 +2032,18 @@ int main(void) {
   heroModel = mHero;
   for (int i = 0; i < MAX_EARROWS; i++) earrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   goreMat = malloc_uncached(sizeof(T3DMat4FP) * MAX_GORE * FB_COUNT);
+  T3DMat4FP *wpMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  rspq_block_t *dplWaypoint; { T3DModel *wm = t3d_model_load("rom:/waypoint.t3dm"); rspq_block_begin(); t3d_model_draw(wm); dplWaypoint = rspq_block_end(); }
+  spr_load(&sprTrav, "trav", SPR_TRAV_W, SPR_TRAV_H, SPR_TRAV_ANCHOR_Y, spr_trav_anim);
+  {   // the town's waypoint and the traveler: on free ground near where the hero starts
+    A = &areas[AREA_TOWN];
+    float wx = areas[AREA_TOWN].start[0] - 3.5f, wz = areas[AREA_TOWN].start[1] + 3.0f;
+    for (int k = 0; k < 30 && (solid_at(wx, wz, 1.4f)); k++) { wx -= 0.7f; if (k % 6 == 5) { wx += 4.2f; wz += 0.8f; } }
+    areas[AREA_TOWN].hasWp = 1; areas[AREA_TOWN].wp[0] = wx; areas[AREA_TOWN].wp[1] = wz;
+    traveler.x = areas[AREA_TOWN].start[0] + 4.0f; traveler.z = areas[AREA_TOWN].start[1] + 3.0f;
+    for (int k = 0; k < 30 && solid_at(traveler.x, traveler.z, 0.4f); k++) traveler.x += 0.6f;
+    traveler.rot = 0; traveler.state = ST_IDLE; traveler.hp = 1;
+  }
   rspq_block_t *dplBlood[3];
   for (int k = 0; k < 3; k++) { char fn[24]; snprintf(fn, sizeof fn, "rom:/blood%d.t3dm", k); T3DModel *bm = t3d_model_load(fn); rspq_block_begin(); t3d_model_draw(bm); dplBlood[k] = rspq_block_end(); }
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
@@ -2037,7 +2139,8 @@ int main(void) {
       } else if (r == PAUSE_QUIT) { new_game(); gameMode = 0; music_play("title"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
-    bool menuOpen = gameMode == 4 || gameMode == 5;
+    if (gameMode == 6) { wp_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
+    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6;
     if (gameMode == 4) {
       joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
 #ifdef AUTOPLAY_MENU
@@ -2136,7 +2239,13 @@ int main(void) {
     // test: every place of the game in turn, 8 seconds each
     { static float tourT; tourT += dt; if (gameMode == 1 && tourT > 8.0f) { tourT = 0; int n = (areaId + 1) % AREA_COUNT; enter_area(n, areas[n].start[0], areas[n].start[1], T3D_PI); } }
 #endif
-    if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); }
+    if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
+    if (sayT > 0) sayT -= realDt;
+    if (areaId == AREA_TOWN) {                              // the traveler idles, turned to the hero when he comes
+      sprite_tick(&traveler, dt, 0);
+      float dx = hero.x - traveler.x, dz = hero.z - traveler.z;
+      if (dx * dx + dz * dz < 25) traveler.rot += wrap_angle(atan2f(dx, dz) - traveler.rot) * clampf(dt * 3, 0, 1);
+    }
     hero_spr_look();                                    // (a change of body armor: his pictures follow)
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
@@ -2180,6 +2289,7 @@ int main(void) {
       t3d_mat4fp_from_srt_euler(&d->mat[fb], (float[3]){s, s, s}, (float[3]){0, spin, 0}, (float[3]){d->x * U, y * U, d->z * U});
     }
 
+    if (A->hasWp) t3d_mat4fp_from_srt_euler(&wpMat[fb], (float[3]){1, 1, 1}, (float[3]){0, 0, 0}, (float[3]){A->wp[0] * U, 0, A->wp[1] * U});
     for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on)
       t3d_mat4fp_from_srt_euler(&earrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, atan2f(earrows[i].dz, earrows[i].dx), 0}, (float[3]){earrows[i].x * U, 1.2f * U, earrows[i].z * U});
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on)
@@ -2250,6 +2360,12 @@ int main(void) {
       rdpq_mode_zbuf(true, true);
     }
     t3d_matrix_pop(1);
+    if (A->hasWp) {                                      // the waypoint's dais, its heart brighter once found
+      uint8_t k = (P.waypoints & (1u << areaId)) ? (uint8_t)(225 + 30 * sinf(time * 3)) : 110;
+      rdpq_set_prim_color(RGBA32(k, k, 255, 255));
+      t3d_matrix_push(&wpMat[fb]); rspq_block_run(dplWaypoint); t3d_matrix_pop(1);
+      rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    }
 
     // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
     {
@@ -2344,7 +2460,7 @@ int main(void) {
     rdpq_mode_zbuf(true, true);
     rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
     {
-      Actor *order[MAX_GHOULS + 2]; float key[MAX_GHOULS + 2]; int n = 0;
+      Actor *order[MAX_GHOULS + 3]; float key[MAX_GHOULS + 3]; int n = 0;
       float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
@@ -2356,6 +2472,7 @@ int main(void) {
         order[n] = g; key[n++] = g->x * fx + g->z * fz;
       }
       order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz;
+      if (areaId == AREA_TOWN && ON_SCREEN(traveler.x, traveler.z)) { order[n] = &traveler; key[n++] = traveler.x * fx + traveler.z * fz; }
       if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) { order[n] = &merc; key[n++] = merc.x * fx + merc.z * fz; }
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
         float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
@@ -2365,13 +2482,16 @@ int main(void) {
         if (a == &hero) {
           float k = hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1;
           spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
+        } else if (a == &traveler) {
+          spr_draw(&viewport, &camPos, &sprTrav, a, -1, 1.0f, RGBA32(235, 228, 215, 255));
         } else if (a == &merc) {
           float k = merc.state == ST_ATTACK ? t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk) : -1;
           spr_draw(&viewport, &camPos, &sprMerc, &merc, k, 1.0f, merc.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(225, 222, 215, 255));
         } else {
           color_t t = a->flash > 0 ? RGBA32(255, 100, 90, 255) : a->chill > 0 ? RGBA32(150, 195, 255, 255) : a->champion ? RGBA32(150, 165, 255, 255) : RGBA32(205, 215, 200, 255);
           if (a->kind == KIND_ARCHER && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(230, 225, 210, 255);   // bone, not dead skin
-          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, a->champion ? 1.15f : 1.0f, t);
+          if (a->boss && !(a->flash > 0)) t = RGBA32(200, 130, 115, 255);
+          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, a->boss ? 1.6f : a->champion ? 1.15f : 1.0f, t);
         }
       }
     }
@@ -2485,8 +2605,21 @@ int main(void) {
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 
     if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);
+    for (int i = 0; i < ghoulCount && gameMode == 1; i++) if (ghouls[i].boss && alive(&ghouls[i]) && ghouls[i].alert) {
+      rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+      int x = (int)(100 * hs), y = (int)(22 * hs), w = (int)(120 * hs), h = (int)(4 * hs);
+      rdpq_set_prim_color(RGBA32(20, 16, 14, 220)); rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
+      rdpq_set_prim_color(RGBA32(170, 24, 20, 255)); rdpq_fill_rectangle(x, y, x + w * ghouls[i].hp / ghouls[i].maxHp, y + h);
+      text_c(FS_RED, 18, "THE CARRION WARDEN");
+    }
+    if (sayT > 0 && gameMode == 1) { text_c(FS_GOLD, 150, "%s", sayText[0]); if (sayText[1][0]) text_c(FS_WHITE, 164, "%s", sayText[1]); }
+    if (gameMode == 1 && nearDrop < 0 && sayT <= 0) {
+      if (wp_near(1.3f) && (P.waypoints & (1u << areaId))) text_c(FS_GOLD, 186, "%s  waypoint", btn_names[S.binds[ACT_PICKUP]]);
+      else if (trav_near()) text_c(FS_GOLD, 186, "%s  talk to the Traveler", btn_names[S.binds[ACT_PICKUP]]);
+    }
     if (gameMode == 4) { menuGold = gold; menu_draw(); }
     if (gameMode == 5) pause_draw();
+    if (gameMode == 6) wp_draw();
     if (fade > 0.001f) {   // the black of a change of place
       rdpq_set_mode_standard();
       rdpq_mode_combiner(RDPQ_COMBINER_FLAT);

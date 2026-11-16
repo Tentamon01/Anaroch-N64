@@ -51,6 +51,8 @@ typedef struct {
   int skillPoints;         // skill points not spent yet (one a level)
   uint8_t skill[SKILL_COUNT];   // the rank of each skill (0: not learned)
   int8_t activeSkill;      // the skill on the skill button (-1: none)
+  uint32_t waypoints;      // the waypoints found (a bit per place, as main.c numbers them)
+  uint8_t actDone;         // the acts finished (a bit each: Act I = 1)
   uint8_t merc;            // the mercenary: 0 none hired, 1 hired (with the hero), 2 hired but fallen (revived in town)
   float stamina;           // spent by skills (the original's Stamina); comes back slowly, fills up in town
   Item bag[BAG_SIZE];      // the pieces in the bag; each has its own place (gx, gy)

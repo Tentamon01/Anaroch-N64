@@ -26,9 +26,9 @@ import { makeScene, hex, mix, mul, fbm, vnoise } from './meshlib.mjs';
 const AREAS = [
   { id: 'fields', name: 'STORMREACH FIELDS', song: 'ost_39', kind: 'outdoor', theme: 'field', W: 96, H: 80, lvl: [0, 2], exits: { east: 'TOWN', west: 'gloom', north: 'GRAVEYARD' }, entrance: 'den1', mouth: 'cave' },
   { id: 'den1', name: 'THE WOLF DEN', song: 'ost_19', kind: 'cave', W: 60, H: 60, lvl: [1, 3], up: 'fields', down: null },
-  { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], exits: { east: 'fields', west: 'foot' }, entrance: 'hollow1', mouth: 'cave' },
+  { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], exits: { east: 'fields', west: 'foot' }, entrance: 'hollow1', mouth: 'cave', wp: true },
   { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], exits: { east: 'gloom', west: 'abbey' }, entrance: 'frost1', mouth: 'mountain' },
-  { id: 'abbey', name: 'THE RUINED ABBEY', song: 'ost_05', kind: 'outdoor', theme: 'ruins', W: 76, H: 72, lvl: [9, 11], exits: { east: 'foot' }, entrance: 'cata1', mouth: 'stairs' },
+  { id: 'abbey', name: 'THE RUINED ABBEY', song: 'ost_05', kind: 'outdoor', theme: 'ruins', W: 76, H: 72, lvl: [9, 11], exits: { east: 'foot' }, entrance: 'cata1', mouth: 'stairs', wp: true },
   { id: 'crypt1', name: 'FORGOTTEN CRYPT LEVEL 1', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [2, 4], up: 'GRAVEYARD', down: 'crypt2' },
   { id: 'crypt2', name: 'FORGOTTEN CRYPT LEVEL 2', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [3, 5], up: 'crypt1', down: null },
   { id: 'hollow1', name: 'HOLLOW CAVE LEVEL 1', song: 'ost_19', kind: 'cave', W: 72, H: 72, lvl: [4, 6], up: 'gloom', down: 'hollow2' },
@@ -36,8 +36,11 @@ const AREAS = [
   { id: 'frost1', name: 'THE OLD MINE LEVEL 1', song: 'ost_18', kind: 'mine', W: 72, H: 72, lvl: [7, 9], up: 'foot', down: 'frost2' },
   { id: 'frost2', name: 'THE OLD MINE LEVEL 2', song: 'ost_18', kind: 'mine', W: 72, H: 72, lvl: [8, 10], up: 'frost1', down: null },
   ...[1, 2, 3, 4, 5, 6].map(k => ({ id: `cata${k}`, name: `THE CATACOMBS LEVEL ${k}`, song: 'ost_17', kind: 'catacomb', W: 72 + k * 2, H: 72 + k * 2,
-    lvl: [9 + k, 11 + k], up: k === 1 ? 'abbey' : `cata${k - 1}`, down: k < 6 ? `cata${k + 1}` : null })),
+    lvl: [9 + k, 11 + k], up: k === 1 ? 'abbey' : `cata${k - 1}`, down: k < 6 ? `cata${k + 1}` : null, wp: k % 2 === 1, boss: k === 6 })),
 ];
+// no waypoint on a dungeon's last level or a boss's level (it would make them too easy); a dungeon's waypoint stands by
+// its stairs up, the far end from the way down
+for (const a of AREAS) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);
 const FIRST = 2;                                       // AREA_TOWN 0, AREA_GRAVEYARD 1, then these
 const enumName = id => id === 'GRAVEYARD' || id === 'TOWN' ? `AREA_${id}` : `AREA_${id.toUpperCase()}`;
 const byId = Object.fromEntries(AREAS.map(a => [a.id, a]));
@@ -200,6 +203,11 @@ function build(def, seed) {
     }
     MAT('plain');
     out.start = out.sides[ex_.east ? 'east' : Object.keys(ex_)[0]].arrive;
+    if (def.wp) for (let r = 2; r < 12 && !out.wp; r++) for (let k = 0; k < 16 && !out.wp; k++) {
+      const cx = hub[0] + Math.round(Math.cos(k / 16 * 6.283) * r), cz = hub[1] + Math.round(Math.sin(k / 16 * 6.283) * r);
+      let ok = true; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (blocked(cx + dx, cz + dz) || isRoad(cx + dx, cz + dz)) ok = false;
+      if (ok) out.wp = [wx(cx) + 0.5, wz(cz) + 0.5];
+    }
     for (let i = 0; out.spawns.length < 64 && i < 6000; i++) {
       const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
       if (blocked(cx, cz) || nearGate(cx, cz) || (def.id === 'fields' && cx > W - 16)) continue;
@@ -338,6 +346,15 @@ function build(def, seed) {
     if (def.down) out.down = { box: [dx - 0.7, dz - 0.7, dx + 0.7, dz + 0.7], arrive: [dx, dz + 1.8] };
     // the stairs' own cells stay open (they are walked into); a step behind the up stairs is solid
     out.start = out.up.arrive;
+    if (def.wp) {
+      const [ucx, ucz] = cell(upR);
+      for (let r = 3; r < 14 && !out.wp; r++) for (let k = 0; k < 20 && !out.wp; k++) {
+        const cx = ucx + Math.round(Math.cos(k / 20 * 6.283) * r), cz = ucz + Math.round(Math.sin(k / 20 * 6.283) * r);
+        let ok = true; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (blocked(cx + dx, cz + dz)) ok = false;
+        if (ok) out.wp = [wx(cx) + 0.5, wz(cz) + 0.5];
+      }
+    }
+    if (def.boss) out.boss = [dx, dz];
     for (let i = 0; out.spawns.length < 64 && i < 9000; i++) {
       const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4));
       if (blocked(cx, cz) || dist[cz * W + cx] < 8) continue;
@@ -396,7 +413,7 @@ for (const a of AREAS) {
   }
   h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a1_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = a1_${a.id}_grid,\n`;
   h += `    .nLights = ${b.lights.length}, .lights = a1_${a.id}_lights, .nSpawns = ${b.spawns.length}, .spawns = a1_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
-  h += `    .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1}, .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
+  h += `    .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
 }
 // the Graveyard's ways out to Act 1
 h += `}\n// the Graveyard's south gate (to the Fields) and its open crypt; the town's west gate (to the Fields)\nstatic const Gate a1_graveyard_gates[2] = {${gate([...gyVal('gy_south_gate')], 'fields', ...arrival('fields', 'GRAVEYARD'))}, ${gate([...gyVal('gy_crypt_gate')], 'crypt1', ...arrival('crypt1', 'GRAVEYARD'))}};\n`;

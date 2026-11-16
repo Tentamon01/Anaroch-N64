@@ -408,7 +408,7 @@ anims.forEach((a, ai) => {
   const loop = /_Loop$/.test(a.clip);
   const sw = FW * a.n, shh = FH * DIRS, sheet = new Uint8Array(sw * shh * 4);
   for (let f = 0; f < a.n; f++) {
-    const t = loop ? f / a.n * clip.duration : f / (a.n - 1) * clip.duration;
+    const t = loop ? f / a.n * clip.duration : a.n > 1 ? f / (a.n - 1) * clip.duration : 0;
     const world = poseAt(clip, t);
     for (let d = 0; d < DIRS; d++) renderFrame(world, d * Math.PI * 2 / DIRS, sheet, f * FW, d * FH, sw);
   }

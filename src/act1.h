@@ -66,13 +66,13 @@ static void act1_init(Area *areas) {
     .lvl0 = 1, .lvl1 = 3, .dark = 1, .nGates = 1, .gates = {{23.60f, -14.80f, 25.40f, -13.70f, AREA_FIELDS, 17.50f, -19.30f, 0.00f}} };
   areas[AREA_GLOOM] = (Area){ .name = "THE GLOOMWOOD", .song = "ost_30", .file = "rom:/a1_gloom.t3dm", .w = 88, .h = 64, .grid = a1_gloom_grid,
     .nLights = 7, .lights = a1_gloom_lights, .nSpawns = 64, .spawns = a1_gloom_spawns, .start = {41.80f, 0.00f},
-    .lvl0 = 3, .lvl1 = 5, .dark = 0, .nGates = 3, .gates = {{43.10f, -2.00f, 46.00f, 2.00f, AREA_FIELDS, -45.80f, 0.00f, 1.57f}, {-46.00f, -2.00f, -43.10f, 2.00f, AREA_FOOT, 41.80f, 0.00f, -1.57f}, {-8.60f, -16.10f, -6.40f, -15.00f, AREA_HOLLOW1, 30.50f, -30.30f, 0.00f}} };
+    .lvl0 = 3, .lvl1 = 5, .dark = 0, .hasWp = 1, .wp = {1.50f, 0.50f}, .nGates = 3, .gates = {{43.10f, -2.00f, 46.00f, 2.00f, AREA_FIELDS, -45.80f, 0.00f, 1.57f}, {-46.00f, -2.00f, -43.10f, 2.00f, AREA_FOOT, 41.80f, 0.00f, -1.57f}, {-8.60f, -16.10f, -6.40f, -15.00f, AREA_HOLLOW1, 30.50f, -30.30f, 0.00f}} };
   areas[AREA_FOOT] = (Area){ .name = "STORMREACH HIGHLANDS", .song = "ost_38", .file = "rom:/a1_foot.t3dm", .w = 88, .h = 72, .grid = a1_foot_grid,
     .nLights = 8, .lights = a1_foot_lights, .nSpawns = 64, .spawns = a1_foot_spawns, .start = {41.80f, 0.00f},
     .lvl0 = 6, .lvl1 = 8, .dark = 0, .nGates = 3, .gates = {{43.10f, -2.00f, 46.00f, 2.00f, AREA_GLOOM, -41.80f, 0.00f, 1.57f}, {-46.00f, -2.00f, -43.10f, 2.00f, AREA_ABBEY, 35.80f, 0.00f, -1.57f}, {-5.60f, -20.10f, -3.40f, -19.00f, AREA_FROST1, 30.50f, -30.30f, 0.00f}} };
   areas[AREA_ABBEY] = (Area){ .name = "THE RUINED ABBEY", .song = "ost_05", .file = "rom:/a1_abbey.t3dm", .w = 76, .h = 72, .grid = a1_abbey_grid,
     .nLights = 5, .lights = a1_abbey_lights, .nSpawns = 64, .spawns = a1_abbey_spawns, .start = {35.80f, 0.00f},
-    .lvl0 = 9, .lvl1 = 11, .dark = 0, .nGates = 2, .gates = {{37.10f, -2.00f, 40.00f, 2.00f, AREA_FOOT, -41.80f, 0.00f, 1.57f}, {-12.50f, -19.10f, -10.50f, -17.80f, AREA_CATA1, 27.50f, -24.30f, 0.00f}} };
+    .lvl0 = 9, .lvl1 = 11, .dark = 0, .hasWp = 1, .wp = {1.50f, 5.50f}, .nGates = 2, .gates = {{37.10f, -2.00f, 40.00f, 2.00f, AREA_FOOT, -41.80f, 0.00f, 1.57f}, {-12.50f, -19.10f, -10.50f, -17.80f, AREA_CATA1, 27.50f, -24.30f, 0.00f}} };
   areas[AREA_CRYPT1] = (Area){ .name = "FORGOTTEN CRYPT LEVEL 1", .song = "ost_24", .file = "rom:/a1_crypt1.t3dm", .w = 64, .h = 64, .grid = a1_crypt1_grid,
     .nLights = 32, .lights = a1_crypt1_lights, .nSpawns = 64, .spawns = a1_crypt1_spawns, .start = {17.50f, -13.30f},
     .lvl0 = 2, .lvl1 = 4, .dark = 1, .nGates = 2, .gates = {{16.60f, -15.80f, 18.40f, -14.70f, AREA_GRAVEYARD, -13.00f, -26.50f, 0.00f}, {23.80f, 23.80f, 25.20f, 25.20f, AREA_CRYPT2, 24.50f, -12.30f, 0.00f}} };
@@ -93,22 +93,22 @@ static void act1_init(Area *areas) {
     .lvl0 = 8, .lvl1 = 10, .dark = 1, .nGates = 1, .gates = {{29.60f, -30.80f, 31.40f, -29.70f, AREA_FROST1, -30.50f, 33.30f, 0.00f}} };
   areas[AREA_CATA1] = (Area){ .name = "THE CATACOMBS LEVEL 1", .song = "ost_17", .file = "rom:/a1_cata1.t3dm", .w = 74, .h = 74, .grid = a1_cata1_grid,
     .nLights = 45, .lights = a1_cata1_lights, .nSpawns = 64, .spawns = a1_cata1_spawns, .start = {27.50f, -24.30f},
-    .lvl0 = 10, .lvl1 = 12, .dark = 1, .nGates = 2, .gates = {{26.60f, -26.80f, 28.40f, -25.70f, AREA_ABBEY, -11.50f, -15.30f, 0.00f}, {-27.20f, 24.80f, -25.80f, 26.20f, AREA_CATA2, 31.50f, -17.30f, 0.00f}} };
+    .lvl0 = 10, .lvl1 = 12, .dark = 1, .hasWp = 1, .wp = {28.50f, -22.50f}, .nGates = 2, .gates = {{26.60f, -26.80f, 28.40f, -25.70f, AREA_ABBEY, -11.50f, -15.30f, 0.00f}, {-27.20f, 24.80f, -25.80f, 26.20f, AREA_CATA2, 31.50f, -17.30f, 0.00f}} };
   areas[AREA_CATA2] = (Area){ .name = "THE CATACOMBS LEVEL 2", .song = "ost_17", .file = "rom:/a1_cata2.t3dm", .w = 76, .h = 76, .grid = a1_cata2_grid,
     .nLights = 33, .lights = a1_cata2_lights, .nSpawns = 64, .spawns = a1_cata2_spawns, .start = {31.50f, -17.30f},
     .lvl0 = 11, .lvl1 = 13, .dark = 1, .nGates = 2, .gates = {{30.60f, -19.80f, 32.40f, -18.70f, AREA_CATA1, -26.50f, 27.30f, 0.00f}, {24.80f, 29.80f, 26.20f, 31.20f, AREA_CATA3, 27.50f, -33.30f, 0.00f}} };
   areas[AREA_CATA3] = (Area){ .name = "THE CATACOMBS LEVEL 3", .song = "ost_17", .file = "rom:/a1_cata3.t3dm", .w = 78, .h = 78, .grid = a1_cata3_grid,
     .nLights = 45, .lights = a1_cata3_lights, .nSpawns = 64, .spawns = a1_cata3_spawns, .start = {27.50f, -33.30f},
-    .lvl0 = 12, .lvl1 = 14, .dark = 1, .nGates = 2, .gates = {{26.60f, -35.80f, 28.40f, -34.70f, AREA_CATA2, 25.50f, 32.30f, 0.00f}, {-31.20f, 31.80f, -29.80f, 33.20f, AREA_CATA4, 31.50f, -14.30f, 0.00f}} };
+    .lvl0 = 12, .lvl1 = 14, .dark = 1, .hasWp = 1, .wp = {25.50f, -29.50f}, .nGates = 2, .gates = {{26.60f, -35.80f, 28.40f, -34.70f, AREA_CATA2, 25.50f, 32.30f, 0.00f}, {-31.20f, 31.80f, -29.80f, 33.20f, AREA_CATA4, 31.50f, -14.30f, 0.00f}} };
   areas[AREA_CATA4] = (Area){ .name = "THE CATACOMBS LEVEL 4", .song = "ost_17", .file = "rom:/a1_cata4.t3dm", .w = 80, .h = 80, .grid = a1_cata4_grid,
     .nLights = 48, .lights = a1_cata4_lights, .nSpawns = 64, .spawns = a1_cata4_spawns, .start = {31.50f, -14.30f},
     .lvl0 = 13, .lvl1 = 15, .dark = 1, .nGates = 2, .gates = {{30.60f, -16.80f, 32.40f, -15.70f, AREA_CATA3, -30.50f, 34.30f, 0.00f}, {-36.20f, 8.80f, -34.80f, 10.20f, AREA_CATA5, 33.50f, -0.30f, 0.00f}} };
   areas[AREA_CATA5] = (Area){ .name = "THE CATACOMBS LEVEL 5", .song = "ost_17", .file = "rom:/a1_cata5.t3dm", .w = 82, .h = 82, .grid = a1_cata5_grid,
     .nLights = 52, .lights = a1_cata5_lights, .nSpawns = 64, .spawns = a1_cata5_spawns, .start = {33.50f, -0.30f},
-    .lvl0 = 14, .lvl1 = 16, .dark = 1, .nGates = 2, .gates = {{32.60f, -2.80f, 34.40f, -1.70f, AREA_CATA4, -35.50f, 11.30f, 0.00f}, {-28.20f, -36.20f, -26.80f, -34.80f, AREA_CATA6, 30.50f, -36.30f, 0.00f}} };
+    .lvl0 = 14, .lvl1 = 16, .dark = 1, .hasWp = 1, .wp = {33.50f, 1.50f}, .nGates = 2, .gates = {{32.60f, -2.80f, 34.40f, -1.70f, AREA_CATA4, -35.50f, 11.30f, 0.00f}, {-28.20f, -36.20f, -26.80f, -34.80f, AREA_CATA6, 30.50f, -36.30f, 0.00f}} };
   areas[AREA_CATA6] = (Area){ .name = "THE CATACOMBS LEVEL 6", .song = "ost_17", .file = "rom:/a1_cata6.t3dm", .w = 84, .h = 84, .grid = a1_cata6_grid,
     .nLights = 41, .lights = a1_cata6_lights, .nSpawns = 64, .spawns = a1_cata6_spawns, .start = {30.50f, -36.30f},
-    .lvl0 = 15, .lvl1 = 17, .dark = 1, .nGates = 1, .gates = {{29.60f, -38.80f, 31.40f, -37.70f, AREA_CATA5, -27.50f, -33.70f, 0.00f}} };
+    .lvl0 = 15, .lvl1 = 17, .dark = 1, .hasBoss = 1, .boss = {-37.50f, 18.50f}, .nGates = 1, .gates = {{29.60f, -38.80f, 31.40f, -37.70f, AREA_CATA5, -27.50f, -33.70f, 0.00f}} };
 }
 // the Graveyard's south gate (to the Fields) and its open crypt; the town's west gate (to the Fields)
 static const Gate a1_graveyard_gates[2] = {{-2.00f, 35.10f, 2.00f, 38.00f, AREA_FIELDS, 0.00f, -37.80f, 0.00f}, {-13.90f, -28.40f, -12.10f, -27.45f, AREA_CRYPT1, 17.50f, -13.30f, 0.00f}};
