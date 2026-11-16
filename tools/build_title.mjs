@@ -71,7 +71,7 @@ M(O('bolt'), '(', '+clone', '-blur', '0x7', ')', '-compose', 'screen', '-composi
 // the near ground: a field of graves going down toward us, dead trees, the hero's rock
 ridge(352, 10, 20, '#5a2416');
 for (let i = 0; i < 46; i++) {                                   // graves and crosses, bigger as they come near
-  const t = rnd(), y = 346 + t * 100, s = 0.5 + t * 1.6, x = rnd() * W;
+  const t = rnd(), y = 366 + t * 90, s = 0.5 + t * 1.6, x = rnd() * W;   // (below the ground's edge, which is at 342 to 362)
   if (x < 250 && y > 400) continue;
   const c = t < 0.5 ? '#140809' : '#0a0506';
   if (rnd() < 0.5) { rect(c, x - 1.5 * s, y - 14 * s, x + 1.5 * s, y); rect(c, x - 5 * s, y - 10 * s, x + 5 * s, y - 7.5 * s); }
