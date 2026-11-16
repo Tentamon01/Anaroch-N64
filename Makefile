@@ -57,6 +57,12 @@ filesystem/tex_%.sprite: assets/tex_%.png
 	@echo "    [TEXTURE] $@"
 	$(N64_BINDIR)/mksprite -f I8 -c 1 -o $(dir $@) "$<"
 
+# a character's single atlas (convert_char.mjs --atlas, for the monsters): 256 colours, CI8 64x32 (2 KB + the palette)
+filesystem/cha_%.sprite: assets/cha_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [ATLAS] $@"
+	$(N64_BINDIR)/mksprite -f CI8 -o $(dir $@) "$<"
+
 # the characters' baked textures (tools/charbake.mjs): RGBA16, 64x32 = 4 KB, the N64's texture memory
 filesystem/ch_%.sprite: assets/ch_%.png
 	@mkdir -p $(dir $@)

@@ -30,11 +30,17 @@ void hud_dim(uint8_t alpha) {
 }
 
 void text_raw(int style, int x, int y, const char *fmt, ...) {
+#ifdef NO_TEXT
+  return;   // test: the cost of the text
+#endif
   char buf[96]; va_list va; va_start(va, fmt); vsnprintf(buf, sizeof buf, fmt, va); va_end(va);
   rdpq_text_print(&(rdpq_textparms_t){ .style_id = style }, hudFont, x, y, buf);
 }
 
 void text_c(int style, int y, const char *fmt, ...) {
+#ifdef NO_TEXT
+  return;
+#endif
   char buf[96]; va_list va; va_start(va, fmt); vsnprintf(buf, sizeof buf, fmt, va); va_end(va);
   rdpq_text_print(&(rdpq_textparms_t){ .style_id = style, .width = display_get_width(), .align = ALIGN_CENTER },
                   hudFont, 0, (int)(y * hs), buf);

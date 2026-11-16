@@ -25,7 +25,9 @@
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
-#define MAX_GHOULS 6
+#ifndef MAX_GHOULS
+#define MAX_GHOULS 10        // monsters in play at once (the game must hold 24 FPS or more with all of them on screen)
+#endif
 #define MAX_DROPS 12
 #define MAX_FLOATS 16
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
@@ -386,6 +388,12 @@ static void ghoul_spawn(Actor *g) {
   t3d_skeleton_reset(&g->rig.skel);
 }
 
+#ifdef STAGES
+static uint64_t stageT[8]; static float stageMs[8];
+#define STAGE(k) do { rspq_wait(); stageT[k] = get_ticks(); } while (0)
+#else
+#define STAGE(k) do { } while (0)
+#endif
 static void skills_reset(void);     // (below) no effect or skill carries over to another place
 static bool camSnap = true;        // the camera jumps to the hero (after a change of place)
 static float areaBanner = 0;       // the name of the place, shown for a few seconds after arriving
@@ -1067,6 +1075,11 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   }
 }
 
+#ifdef SWARM
+#define AGGRO 60.0f          // test: every ghoul comes at once
+#else
+#define AGGRO 9.0f
+#endif
 static void ghoul_update(Actor *g, float dt) {
   if (g->chill > 0) {                                  // chilled: everything at half speed, frost rising off it
     g->chill -= dt; dt *= 0.5f;
@@ -1082,7 +1095,7 @@ static void ghoul_update(Actor *g, float dt) {
 
   switch (g->state) {
     case ST_IDLE: case ST_MOVE:
-      if (heroAlive && d < 9.0f) {
+      if (heroAlive && d < AGGRO) {
         float target = atan2f(dx, dz);
         g->rot += wrap_angle(target - g->rot) * clampf(dt * 6.0f, 0, 1);
         if (d > 1.15f) {
@@ -1295,6 +1308,7 @@ int main(void) {
   rdpq_font_style(font, FS_BLUE,  &(rdpq_fontstyle_t){ .color = RGBA32(120, 150, 255, 255) });
   rdpq_font_style(font, FS_ORANGE, &(rdpq_fontstyle_t){ .color = RGBA32(235, 150, 60, 255) });
   rdpq_font_style(font, FS_YELLOW, &(rdpq_fontstyle_t){ .color = RGBA32(255, 236, 110, 255) });
+  rdpq_font_style(font, FS_STAMINA, &(rdpq_fontstyle_t){ .color = RGBA32(96, 190, 84, 255) });   // the Stamina vial's green
   rdpq_text_register_font(hudFont, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
@@ -1588,15 +1602,24 @@ int main(void) {
     t3d_light_set_ambient((uint8_t[]){0xFF, 0xFF, 0xFF, 0xFF});
     t3d_light_set_count(0);
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    STAGE(0);                                            // the area
     t3d_matrix_push(areaMat);
     {
       T3DFrustum frustum = viewport.viewFrustum;
       T3DModelState state = t3d_model_state_create();
+      static const T3DObject *vis[512];
+      int nv = 0;
       T3DModelIter iter = t3d_model_iter_create(A->model, T3D_CHUNK_TYPE_OBJECT);
-      while (t3d_model_iter_next(&iter)) {
-        if (!t3d_frustum_vs_aabb_s16(&frustum, iter.object->aabbMin, iter.object->aabbMax)) continue;
-        t3d_model_draw_material(iter.object->material, &state);
-        rspq_block_run(iter.object->userBlock);
+      while (t3d_model_iter_next(&iter))
+        if (nv < 512 && t3d_frustum_vs_aabb_s16(&frustum, iter.object->aabbMin, iter.object->aabbMax)) vis[nv++] = iter.object;
+      for (int i = 1; i < nv; i++) {                    // (insertion sort by material: few distinct ones)
+        const T3DObject *o = vis[i]; int j = i - 1;
+        while (j >= 0 && (uintptr_t)vis[j]->material > (uintptr_t)o->material) { vis[j + 1] = vis[j]; j--; }
+        vis[j + 1] = o;
+      }
+      for (int i = 0; i < nv; i++) {
+        if (i == 0 || vis[i]->material != vis[i - 1]->material) t3d_model_draw_material(vis[i]->material, &state);
+        rspq_block_run(vis[i]->userBlock);
       }
     }
     t3d_matrix_pop(1);
@@ -1659,6 +1682,7 @@ int main(void) {
     }
 
     // characters (skipped when outside the view); flash red when struck
+    STAGE(1);                                            // loot, arrows (from the area's end) then the hero
     rdpq_set_prim_color(hero.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(255, 255, 255, 255));
     t3d_skeleton_use(&hero.rig.skel);
     t3d_matrix_push(&hero.mat[fb]);
@@ -1673,10 +1697,15 @@ int main(void) {
     }
     t3d_matrix_pop(1);
 
+    t3d_light_set_count(1);                              // ghouls: ambient and moonlight only
+    STAGE(2);                                            // the ghouls
     for (int i = 0; i < ghoulCount; i++) {
       Actor *g = &ghouls[i];
       if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
       if (!ON_SCREEN(g->x, g->z)) continue;
+#ifdef NO_GHOUL_DRAW
+      continue;   // test: the cost of drawing the ghouls
+#endif
       // ghouls: pale, greenish dead skin
       rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : g->chill > 0 ? RGBA32(140, 190, 255, 255) : g->champion ? RGBA32(130, 150, 255, 255) : RGBA32(170, 200, 160, 255));
       t3d_skeleton_use(&g->rig.skel);
@@ -1685,6 +1714,8 @@ int main(void) {
       t3d_matrix_pop(1);
     }
 
+    t3d_light_set_count(1 + nl);
+    STAGE(3);                                            // shadows
     // blob shadows (blended, drawn last)
     rdpq_set_prim_color(RGBA32(0, 0, 0, 110));
     t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
@@ -1694,9 +1725,13 @@ int main(void) {
     }
 
     // the particles of skills, fires and portals: last of the 3D, since they do not write depth (then depth back on)
+    STAGE(4);                                            // particles
+#ifndef NO_PARTS
     parts_draw(fb);
+#endif
     rdpq_mode_zbuf(true, true);
 
+    STAGE(5);                                            // the 2D: names, numbers, HUD
     // ---- 2D
     rdpq_sync_pipe();
     rdpq_set_mode_standard();
@@ -1719,6 +1754,9 @@ int main(void) {
       if (!d->on || d->type != DROP_ITEM || d->t < 0.35f) continue;
       float dx = d->x - hero.x, dz = d->z - hero.z;
       if (dx * dx + dz * dz > 9.0f * 9.0f) continue;
+#ifdef NO_LABELS
+      continue;   // test: the cost of the item names
+#endif
       T3DVec3 sp;
       t3d_viewport_calc_viewspace_pos(&viewport, &sp, &(T3DVec3){{d->x * U, 0.55f * U, d->z * U}});
       char buf[48]; item_title(&d->item, buf, sizeof buf);
@@ -1764,7 +1802,6 @@ int main(void) {
         hud_rect(bx, by, 16, 16, RGBA32(20, 16, 12, 255));
         if (P.belt[k].used) icon_draw(&P.belt[k], bx, by, 16, 16);
       }
-      hud_bar(38, 226, 70, 2, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
     }
     text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
     // the skill on the skill button, by the Stamina vial
@@ -1776,7 +1813,7 @@ int main(void) {
       }
       text(FS_GREY, 228, 220, "%s", btn_names[S.binds[ACT_SKILL]]);
     }
-    { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_GREEN, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
+    { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_STAMINA, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
     if ((P.points > 0 || P.skillPoints > 0) && gameMode == 1) {
       char pts[48];
       if (P.points && P.skillPoints) snprintf(pts, sizeof pts, "%d STAT + %d SKILL POINTS (%s)", P.points, P.skillPoints, btn_names[S.binds[ACT_BAG]]);
@@ -1819,6 +1856,16 @@ int main(void) {
     static float pUpd, pSub, pGpu;
     uint64_t tSub = get_ticks();
     text(FS_WHITE, 16, 20, "upd %.1f sub %.1f gpu %.1f", pUpd, pSub, pGpu);
+#ifdef STAGES
+    STAGE(6);
+    for (int k = 0; k < 6; k++) stageMs[k] = stageMs[k] * 0.9f + TICKS_TO_US(stageT[k + 1] - stageT[k]) / 1000.0f * 0.1f;
+    text(FS_YELLOW, 16, 40, "area %.1f loot+hero %.1f ghouls %.1f", stageMs[0], stageMs[1], stageMs[2]);
+    text(FS_YELLOW, 16, 50, "shadows %.1f parts %.1f 2d %.1f", stageMs[3], stageMs[4], stageMs[5]);
+#endif
+    rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    hud_rect(16, 8, 120, 5, RGBA32(40, 40, 40, 255));                        // the frame rate as a bar: full = 30 FPS
+    hud_rect(16, 8, (int)(display_get_fps() * 4), 5, display_get_fps() >= 24 ? RGBA32(80, 220, 80, 255) : RGBA32(230, 60, 40, 255));
+    hud_rect(16 + 24 * 4, 6, 1, 9, RGBA32(255, 255, 255, 255));              // the 24 FPS mark
     { int voices = 0; for (int c = 0; c < MUSIC_VOICES; c++) voices += mixer_ch_playing(c);
       text(FS_WHITE, 16, 30, "lights %d aa %d  music voices %d", POINT_LIGHTS, (int)AA_MODE, voices); }
     rspq_wait();

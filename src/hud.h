@@ -3,7 +3,7 @@
 #include <libdragon.h>
 
 // font styles (registered in main.c)
-enum { FS_WHITE, FS_RED, FS_GOLD, FS_GREEN, FS_GREY, FS_BLUE, FS_ORANGE, FS_YELLOW };
+enum { FS_WHITE, FS_RED, FS_GOLD, FS_GREEN, FS_GREY, FS_BLUE, FS_ORANGE, FS_YELLOW, FS_STAMINA };
 #define FONT_HUD 2
 
 extern float hs;          // screen width / 320

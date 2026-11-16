@@ -6,7 +6,7 @@ set -e
 cd "$(dirname "$0")"
 if [ "$1" = "assets" ]; then
   node tools/convert_char.mjs hero --model squire --tris 1300 --clips Idle_Loop,Walk_Loop,Jog_Fwd_Loop,Sword_Idle,Hit_Chest,Death01,Spell_Simple_Shoot --poses sword,dagger,axe,mace,spear,hammer,whip,bow,fist --hand
-  node tools/convert_char.mjs ghoul --model beggar --tris 650 --clips Idle_Loop,Walk_Loop,Punch_Cross,Hit_Head,Death01
+  node tools/convert_char.mjs ghoul --model beggar --tris 340 --atlas --clips Idle_Loop,Walk_Loop,Punch_Cross,Hit_Head,Death01
   python tools/build_textures.py
   node tools/build_area.mjs
   node tools/build_town.mjs

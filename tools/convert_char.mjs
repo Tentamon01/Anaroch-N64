@@ -242,7 +242,48 @@ if (!args.includes('--vertex-colours')) {
   const jointPos = r => humanBones[r] ? new THREE.Vector3().setFromMatrixPosition(restWorld[humanBones[r].node]) : null;
   const baked = bakeParts(parts[0].geo, geos.map(gm => gm.src), roleOfJoint, jointPos);
   parts.length = 0;
-  for (const b of baked) {
+  if (args.includes('--atlas')) {
+    // one texture for the whole character (a single skinned draw: the many monsters on screen at once need it): the six
+    // parts' textures resampled into the cells of a 64x32 atlas, 256 colours (CI8 fits the N64's texture memory with its
+    // palette). A cell spans 1.5 turns round its part, so the triangles that cross a part's seam stay inside it.
+    const AW = 64, AH = 32, SPAN = 1.5;
+    const CELL = { head: [0, 0, 32, 16], torso: [32, 0, 32, 16], arml: [0, 16, 16, 16], armr: [16, 16, 16, 16], legl: [32, 16, 16, 16], legr: [48, 16, 16, 16] };
+    const atlas = new Uint8Array(AW * AH * 4);
+    const geo = { pos: [], nrm: [], uv: [], col: [], joints: [], weights: [], idx: [] };
+    for (const b of baked) {
+      const [cx, cy, cw, ch] = CELL[b.name];
+      for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {        // bilinear from the part's own texture
+        const u = ((x + 0.5) / cw * SPAN) % 1 * b.w - 0.5, v = (y + 0.5) / ch * b.h - 0.5;
+        const x0 = Math.floor(u), y0 = Math.max(0, Math.min(b.h - 1, Math.floor(v))), fx = u - x0, fy = v - Math.floor(v);
+        const y1 = Math.min(b.h - 1, y0 + 1);
+        const px = (xx, yy) => ((yy * b.w) + ((xx % b.w) + b.w) % b.w) * 4;
+        for (let c = 0; c < 3; c++) {
+          const v00 = b.rgba[px(x0, y0) + c], v10 = b.rgba[px(x0 + 1, y0) + c], v01 = b.rgba[px(x0, y1) + c], v11 = b.rgba[px(x0 + 1, y1) + c];
+          atlas[((cy + y) * AW + cx + x) * 4 + c] = Math.round((v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy);
+        }
+        atlas[((cy + y) * AW + cx + x) * 4 + 3] = 255;
+      }
+      if (!b.geo.idx.length) continue;
+      const base = geo.pos.length / 3;
+      for (let i = 0; i < b.geo.pos.length / 3; i++) {
+        geo.pos.push(b.geo.pos[i * 3], b.geo.pos[i * 3 + 1], b.geo.pos[i * 3 + 2]);
+        geo.nrm.push(b.geo.nrm[i * 3], b.geo.nrm[i * 3 + 1], b.geo.nrm[i * 3 + 2]);
+        geo.uv.push((cx + b.geo.uv[i * 2] / SPAN * cw) / AW, (cy + Math.min(0.999, b.geo.uv[i * 2 + 1]) * ch) / AH);
+        geo.col.push(1, 1, 1, 1);
+        for (let q = 0; q < 4; q++) { geo.joints.push(b.geo.joints[i * 4 + q]); geo.weights.push(b.geo.weights[i * 4 + q]); }
+      }
+      for (const k of b.geo.idx) geo.idx.push(k + base);
+    }
+    const file = `cha_${outName}.png`;     // (cha_: an atlas, CI8 in the Makefile)
+    writePNG(path.join(OUT, '_atlas_rgba.png'), AW, AH, atlas);
+    execFileSync('magick', [path.join(OUT, '_atlas_rgba.png'), '-dither', 'None', '-colors', '256', `PNG8:${path.join(OUT, file)}`]);
+    fs.unlinkSync(path.join(OUT, '_atlas_rgba.png'));
+    for (const n of ['head', 'torso', 'arml', 'armr', 'legl', 'legr']) fs.rmSync(path.join(OUT, `ch_${outName}_${n}.png`), { force: true });
+    parts.push({ geo: { pos: new Float32Array(geo.pos), nrm: new Float32Array(geo.nrm), uv: new Float32Array(geo.uv), col: new Float32Array(geo.col),
+      joints: new Uint8Array(geo.joints), weights: new Float32Array(geo.weights), idx: new Uint16Array(geo.idx) }, tex: file, w: AW, h: AH });
+    console.log(`  texture ${file}: ${AW}x${AH} atlas (CI8), ${geo.idx.length / 3} tris in one draw`);
+  }
+  else for (const b of baked) {
     if (!b.geo.idx.length) continue;
     const file = `ch_${outName}_${b.name}.png`;
     writePNG(path.join(OUT, file), b.w, b.h, b.rgba);
