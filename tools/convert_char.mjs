@@ -300,6 +300,65 @@ if (!args.includes('--vertex-colours')) {
   }
 }
 
+
+// ---------- --skeleton: not the model's skin but a skeleton built on its bones ----------
+// The engine has no skeleton character; this one is made on the rig itself, so every clip plays on it as on the others:
+// a shaft along every limb bone, a ribcage (a barrel striped bone and shadow), a pelvis, the spine, a skull with dark eye
+// sockets and a jaw. Vertex colours only (bone white, lit live); each piece moves rigidly with its bone.
+if (args.includes('--skeleton')) {
+  const G = { pos: [], nrm: [], col: [], uv: [], joints: [], weights: [], idx: [] };
+  const BONE = [0.86, 0.82, 0.70], DARK = [0.10, 0.08, 0.07], ROT = [0.62, 0.58, 0.48];
+  const J3 = r => new THREE.Vector3().setFromMatrixPosition(restWorld[humanBones[r].node]);
+  const B = r => boneIdx.get(nearestKept(humanBones[r].node));
+  const vert = (p, n, c, b) => { G.pos.push(p.x, p.y, p.z); G.nrm.push(n.x, n.y, n.z); G.col.push(c[0], c[1], c[2], 1); G.uv.push(0, 0); G.joints.push(b, 0, 0, 0); G.weights.push(1, 0, 0, 0); return G.pos.length / 3 - 1; };
+  const frame = d => { const u = Math.abs(d.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0); const a = new THREE.Vector3().crossVectors(d, u).normalize(); return [a, new THREE.Vector3().crossVectors(d, a).normalize()]; };
+  // a tube from a to b, radii ra and rb, n sides, closed ends; colours per ring (cols: one per ring along it)
+  function tube(pts, radii, n, b, cols) {
+    const rings = [];
+    for (let k = 0; k < pts.length; k++) {
+      const d = pts[Math.min(k + 1, pts.length - 1)].clone().sub(pts[Math.max(k - 1, 0)]).normalize();
+      const [a, c] = frame(d), ring = [];
+      for (let s = 0; s < n; s++) {
+        const ang = s / n * Math.PI * 2, nn = a.clone().multiplyScalar(Math.cos(ang)).add(c.clone().multiplyScalar(Math.sin(ang)));
+        ring.push(vert(pts[k].clone().add(nn.clone().multiplyScalar(radii[k])), nn, cols[k] || BONE, b));
+      }
+      rings.push(ring);
+    }
+    for (let k = 0; k + 1 < rings.length; k++) for (let s = 0; s < n; s++) {
+      const a0 = rings[k][s], a1 = rings[k][(s + 1) % n], b0 = rings[k + 1][s], b1 = rings[k + 1][(s + 1) % n];
+      G.idx.push(a0, b0, a1, a1, b0, b1);
+    }
+    for (const [ring, flip] of [[rings[0], true], [rings[rings.length - 1], false]]) for (let s = 1; s + 1 < n; s++) G.idx.push(...(flip ? [ring[0], ring[s + 1], ring[s]] : [ring[0], ring[s], ring[s + 1]]));
+  }
+  const limb = (r0, r1, rad, b = B(r0), ext = 0) => { const a = J3(r0), c = J3(r1), d = c.clone().sub(a); tube([a, c.clone().add(d.multiplyScalar(ext))], [rad, rad * 0.8], 5, b, [BONE, BONE]); };
+  // arms and legs
+  for (const s of ['left', 'right']) {
+    limb(`${s}UpperArm`, `${s}LowerArm`, 0.022); limb(`${s}LowerArm`, `${s}Hand`, 0.018);
+    limb(`${s}UpperLeg`, `${s}LowerLeg`, 0.03); limb(`${s}LowerLeg`, `${s}Foot`, 0.024);
+    const h = J3(`${s}Hand`), la = J3(`${s}LowerArm`), hd = h.clone().sub(la).normalize();
+    tube([h, h.clone().add(hd.multiplyScalar(0.09))], [0.03, 0.022], 4, B(`${s}Hand`), [BONE, BONE]);            // the hand
+    const f = J3(`${s}Foot`);
+    tube([f, f.clone().add(new THREE.Vector3(0, -0.06, 0.15))], [0.03, 0.025], 4, B(`${s}Foot`), [BONE, BONE]);  // the foot
+    limb(`${s}Shoulder`, `${s}UpperArm`, 0.015, B('upperChest'));                                                   // the collarbone
+  }
+  // the spine, the pelvis, the ribcage
+  const hips = J3('hips'), spine = J3('spine'), chest = J3('chest'), upper = humanBones.upperChest ? J3('upperChest') : chest.clone().add(new THREE.Vector3(0, 0.1, 0)), neck = J3('neck'), head = J3('head');
+  tube([hips, spine, chest, neck], [0.02, 0.02, 0.02, 0.018], 4, B('spine'), [ROT, ROT, ROT, ROT]);
+  tube([hips.clone().add(new THREE.Vector3(0, -0.06, 0)), hips.clone().add(new THREE.Vector3(0, 0.05, 0))], [0.12, 0.09], 6, B('hips'), [BONE, ROT]);
+  const rc = [0, 1, 2, 3, 4].map(k => chest.clone().lerp(upper, k / 4).add(new THREE.Vector3(0, 0.03 + k * 0.03, 0.01)));
+  tube(rc, [0.1, 0.125, 0.135, 0.125, 0.085], 7, B('chest'), [DARK, BONE, DARK, BONE, BONE]);
+  // the skull: a squashed ball, the jaw below, eye sockets in front
+  const sc = head.clone().add(new THREE.Vector3(0, 0.1, 0.01)), hb = B('head');
+  const ball = [-0.9, -0.55, -0.15, 0.25, 0.6, 0.9].map(t => sc.clone().add(new THREE.Vector3(0, t * 0.11, 0)));
+  tube(ball, [0.03, 0.085, 0.1, 0.1, 0.08, 0.035], 7, hb, [BONE, BONE, BONE, BONE, BONE, BONE]);
+  tube([sc.clone().add(new THREE.Vector3(0, -0.08, 0.02)), sc.clone().add(new THREE.Vector3(0, -0.07, 0.1))], [0.05, 0.035], 5, hb, [ROT, ROT]);
+  for (const ex of [-0.038, 0.038]) tube([sc.clone().add(new THREE.Vector3(ex, 0.005, 0.07)), sc.clone().add(new THREE.Vector3(ex, 0.005, 0.105))], [0.026, 0.024], 5, hb, [DARK, DARK]);
+  parts.length = 0;
+  parts.push({ geo: { pos: new Float32Array(G.pos), nrm: new Float32Array(G.nrm), uv: new Float32Array(G.uv), col: new Float32Array(G.col),
+    joints: new Uint8Array(G.joints), weights: new Float32Array(G.weights), idx: new Uint16Array(G.idx) }, tex: null, w: 0, h: 0 });
+  console.log(`  skeleton: ${G.idx.length / 3} tris, vertex colours`);
+}
+
 // ---------- animations ----------
 const VRM_PARENT = { // humanoid parent map (subset needed for kept + spine chain)
   hips: null, spine: 'hips', chest: 'spine', upperChest: 'chest', neck: 'upperChest', head: 'neck',
@@ -391,6 +450,7 @@ const PERSON = {
   bow: { ms: 700, kf: [[0, {}], [0.3, { rx: -1.45, rz: 0.1, cy: 0.35, cx: -0.05 }], [0.5, { rx: -1.5, cy: 0.35, cx: -0.12 }], [0.6, { rx: -1.62, cy: 0.32, cx: -0.16 }], [1, {}]] },
   fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
 };
+const SWINGS = new Set(['sword', 'axe', 'mace', 'hammer', 'whip']);
 const ease = k => k * k * (3 - 2 * k);
 function samplePose(kf, k) {
   let i = 0; while (i < kf.length - 2 && k > kf[i + 1][0]) i++;
@@ -407,8 +467,11 @@ function poseClip(kind, stance) {
     const base = stance.rotAt(role, 0) || new THREE.Quaternion();
     // (the original's body twist turns the other way round in VRM space: flipped, so a slash ends in front, not to the right)
     if (role === 'spine') return qa(AX, P.cx).multiply(qa(AY, -P.cy)).multiply(base);
-    if (role === 'rightUpperArm') return qa(AX, P.rx).multiply(qa(AZ, P.rz)).multiply(base);
-    if (role === 'leftUpperArm') return qa(AX, P.lx).multiply(qa(AZ, P.lz)).multiply(base);
+    // the overhead swings were keyed for a figure facing the other way: their arms turn the other way round here, so the
+    // blow winds up over the shoulder and lands in front (the thrusts keep their sign: forward is forward)
+    const sw = SWINGS.has(kind) ? -1 : 1;
+    if (role === 'rightUpperArm') return qa(AX, P.rx * sw).multiply(qa(AZ, P.rz)).multiply(base);
+    if (role === 'leftUpperArm') return qa(AX, P.lx * sw).multiply(qa(AZ, P.lz)).multiply(base);
     if (role === 'leftUpperLeg') return qa(AX, -P.lg).multiply(base);
     if (role === 'rightUpperLeg') return qa(AX, P.lg * 0.8).multiply(base);
     if (role === 'leftLowerLeg' || role === 'rightLowerLeg') return qa(AX, P.lg * 0.6).multiply(base);
@@ -418,6 +481,7 @@ function poseClip(kind, stance) {
   return bake(`Atk_${kind}`, dur, rotAt, hipsAt);
 }
 
+let bowWorld = null;
 function bake(clipName, duration, rotAt, hipsAt) {
   const frames = Math.max(2, Math.round(duration * FPS) + 1);
   const times = new Float32Array(frames);
@@ -442,6 +506,7 @@ function bake(clipName, duration, rotAt, hipsAt) {
       locals[node] = new THREE.Matrix4().compose(p, q, restT[node].s);
     }
     const w = worlds(locals);
+    if (clipName === 'Atk_bow' && f === Math.round((frames - 1) * 0.5)) bowWorld = w;   // (the bow hold is made at the release)
     order.forEach((node, bi) => {
       const kp = nearestKept(parentOf[node]);
       const local = kp < 0 ? w[node] : w[kp].clone().invert().multiply(w[node]);
@@ -535,6 +600,18 @@ if (args.includes('--hand')) {
     `#define ${outName.toUpperCase()}_HAND_BONE ${boneIdx.get(hand)}${NLc}` +
     `// weapon model frame -> hand bone frame (column-major 4x4, model units)${NLc}` +
     `static const float ${outName}_hand_weapon[16] = {${e.map(v => v.toFixed(5) + 'f').join(', ')}};${NLc}`);
+  // a bow held as a bow: at the release of the bow attack it stands upright in the hand, its string toward the body.
+  // (The bow model: limbs along +X, grip at the origin, the string on its +Z side.)
+  if (bowWorld) {
+    const H = bowWorld[hand], hp2 = new THREE.Vector3().setFromMatrixPosition(H);
+    const chest = new THREE.Vector3().setFromMatrixPosition(bowWorld[humanBones.chest.node]);
+    const fwd = hp2.clone().sub(chest).setY(0).normalize();             // from the body out to the bow hand
+    const X = new THREE.Vector3(0, 1, 0), Z = fwd.clone().negate(), Y = new THREE.Vector3().crossVectors(Z, X);
+    const Wb = new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(hp2.clone().add(fwd.clone().multiplyScalar(0.05)));
+    const lb = H.clone().invert().multiply(Wb), eb = lb.elements.slice(); eb[12] *= 64; eb[13] *= 64; eb[14] *= 64;
+    fs.appendFileSync(`src/${outName}_rig.h`, `// a bow's model frame -> hand bone frame: upright at the release, string toward the body${NLc}` +
+      `static const float ${outName}_bow_hold[16] = {${eb.map(v => v.toFixed(5) + 'f').join(', ')}};${NLc}`);
+  }
   console.log(`wrote src/${outName}_rig.h (hand bone ${boneIdx.get(hand)})`);
 }
 

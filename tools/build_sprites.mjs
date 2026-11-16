@@ -26,7 +26,7 @@ const weaponName = opt('weapon', '');
 // body armor; the skin, head, hands and boots stay), keeping the clothes' shading
 const look = opt('look', ''), lookCol = parseInt(opt('metal', look === 'leather' ? '7a4e2c' : look === 'mail' ? '8a8b90' : 'a4aab4'), 16);
 const DIRS = 8, SS = 4;
-const PPM = 36;                 // pixels per metre: the game's camera at its usual distance (8.5 m, 44 degrees, 240 lines)
+const PPM = 30;                 // pixels per metre: the game's camera at its usual distance (10.2 m, 44 degrees, 240 lines)
 const ANCHOR_Y = FH - 14;       // the feet's pixel row (the frame's centre column)
 const CAM_PITCH = 0.90;         // as the game's camera
 

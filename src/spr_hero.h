@@ -3,8 +3,8 @@
 #define SPR_HERO_W 64
 #define SPR_HERO_H 72
 #define SPR_HERO_ANCHOR_Y 58
-#define SPR_PPM 36
+#define SPR_PPM 30
 #define SPR_DIRS 8
 // per animation: frames, seconds, loops
-static const struct { int frames; float secs; int loop, cw, ch, x0, y0; } spr_hero_anim[5] = {{4, 2.500f, 1, 50, 56, 6, 15}, {8, 0.917f, 1, 64, 72, 0, 0}, {6, 0.540f, 0, 64, 72, 0, 0}, {2, 0.333f, 0, 60, 60, 2, 11}, {6, 2.417f, 0, 64, 60, 0, 12}};
+static const struct { int frames; float secs; int loop, cw, ch, x0, y0; } spr_hero_anim[5] = {{4, 2.500f, 1, 42, 47, 10, 22}, {8, 0.917f, 1, 60, 61, 2, 10}, {6, 0.540f, 0, 64, 63, 0, 9}, {2, 0.333f, 0, 52, 50, 6, 19}, {6, 2.417f, 0, 64, 52, 0, 20}};
 #define SPR_HERO_ANIMS 5

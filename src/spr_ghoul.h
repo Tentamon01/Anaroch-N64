@@ -3,8 +3,8 @@
 #define SPR_GHOUL_W 56
 #define SPR_GHOUL_H 72
 #define SPR_GHOUL_ANCHOR_Y 58
-#define SPR_PPM 36
+#define SPR_PPM 30
 #define SPR_DIRS 8
 // per animation: frames, seconds, loops
-static const struct { int frames; float secs; int loop, cw, ch, x0, y0; } spr_ghoul_anim[5] = {{4, 2.500f, 1, 36, 55, 10, 15}, {8, 1.333f, 1, 40, 56, 8, 13}, {6, 1.000f, 0, 56, 62, 0, 8}, {2, 0.417f, 0, 36, 55, 10, 15}, {6, 2.417f, 0, 56, 57, 0, 15}};
+static const struct { int frames; float secs; int loop, cw, ch, x0, y0; } spr_ghoul_anim[5] = {{4, 2.500f, 1, 30, 46, 14, 22}, {8, 1.333f, 1, 32, 47, 12, 20}, {6, 1.000f, 0, 48, 52, 4, 16}, {2, 0.417f, 0, 28, 46, 14, 22}, {6, 2.417f, 0, 56, 50, 0, 22}};
 #define SPR_GHOUL_ANIMS 5

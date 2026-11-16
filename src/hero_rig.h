@@ -3,3 +3,5 @@
 #define HERO_HAND_BONE 9
 // weapon model frame -> hand bone frame (column-major 4x4, model units)
 static const float hero_hand_weapon[16] = {0.54875f, 0.81857f, -0.16978f, 0.00000f, 0.67521f, -0.55372f, -0.48733f, 0.00000f, -0.49292f, 0.15279f, -0.85656f, 0.00000f, 1.77716f, 4.13385f, 1.20903f, 1.00000f};
+// a bow's model frame -> hand bone frame: upright at the release, string toward the body
+static const float hero_bow_hold[16] = {0.97201f, -0.04688f, -0.23021f, 0.00000f, 0.23446f, 0.13084f, 0.96328f, 0.00000f, -0.01503f, -0.99029f, 0.13817f, 0.00000f, 0.04811f, 3.16894f, -0.44215f, 1.00000f};

@@ -22,6 +22,7 @@
 #include "spr_ghoul.h"
 #include "spr_merc.h"
 #include "merc_rig.h"
+#include "skel_rig.h"
 #include "icons.h"
 #include "skills.h"
 #include "particles.h"
@@ -40,7 +41,7 @@
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
 #ifndef CAM_DIST
-#define CAM_DIST  8.5f
+#define CAM_DIST  10.2f     // (8.5 until the view was widened by a fifth)
 #endif
 #ifndef POINT_LIGHTS
 #define POINT_LIGHTS 1       // nearest braziers lit per frame (each costs RSP time on every vertex)
@@ -226,7 +227,7 @@ static void music_play(const char *name) {
 // place for a moment, thunder a little after). The fog's distances also set how far the world is drawn.
 enum { WX_CLEAR, WX_FOG, WX_RAIN, WX_STORM };
 static int weather = WX_CLEAR;
-static float fogNear = 7.0f, fogFar = 15.0f;     // metres from the camera
+static float fogNear = 8.7f, fogFar = 16.7f;     // metres from the camera (the hero stands at CAM_DIST)
 static color_t fogCol;
 static float boltT = -1, nextBolt = 8, thunderIn = -1;   // seconds since the flash (-1: none), until the next, until its thunder
 #define RAIN_CH (MUSIC_VOICES + SFX_VOICES)
@@ -235,8 +236,8 @@ static struct { float x, y, v, len; } drops2d[RAIN_DROPS];
 static void weather_set(int w) {
   weather = w;
   fogCol = w == WX_FOG ? RGBA32(38, 42, 50, 255) : w >= WX_RAIN ? RGBA32(16, 18, 26, 255) : RGBA32(14, 15, 24, 255);
-  fogNear = w == WX_FOG ? 2.5f : w >= WX_RAIN ? 6.0f : 7.0f;
-  fogFar = w == WX_FOG ? 10.5f : w >= WX_RAIN ? 14.0f : 15.0f;
+  fogNear = w == WX_FOG ? 4.2f : w >= WX_RAIN ? 7.7f : 8.7f;
+  fogFar = w == WX_FOG ? 12.2f : w >= WX_RAIN ? 15.7f : 16.7f;
   boltT = -1; thunderIn = -1; nextBolt = 3 + frand() * 6;
   for (int i = 0; i < RAIN_DROPS; i++) { drops2d[i].x = frand() * 340 - 10; drops2d[i].y = frand() * 240; drops2d[i].v = 260 + frand() * 140; drops2d[i].len = 5 + frand() * 6; }
   if (w >= WX_RAIN) {
@@ -329,10 +330,14 @@ typedef struct {
   float lift;          // metres off the ground (the hero in a Leap Slam)
   float animDebt;      // time not yet given to the animation (ghouls animate every other frame)
   float sprT, spd;     // the sprite's loop clock (seconds of clip), the ground speed of the last frame
+  uint8_t kind;        // monsters: KIND_GHOUL, KIND_ARCHER (by slot, see monster_kind)
+  bool alert;          // has seen (or been struck by) the hero or his mercenary: hunts; otherwise wanders near home
+  float homeX, homeZ, wanderX, wanderZ, wanderT, lostT, callT;
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
 static Actor hero, merc;     // (defined below)
+enum { KIND_GHOUL, KIND_ARCHER };   // the monsters' kinds (Actor.kind)
 
 static void rig_init(Rig *r, T3DModel *m, const char *walk, const char *run, const char *attack, const char *hit) {
   r->skel = t3d_skeleton_create_buffered(m, FB_COUNT);
@@ -356,7 +361,7 @@ static void actor_alloc(Actor *a) {
 
 static void actor_set_state(Actor *a, int st) {
   a->state = st; a->stateTime = 0; a->dealt = false; a->swung = false;
-  if (a != &hero && a != &merc) return;                // (the ghouls have no skeleton: their pictures follow stateTime)
+  if (a != &hero && a != &merc && a->kind != KIND_ARCHER) return;                // (the ghouls have no skeleton: their pictures follow stateTime)
   Rig *r = &a->rig;
   T3DAnim *an = st == ST_ATTACK ? r->atk : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
   if (an) { t3d_anim_set_time(an, 0); t3d_anim_set_playing(an, true); }
@@ -412,7 +417,8 @@ enum { MERC_ABSENT, MERC_POST, MERC_FOLLOW };
 static Actor merc;
 static int mercMode = MERC_ABSENT;
 static float mercPost[2];                  // where he waits in the town to be hired
-#define MERC_GEAR (1 * 8 + 2)              // his sword: the sword family's iron model (icons.c numbering)
+#define MERC_GEAR (1 * 8 + 2)
+#define SKEL_BOW_GEAR (FAMILY_BOW * 8 + 1)       // a plain bow (icons.c numbering)              // his sword: the sword family's iron model (icons.c numbering)
 static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
 static int gameMode = 0; // 0 title, 1 play, 2 dead
@@ -474,6 +480,10 @@ static struct { bool on; int area; float x, z, t; } portal;   // an open Town Po
 // kind: 0 an arrow, 1 a fire arrow (bursts small), 2 a fire bolt, 3 a fireball (bursts), 4 an explosive arrow
 typedef struct { bool on; float x, z, dx, dz, left; T3DMat4FP *mat; uint8_t kind; bool pierce; float mult, burst, speed; uint32_t hit; } Arrow;
 static Arrow arrows[MAX_ARROWS];
+// the skeleton archers' arrows: they fly straight and hurt the hero or his mercenary
+#define MAX_EARROWS 12
+typedef struct { bool on; float x, z, dx, dz, left; int str; T3DMat4FP *mat; } EArrow;
+static EArrow earrows[MAX_EARROWS];
 
 // ---------------------------------------------------------------- spawning
 static void ghoul_spawn(Actor *g) {
@@ -497,9 +507,13 @@ static void ghoul_spawn(Actor *g) {
   int sp = (int)sp_total[g->level];
   g->maxHp = 10 + (int)(sp * GHOUL_HP_SHARE); g->str = 10 + (int)(sp * GHOUL_STR_SHARE); g->def = 10 + (int)(sp * GHOUL_DEF_SHARE);
   if (g->champion) { g->maxHp *= 3; g->str = g->str * 13 / 10; }
+  if (g->kind == KIND_ARCHER) { g->maxHp = g->maxHp * 7 / 10; g->str = g->str * 8 / 10; }   // bones: brittle, but they shoot
   g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0; g->stun = g->chill = 0;
+  g->alert = false; g->lostT = 0; g->callT = 0; g->wanderT = frand() * 3;
+  g->homeX = g->wanderX = g->x; g->homeZ = g->wanderZ = g->z;
   actor_set_state(g, ST_IDLE);
   g->sprT = frand() * 3;
+  if (g->kind == KIND_ARCHER) t3d_skeleton_reset(&g->rig.skel);
 }
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
@@ -533,6 +547,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
+  for (int i = 0; i < MAX_EARROWS; i++) earrows[i].on = false;
   skills_reset();
   merc_place();
   weather_roll(id);
@@ -587,7 +602,13 @@ static void gain_exp(int amount) {
   if (amount <= 0) return;
   if (gain_xp(amount)) {
     sync_hero(); hero.hp = hero.maxHp;              // a level up heals
-    float_add(hero.x, 2.4f, hero.z, FS_GOLD, "LEVEL UP");     // rises from the head and fades
+    // no words: a ring of gold light at his feet and sparks rising round him
+    parts_ring(hero.x, hero.z, 0.2f, 1.4f, 0.6f, 28, 0.22f, RGBA32(255, 225, 120, 255), RGBA32(255, 150, 40, 0), 0);
+    for (int k = 0; k < 26; k++) {
+      float a = k * 0.2417f * 6.2832f, r = 0.35f + frand() * 0.25f;
+      parts_emit(hero.x + cosf(a) * r, 0.1f + frand() * 0.4f, hero.z + sinf(a) * r, 0, 1.6f + frand() * 1.2f, 0, 0.9f + frand() * 0.5f, frand() * 0.35f,
+                 0.16f, 0.04f, RGBA32(255, 235, 150, 255), RGBA32(255, 170, 60, 0), 0);
+    }
     sfx_play(SFX_LEVELUP, 1.0f);                         // a short, dark fanfare (tools/build_sfx.mjs)
   }
 }
@@ -622,6 +643,7 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
     sfx_var(SFX_HHURT1, 2, 0.7f);
     shake = fmaxf(shake, 0.07f);
   }
+  if (a != &hero && a != &merc) { a->alert = true; a->lostT = 0; }   // a monster struck knows where it came from
   if (a->hp <= 0) { a->hp = 0; actor_set_state(a, ST_DEAD); }
   else if (a->state != ST_ATTACK || a != &hero) actor_set_state(a, ST_HIT);
 }
@@ -724,6 +746,26 @@ static void burst_at(float x, float z, float radius, float mult, bool weapon, co
   parts_burst(x, 0.5f, z, 10, radius * 0.6f, 1.4f, 1.2f, 0.9f, RGBA32(70, 60, 55, 160), RGBA32(30, 28, 26, 0), -0.6f);   // smoke
   shake = fmaxf(shake, 0.08f);
   sfx_play(SFX_CRIT1, 0.6f);
+}
+static void earrows_update(float dt) {
+  for (int i = 0; i < MAX_EARROWS; i++) {
+    EArrow *e = &earrows[i];
+    if (!e->on) continue;
+    float step = 2.75f * dt;                             // (slow: a quarter of an arrow's speed, so it can be dodged)
+    e->x += e->dx * step; e->z += e->dz * step; e->left -= step;
+    if (e->left <= 0 || solid_at(e->x, e->z, 0.05f)) { e->on = false; continue; }
+    Actor *who = NULL;
+    if (alive(&hero)) { float hx = hero.x - e->x, hz = hero.z - e->z; if (hx * hx + hz * hz < 0.45f * 0.45f) who = &hero; }
+    if (!who && mercMode == MERC_FOLLOW && alive(&merc)) { float mx = merc.x - e->x, mz = merc.z - e->z; if (mx * mx + mz * mz < 0.45f * 0.45f) who = &merc; }
+    if (!who) continue;
+    e->on = false;
+    if (who == &merc) { Hit h = calc_damage(e->str, 0, -1, 0, CRIT_BASE_CHANCE, merc.def, 0.08f, 0.10f); if (!h.evaded && !h.blocked) hurt(&merc, h.dmg, e->x - e->dx, e->z - e->dz, false); continue; }
+    Hit h = calc_damage(e->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
+    if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
+    else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
+    else { int dmg = h.dmg - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, e->x - e->dx, e->z - e->dz, false); }
+    if (hero.state == ST_DEAD) gameMode = 2;
+  }
 }
 static void arrows_update(float dt) {
   for (int i = 0; i < MAX_ARROWS; i++) {
@@ -1238,6 +1280,42 @@ static int animParity;     // which half of the ghouls animates this frame
 #else
 #define AGGRO 9.0f
 #endif
+// ---------------------------------------------------------------- what the monsters notice
+// A monster wanders near where it rose until it sees the hero or his mercenary: within SIGHT metres in front of it (a wide
+// cone; within HEAR metres any way round), with nothing big between them (a wall, a crypt: the collision grid along the
+// line, more than a gravestone's width of it). Struck, it knows at once. An alerted monster calls the others near it, and
+// gives up after LOSE_TIME seconds beyond LOSE metres.
+#ifdef ALL_ARCHERS
+#define monster_kind(i) KIND_ARCHER                                 // test: archers only
+#else
+#define monster_kind(i) ((i) % 3 == 2 ? KIND_ARCHER : KIND_GHOUL)   // every third is a skeleton archer
+#endif
+#ifdef SWARM
+#define SIGHT 60.0f          // test: every monster comes at once
+#else
+#define SIGHT 9.0f
+#endif
+#define HEAR 3.0f
+#define LOSE 16.0f
+#define LOSE_TIME 4.0f
+#define CALL_RANGE 6.0f
+static bool clear_line(float x0, float z0, float x1, float z1) {
+  float dx = x1 - x0, dz = z1 - z0, d = sqrtf(dx * dx + dz * dz);
+  int n = (int)(d * 3), blocked = 0;
+  for (int k = 1; k < n; k++) {
+    float f = (float)k / n;
+    if (solid_cell((int)floorf(x0 + dx * f + A->w / 2), (int)floorf(z0 + dz * f + A->h / 2))) { if (++blocked > 4) return false; }
+  }
+  return true;
+}
+static bool sees(const Actor *g, const Actor *t) {
+  if (!alive(t)) return false;
+  float dx = t->x - g->x, dz = t->z - g->z, d2 = dx * dx + dz * dz;
+  if (d2 > SIGHT * SIGHT) return false;
+  float d = sqrtf(d2);
+  if (d > HEAR && (dx * sinf(g->rot) + dz * cosf(g->rot)) / d < -0.3f) return false;   // behind it
+  return clear_line(g->x, g->z, t->x, t->z);
+}
 static Actor *ghoul_target(const Actor *g) {
   if (mercMode != MERC_FOLLOW || !alive(&merc)) return &hero;
   return dist2(g, &merc) < dist2(g, &hero) ? &merc : &hero;
@@ -1247,7 +1325,7 @@ static void ghoul_update(Actor *g, float dt) {
     g->chill -= dt; dt *= 0.5f;
     if (frand() < 0.25f) parts_emit(g->x + (frand() - 0.5f) * 0.5f, 0.3f + frand() * 1.2f, g->z + (frand() - 0.5f) * 0.5f, 0, 0.5f, 0, 0.6f, 0, 0.18f, 0.05f, RGBA32(200, 235, 255, 230), RGBA32(80, 140, 255, 0), 0);
   }
-  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; sprite_tick(g, 0, 0); return; }
+  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; if (g->kind == KIND_ARCHER) actor_animate(g, 0, 0); else sprite_tick(g, 0, 0); return; }
   g->stateTime += dt;
   g->cooldown -= dt;
   g->flash -= dt;
@@ -1256,9 +1334,59 @@ static void ghoul_update(Actor *g, float dt) {
   float dx = tg->x - g->x, dz = tg->z - g->z, d = sqrtf(dx * dx + dz * dz);
   bool heroAlive = alive(tg);
 
+  // senses: alerted by a sight of either of them; it forgets them far away after a while; it calls the others near it
+  if (!g->alert && alive(g) && (sees(g, &hero) || (mercMode == MERC_FOLLOW && sees(g, &merc)))) g->alert = true;
+  if (g->alert) {
+    if (!heroAlive || d > LOSE) { g->lostT += dt; if (g->lostT > LOSE_TIME) { g->alert = false; g->homeX = g->x; g->homeZ = g->z; } }
+    else g->lostT = 0;
+    g->callT -= dt;
+    if (g->callT <= 0) {
+      g->callT = 1.0f;
+      for (int i = 0; i < ghoulCount; i++) { Actor *o = &ghouls[i]; if (o != g && alive(o) && !o->alert && dist2(o, g) < CALL_RANGE * CALL_RANGE) { o->alert = true; o->callT = 1.0f; } }
+    }
+  }
+  bool archer = g->kind == KIND_ARCHER;
+
   switch (g->state) {
     case ST_IDLE: case ST_MOVE:
-      if (heroAlive && d < AGGRO) {
+      if (!g->alert) {                                   // wandering near home: a few steps, a pause, a few steps
+        g->wanderT -= dt;
+        float wx = g->wanderX - g->x, wz = g->wanderZ - g->z, wd = sqrtf(wx * wx + wz * wz);
+        if (g->wanderT <= 0) {
+          g->wanderT = 2.5f + frand() * 4.0f;
+          float a = frand() * 6.2832f, r = frand() * 3.5f;
+          g->wanderX = g->homeX + cosf(a) * r; g->wanderZ = g->homeZ + sinf(a) * r;
+        }
+        if (wd > 0.4f && g->wanderT < 2.5f) {
+          speed = 0.6f;
+          float mx = wx / wd, mz = wz / wd;
+          steer(g->x, g->z, &mx, &mz, &g->side);
+          g->rot += wrap_angle(atan2f(mx, mz) - g->rot) * clampf(dt * 4.0f, 0, 1);
+          move_slide(&g->x, &g->z, mx * speed * dt, mz * speed * dt, 0.28f);
+          g->state = ST_MOVE;
+        } else g->state = ST_IDLE;
+        break;
+      }
+      if (!heroAlive) { g->state = ST_IDLE; break; }
+      if (archer) {                                      // shoots whenever it can; between shots keeps 5 to 9 m away
+        float target = atan2f(dx, dz);
+        bool line = clear_line(g->x, g->z, tg->x, tg->z);
+        if (line && d < 11.0f && g->cooldown <= 0) { actor_set_state(g, ST_ATTACK); break; }   // (turns to aim while drawing)
+        float mx = 0, mz = 0;
+        if (d > 9.0f || !line) { mx = dx / d; mz = dz / d; speed = GHOUL_SPEED; }
+        else if (d < 4.5f) { mx = -dx / d; mz = -dz / d; speed = GHOUL_SPEED * 0.8f; }
+        if (speed > 0) {
+          steer(g->x, g->z, &mx, &mz, &g->side);
+          g->rot += wrap_angle(atan2f(mx, mz) - g->rot) * clampf(dt * 6.0f, 0, 1);
+          move_slide(&g->x, &g->z, mx * speed * dt, mz * speed * dt, 0.28f);
+          g->state = ST_MOVE;
+        } else {
+          g->rot += wrap_angle(target - g->rot) * clampf(dt * 8.0f, 0, 1);
+          g->state = ST_IDLE;
+        }
+        break;
+      }
+      {
         float target = atan2f(dx, dz);
         g->rot += wrap_angle(target - g->rot) * clampf(dt * 6.0f, 0, 1);
         if (d > 1.15f) {
@@ -1275,10 +1403,25 @@ static void ghoul_update(Actor *g, float dt) {
             if (rand() & 1) sfx_var(SFX_GATK1, 2, 0.45f);
           }
         }
-      } else g->state = ST_IDLE;
+      }
       break;
     case ST_ATTACK: {
-      float t = g->stateTime;
+      float t = archer ? t3d_anim_get_time(&g->rig.attack) : g->stateTime;
+      if (archer) {                                      // draws, looses (half way through the clip), lowers the bow
+        g->rot += wrap_angle(atan2f(dx, dz) - g->rot) * clampf(dt * 8.0f, 0, 1);
+        if (!g->dealt && t > t3d_anim_get_length(&g->rig.attack) * 0.5f) {
+          g->dealt = true;
+          for (int i = 0; i < MAX_EARROWS; i++) if (!earrows[i].on) {
+            EArrow *e = &earrows[i];
+            float aim = atan2f(dx, dz) + (frand() - 0.5f) * 0.12f;
+            e->on = true; e->dx = sinf(aim); e->dz = cosf(aim); e->x = g->x + e->dx * 0.5f; e->z = g->z + e->dz * 0.5f; e->left = 14.0f; e->str = g->str;
+            sfx_var(SFX_SWING1, 3, 0.35f);
+            break;
+          }
+        }
+        if (!t3d_anim_is_playing(&g->rig.attack)) { g->state = ST_IDLE; g->cooldown = 1.4f + frand() * 1.2f; }
+        break;
+      }
       if (!g->dealt && t > 0.42f) {
         g->dealt = true;
         float fx = sinf(g->rot), fz = cosf(g->rot);
@@ -1310,7 +1453,7 @@ static void ghoul_update(Actor *g, float dt) {
       break;
   }
   // ghouls animate at half the frame rate, half of them on each frame (the skeletons are the heaviest work of the CPU)
-  sprite_tick(g, dt, speed);
+  if (g->kind == KIND_ARCHER) actor_animate(g, dt, speed); else sprite_tick(g, dt, speed);
 }
 
 // ---------------------------------------------------------------- the characters' pictures (tools/build_sprites.mjs)
@@ -1677,6 +1820,7 @@ int main(void) {
   areas[AREA_GRAVEYARD].model = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
   T3DModel *mMerc = t3d_model_load("rom:/merc.t3dm");
+  T3DModel *mSkel = t3d_model_load("rom:/skel.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
@@ -1697,6 +1841,8 @@ int main(void) {
   hero_weapon_init(mHero);
   for (int i = 0; i < MAX_GHOULS; i++) {
     actor_alloc(&ghouls[i]);
+    ghouls[i].kind = monster_kind(i);
+    if (ghouls[i].kind == KIND_ARCHER) rig_init(&ghouls[i].rig, mSkel, "Walk_Loop", NULL, "Atk_bow", "Hit_Chest");   // (the archers stay 3D)
   }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   actor_alloc(&merc);
@@ -1712,6 +1858,16 @@ int main(void) {
   spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim);
 #endif
   heroModel = mHero;
+  rspq_block_t *dplSkel = NULL;
+  for (int i = 0; i < MAX_GHOULS && !dplSkel; i++) if (ghouls[i].kind == KIND_ARCHER) { rspq_block_begin(); t3d_model_draw_skinned(mSkel, &ghouls[i].rig.skel); dplSkel = rspq_block_end(); }
+  T3DMat4FP *skelHold = malloc_uncached(sizeof(T3DMat4FP));    // the bow in the skeleton's right hand
+  {
+    T3DMat4 hand, grip, m;
+    memcpy(&hand, skel_bow_hold, sizeof hand);            // (upright, string toward him: convert_char.mjs --hand)
+    (void)grip; (void)m; (void)skel_hand_weapon;
+    t3d_mat4_to_fixed(skelHold, &hand);
+  }
+  for (int i = 0; i < MAX_EARROWS; i++) earrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mGold); rspq_block_t *dplGold = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
@@ -1900,7 +2056,7 @@ int main(void) {
         else ghoul_update(g, gdt);
       }
     }
-    if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); }
+    if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); }
     hero_spr_look();                                    // (a change of body armor: his pictures follow)
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
@@ -1944,8 +2100,10 @@ int main(void) {
       t3d_mat4fp_from_srt_euler(&d->mat[fb], (float[3]){s, s, s}, (float[3]){0, spin, 0}, (float[3]){d->x * U, y * U, d->z * U});
     }
 
+    for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on)
+      t3d_mat4fp_from_srt_euler(&earrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, atan2f(earrows[i].dz, earrows[i].dx), 0}, (float[3]){earrows[i].x * U, 1.2f * U, earrows[i].z * U});
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on)
-      t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, -atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
+      t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on && (arrows[i].kind == 2 || arrows[i].kind == 3))   // bolts of fire are orbs
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1.2f, 1.2f, 1.2f}, (float[3]){0, time * 6.0f, 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     bool portalHere = portal.on && (areaId == portal.area || areaId == AREA_TOWN);
@@ -1993,7 +2151,9 @@ int main(void) {
       }
       // the ground first, with no depth test or write: it lies under everything, and skipping the depth buffer for the
       // largest surface of the screen saves much of the RDP's time. Then the rest, by material (each texture loaded once).
-      #define SORT_KEY(o) (((uintptr_t)(o)->material) | (is_ground((o)->material) ? 0 : ((uintptr_t)1 << 31)))
+      // (RAM addresses all have bit 31 set (KSEG0): the ground flag goes above the address's low 24 bits, or the ground
+      // would sort among the rest and, drawn without depth, paint over trees, torches and the like)
+      #define SORT_KEY(o) ((((uintptr_t)(o)->material) & 0x00FFFFFF) | (is_ground((o)->material) ? 0 : ((uintptr_t)1 << 24)))
       for (int i = 1; i < nv; i++) {                    // (insertion sort: few distinct materials)
         const T3DObject *o = vis[i]; int j = i - 1;
         while (j >= 0 && SORT_KEY(vis[j]) > SORT_KEY(o)) { vis[j + 1] = vis[j]; j--; }
@@ -2064,6 +2224,8 @@ int main(void) {
       rdpq_set_prim_color(orb || arrows[i].kind == 1 ? C_FIRE : arrows[i].kind == 4 ? C_GOLD : RGBA32(255, 255, 255, 255));
       t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[orb ? M_FXORB : M_ARROW]); t3d_matrix_pop(1);
     }
+    rdpq_set_prim_color(RGBA32(200, 190, 170, 255));
+    for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on) { t3d_matrix_push(&earrows[i].mat[fb]); rspq_block_run(dplItem[M_ARROW]); t3d_matrix_pop(1); }
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     if (portalHere) {                                    // a blue glow that pulses
       uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));
@@ -2077,6 +2239,24 @@ int main(void) {
 #ifdef HERO_NOPOINT
     t3d_light_set_count(1);
 #endif
+    t3d_light_set_count(1);                              // the archers (3D here): ambient and moonlight only
+    for (int i = 0; i < ghoulCount; i++) {
+      Actor *g = &ghouls[i];
+      if (g->kind != KIND_ARCHER || !dplSkel) continue;
+      if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
+      if (!ON_SCREEN(g->x, g->z)) continue;
+      rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : g->chill > 0 ? RGBA32(140, 190, 255, 255) : g->champion ? RGBA32(130, 150, 255, 255) : RGBA32(230, 222, 200, 255));
+      t3d_skeleton_use(&g->rig.skel);
+      t3d_matrix_push(&g->mat[fb]);
+      rspq_block_run(dplSkel);
+      const T3DSkeleton *sk = &g->rig.skel;
+      gear_need(SKEL_BOW_GEAR);
+      t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + SKEL_HAND_BONE]);
+      t3d_matrix_push(skelHold);
+      gear_draw(SKEL_BOW_GEAR);
+      t3d_matrix_pop(3);
+    }
+
     t3d_light_set_count(1 + nl);
     STAGE(3);                                            // shadows
     // blob shadows (blended, drawn last)
@@ -2100,6 +2280,7 @@ int main(void) {
       float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
+        if (g->kind == KIND_ARCHER) continue;            // (drawn as models)
         if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
         if (!ON_SCREEN(g->x, g->z)) continue;
 #ifdef NO_GHOUL_DRAW
