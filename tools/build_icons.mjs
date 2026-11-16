@@ -304,6 +304,16 @@ export const UNIQUE_WEAPONS = [
     return M; } },
 ];
 const UNIQUE_BASE = FAMILIES.length * 8 + SLOTS.length * 8 + 4;
+// a key (opens locked chests): an iron ring bow, a shaft, a toothed bit, a brass collar
+function key() {
+  const M = new Mesh(), I = metal(0x5a5650, 0.4, { worn: 0.3 }), B = metal(0xb08a3a, 0.3);
+  M.put(torus(0.045, 0.012, I, { segs: 20 }), rotX(Math.PI / 2), [0, 0.2, 0]);
+  M.put(lathe([[0.012, 0.0], [0.012, 0.16]], 10, I));
+  M.put(lathe([[0.017, 0.14], [0.017, 0.16]], 10, B));
+  for (const [y, w] of [[0.01, 0.05], [0.04, 0.035]]) M.put(box(w, 0.018, 0.012, I), undefined, [w / 2 + 0.01, y, 0]);
+  return M;
+}
+pics.push({ id: FAMILIES.length * 8 + SLOTS.length * 8 + 4 + 7, name: 'key', w: 1, h: 1, mesh: key, R: mmul(rotX(0.3), rotZ(-0.6)) });
 UNIQUE_WEAPONS.forEach((u, k) => pics.push({ id: UNIQUE_BASE + k, name: u.name, w: GRID[u.fam][0], h: GRID[u.fam][1], mesh: () => u.build(), R: u.fam === 'bow' ? mmul(rotX(0.1), rotY(0.35)) : VIEW_WEAPON }));
 
 // the life vial of the HUD (as on Diablo's PlayStation release): a tall flask in a gilded cage, painted full and empty with

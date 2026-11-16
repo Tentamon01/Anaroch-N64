@@ -24,12 +24,12 @@ if [ "$1" = "assets" ]; then
   node tools/build_armor_looks.mjs     # (after convert_char.mjs hero: restyles his baked clothes per body armor tier)
   python tools/build_skill_icons.py
   # the characters' pictures (8 directions, every animation): the sprite version draws these instead of the 3D models
-  node tools/build_sprites.mjs hero --model squire --size 56x60 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_3
+  node tools/build_sprites.mjs hero --model squire --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3
   # the hero in body armor: leather (Wooden, Copper), mail (Bronze, Iron), plate (Steel and up)
-  for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --size 56x60 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
-  node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --anims Idle_Loop:4,Walk_Loop:8,Punch_Cross:6,Hit_Head:2,Death01:6
-  node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_2
-  node tools/build_sprites.mjs skel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 48x60 --weapon gear_w8_1 --anims Idle_Loop:4,Walk_Loop:8,Atk_bow:6,Hit_Chest:2,Death01:6
+  for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
+  node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12
+  node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_2
+  node tools/build_sprites.mjs skel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 48x60 --weapon gear_w8_1 --anims Idle_Loop:6,Walk_Loop:12,Atk_bow:12,Hit_Chest:3,Death01:12
   node tools/build_sprites.mjs trav --model hunter --size 48x60 --anims Idle_Loop:4,Walk_Loop:1,Idle_Loop:1,Hit_Chest:1,Death01:1   # the Traveler (stands)
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1

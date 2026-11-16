@@ -8,8 +8,10 @@ import { writeArea, areaMaterials } from './meshlib.mjs';
 
 const W = 72, H = 72, CHUNK = 8;   // (the town's field: big, drawn only near the hero)
 const grid = new Uint8Array(W * H); // 1 = blocked
-const block = (cx, cz) => { if (cx >= 0 && cz >= 0 && cx < W && cz < H) grid[cz * W + cx] = 1; };
-const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] === 1;
+// 1: blocked but low (one sees over it: graves, rocks, bones, braziers); 2: tall, sight stops (walls, crypts, trees)
+let LOW = false;
+const block = (cx, cz) => { if (cx >= 0 && cz >= 0 && cx < W && cz < H) grid[cz * W + cx] = LOW ? 1 : 2; };
+const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] !== 0;
 const wx = cx => cx - W / 2, wz = cz => cz - H / 2;
 
 // ---------- deterministic noise ----------
@@ -131,7 +133,7 @@ if (false) for (const gz of []) { box(E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STO
 // a brazier with its fire (a point light)
 function brazier(cx, cz) {
   if (blocked(cx, cz)) return;
-  block(cx, cz);
+  LOW = true; block(cx, cz); LOW = false;
   const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
   MAT = 'plain';
   prism(x, 0, z, 0.3, 0.22, 0.25, 6, STONE_DARK);
@@ -173,7 +175,7 @@ crypt(23, 5); crypt(53, 5);
 // plots of graves in rows (a row every 3 cells, a grave every 2), around the roads
 function grave(cx, cz) {
   if (blocked(cx, cz) || isPath(cx, cz) || isPath(cx, cz + 1)) return;
-  block(cx, cz);
+  LOW = true; block(cx, cz); LOW = false;
   const x = wx(cx) + 0.5 + (rnd() - 0.5) * 0.2, z = wz(cz) + 0.5, ry = (rnd() - 0.5) * 0.35;
   const tone = mix(STONE_DARK, STONE_PALE, rnd() * 0.8);
   const kind = rnd();

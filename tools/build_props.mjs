@@ -1,5 +1,6 @@
 // Small models placed by the game (not part of a place's model):
 //   waypoint: a round stone dais with a ring of runes and a glowing heart (drawn unlit: its colours are its light)
+//   chest, chest_open, crate, barrel, debris (what a crate or barrel leaves), door (2 m wide, hinged at x = -1), key
 // Writes assets/<name>.glb.
 // usage: node tools/build_props.mjs
 import { GLBWriter, f3dMaterial } from './glb.mjs';
@@ -37,4 +38,24 @@ class M { constructor() { this.P = []; this.N = []; this.C = []; this.I = []; }
   for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + Math.PI / 4; m.box(Math.cos(a) * 1.22, 0.12, Math.sin(a) * 1.22, 0.22, 0.45, 0.22, STONE); m.box(Math.cos(a) * 1.22, 0.57, Math.sin(a) * 1.22, 0.14, 0.06, 0.14, RUNE); }
   m.write('waypoint');
 }
-console.log('wrote assets/waypoint.glb');
+
+const WOOD = hex(0x6a4a2e), WOOD_D = hex(0x4a3220), IRON = hex(0x3a3836), GOLD = hex(0xc8a040), BRASS = hex(0xb08a3a);
+// a chest: a box with iron bands and a lock; open: its lid stands up at the back, gold inside
+function chest(open) {
+  const m = new M();
+  m.box(0, 0, 0, 0.9, 0.45, 0.55, WOOD);
+  for (const x of [-0.32, 0.32]) m.box(x, 0, 0, 0.06, 0.47, 0.57, IRON);
+  if (open) { m.box(0, 0.4, 0, 0.8, 0.06, 0.45, GOLD); m.box(0, 0.45, -0.3, 0.9, 0.42, 0.08, WOOD_D); for (const x of [-0.32, 0.32]) m.box(x, 0.45, -0.31, 0.06, 0.43, 0.1, IRON); }
+  else { m.box(0, 0.45, 0, 0.9, 0.16, 0.55, WOOD_D); for (const x of [-0.32, 0.32]) m.box(x, 0.45, 0, 0.06, 0.18, 0.57, IRON); m.box(0, 0.32, 0.28, 0.12, 0.14, 0.04, BRASS); }
+  return m;
+}
+chest(false).write('chest'); chest(true).write('chest_open');
+{ const m = new M(); m.box(0, 0, 0, 0.75, 0.7, 0.75, hex(0x8a6a44)); for (const y of [0.05, 0.6]) m.box(0, y, 0, 0.77, 0.06, 0.77, WOOD_D); m.box(0, 0.05, 0, 0.08, 0.6, 0.77, WOOD_D); m.write('crate'); }
+{ const m = new M(); m.side(0.3, 0, 0.85, 10, WOOD); m.band(0, 0.3, 0.85, 0.85, 10, WOOD_D, WOOD_D); for (const y of [0.12, 0.7]) m.side(0.315, y, y + 0.06, 10, IRON); m.write('barrel'); }
+{ const m = new M(); for (let k = 0; k < 7; k++) { const a = k * 2.4, r = 0.15 + (k % 3) * 0.12; m.box(Math.cos(a) * r, 0, Math.sin(a) * r, 0.5 - (k % 2) * 0.2, 0.05, 0.1, k % 2 ? WOOD : WOOD_D); } m.write('debris'); }
+// a door of planks with iron bands: 2 m wide along x from its hinge at x = -1, 2.6 m high
+{ const m = new M(); m.box(0, 0, 0, 2.0, 2.6, 0.14, hex(0x5a3e26)); for (const y of [0.4, 1.3, 2.2]) m.box(0, y, 0, 2.02, 0.12, 0.16, IRON); for (let k = -3; k <= 3; k++) m.box(k * 0.28, 0, 0, 0.03, 2.6, 0.15, WOOD_D); m.box(0.75, 1.2, 0.09, 0.1, 0.1, 0.05, BRASS);
+  m.P = m.P.map((v, i) => i % 3 === 0 ? v + 1.0 : v); m.write('door'); }
+// a key lying on the ground
+{ const m = new M(); m.box(0, 0, 0, 0.28, 0.03, 0.04, BRASS); m.box(-0.16, 0, 0, 0.09, 0.03, 0.09, BRASS); m.box(0.12, 0, 0.04, 0.03, 0.03, 0.06, BRASS); m.write('key'); }
+console.log('wrote assets/waypoint, chest, chest_open, crate, barrel, debris, door, key .glb');

@@ -60,12 +60,12 @@ function build(def, seed) {
   const under = def.kind !== 'outdoor';
   const S = makeScene(W, H, 8, under ? { ambient: [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] } : {});
   const { box, prism, poly, chunkAt, state, lights } = S;
-  const grid = new Uint8Array(W * H);                  // 1: blocked
-  const block = (cx, cz) => { if (cx >= 0 && cz >= 0 && cx < W && cz < H) grid[cz * W + cx] = 1; };
-  const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] === 1;
+  const grid = new Uint8Array(W * H);                  // 0 open; 1 blocked but low (one sees over it); 2 blocked and tall (sight stops)
+  const block = (cx, cz, v = 2) => { if (cx >= 0 && cz >= 0 && cx < W && cz < H) grid[cz * W + cx] = v; };
+  const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] !== 0;
   const wx = cx => cx - W / 2, wz = cz => cz - H / 2;
   const cxOf = x => Math.floor(x + W / 2), czOf = z => Math.floor(z + H / 2);
-  const out = { gates: [], spawns: [] };
+  const out = { gates: [], spawns: [], props: [] };   // props: { type: 0 door, 1 chest, 2 locked chest, 3 crate, 4 barrel, cx, cz, axis }
   const MAT = m => { state.mat = m; };
   function fire(x, y, z, big = 1) {
     state.emit = true;
@@ -76,7 +76,15 @@ function build(def, seed) {
   }
   function brazier(x, z) { MAT('plain'); prism(x, 0, z, 0.28, 0.2, 0.25, 6, STONE_DARK); prism(x, 0.25, z, 0.09, 0.09, 0.7, 6, IRON); prism(x, 0.95, z, 0.17, 0.36, 0.2, 8, IRON, { ao: 1.4 }); fire(x, 1.13, z); }
 
+  const taken = new Set();
+  const free1 = (cx, cz) => !blocked(cx, cz) && !taken.has(cz * W + cx);
+  function prop(type, cx, cz, axis = 0) { out.props.push({ type, cx, cz, axis }); taken.add(cz * W + cx); if (type === 0) taken.add(axis ? (cz + 1) * W + cx : cz * W + cx + 1); }
+  function chestAt(cx, cz) { prop(rnd() < 0.25 ? 2 : 1, cx, cz); }
+  function cluster(cx, cz) { for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (rnd() < 0.7 && free1(cx + dx, cz + dz)) prop(rnd() < 0.5 ? 3 : 4, cx + dx, cz + dz); }
   if (!under) outdoor(); else dungeon();
+  for (const q of out.props) { block(q.cx, q.cz, q.type === 0 ? 2 : 1); if (q.type === 0) block(q.cx + (q.axis ? 0 : 1), q.cz + (q.axis ? 1 : 0)); }   // (closed doors stop sight; chests, crates and barrels do not)
+  const propCell = new Set(out.props.flatMap(q => q.type === 0 ? [q.cz * W + q.cx, (q.cz + (q.axis ? 1 : 0)) * W + q.cx + (q.axis ? 0 : 1)] : [q.cz * W + q.cx]));
+  out.spawns = out.spawns.filter(([x, z]) => !propCell.has(czOf(z) * W + cxOf(x)));
 
   // ---------------------------------------------------------------- outdoor
   function outdoor() {
@@ -177,16 +185,16 @@ function build(def, seed) {
       if (blocked(cx, cz) || keepClear(cx, cz)) continue;
       made++;
       const x = wx(cx) + 0.5 + (rnd() - 0.5) * 0.4, z = wz(cz) + 0.5 + (rnd() - 0.5) * 0.4, r = rnd();
-      if (theme === 'field') { block(cx, cz); if (r < 0.4) tree(x, z, 0.9 + rnd() * 0.5); else if (r < 0.65) rockPile(x, z, 0.6); else { MAT('planks'); const along = rnd() < 0.5; for (let k = -1; k <= 1; k++) { const px = x + (along ? k : 0), pz = z + (along ? 0 : k); box(px, 0, pz, 0.12, 0.9, 0.12, BARK); if (k < 1) box(px + (along ? 0.5 : 0), 0.55, pz + (along ? 0 : 0.5), along ? 1.0 : 0.08, 0.08, along ? 0.08 : 1.0, hex(0x6a4e32)); } block(cx + (along ? 1 : 0), cz + (along ? 0 : 1)); block(cx - (along ? 1 : 0), cz - (along ? 0 : 1)); } }   // trees, stones, old fences
-      else if (theme === 'forest') { block(cx, cz); if (r < 0.7) tree(x, z, 0.9 + rnd() * 0.6); else if (r < 0.85) rockPile(x, z, 0.7); else { MAT('bark'); box(x, 0, z, 2.4, 0.4, 0.45, BARK, { ry: rnd() * 3 }); block(cx + 1, cz); } }
+      if (theme === 'field') { block(cx, cz, r < 0.4 ? 2 : 1); if (r < 0.4) tree(x, z, 0.9 + rnd() * 0.5); else if (r < 0.65) rockPile(x, z, 0.6); else { MAT('planks'); const along = rnd() < 0.5; for (let k = -1; k <= 1; k++) { const px = x + (along ? k : 0), pz = z + (along ? 0 : k); box(px, 0, pz, 0.12, 0.9, 0.12, BARK); if (k < 1) box(px + (along ? 0.5 : 0), 0.55, pz + (along ? 0 : 0.5), along ? 1.0 : 0.08, 0.08, along ? 0.08 : 1.0, hex(0x6a4e32)); } block(cx + (along ? 1 : 0), cz + (along ? 0 : 1), 1); block(cx - (along ? 1 : 0), cz - (along ? 0 : 1), 1); } }   // trees, stones, old fences (only trees stop sight)
+      else if (theme === 'forest') { block(cx, cz, r < 0.7 ? 2 : 1); if (r < 0.7) tree(x, z, 0.9 + rnd() * 0.6); else if (r < 0.85) rockPile(x, z, 0.7); else { MAT('bark'); box(x, 0, z, 2.4, 0.4, 0.45, BARK, { ry: rnd() * 3 }); block(cx + 1, cz, 1); } }
       else if (theme === 'mountain') { block(cx, cz); if (r < 0.45) { rockPile(x, z, 1 + rnd()); block(cx + 1, cz); block(cx, cz + 1); } else tree(x, z, 1 + rnd() * 0.5); }
-      else { block(cx, cz); if (r < 0.35) { const along = rnd() < 0.5 ? 'x' : 'z', len = 3 + Math.floor(rnd() * 5); ruinWall(x, z, len, along); for (let k = -Math.floor(len / 2); k <= Math.floor(len / 2); k++) block(along === 'x' ? cx + k : cx, along === 'z' ? cz + k : cz); }
+      else { block(cx, cz, r >= 0.55 && r < 0.75 ? 1 : 2); if (r < 0.35) { const along = rnd() < 0.5 ? 'x' : 'z', len = 3 + Math.floor(rnd() * 5); ruinWall(x, z, len, along); for (let k = -Math.floor(len / 2); k <= Math.floor(len / 2); k++) block(along === 'x' ? cx + k : cx, along === 'z' ? cz + k : cz); }
         else if (r < 0.55) { MAT('stonewall'); prism(x, 0, z, 0.38, 0.32, 1.5 + rnd() * 2.5, 8, mix(STONE, STONE_PALE, rnd())); }
         else if (r < 0.75) { MAT('stonewall'); box(x, 0, z, 0.62, 0.75, 0.16, mix(STONE_DARK, STONE_PALE, rnd()), { ry: (rnd() - 0.5) * 0.4 }); }
         else tree(x, z, 0.9); }
     }
     // braziers along the road
-    for (let cx = 8; cx < W - 8; cx += 14) for (let cz = 3; cz < H - 3; cz++) if (isRoad(cx, cz) && !isRoad(cx, cz - 2) && !blocked(cx, cz - 2)) { block(cx, cz - 2); brazier(wx(cx) + 0.5, wz(cz - 2) + 0.5); break; }
+    for (let cx = 8; cx < W - 8; cx += 14) for (let cz = 3; cz < H - 3; cz++) if (isRoad(cx, cz) && !isRoad(cx, cz - 2) && !blocked(cx, cz - 2)) { block(cx, cz - 2, 1); brazier(wx(cx) + 0.5, wz(cz - 2) + 0.5); break; }
     // ---- the ground
     const colour = (x, z, cx, cz) => {
       let c = theme === 'forest' ? mix(FOREST_A, FOREST_B, fbm(x * 0.25, z * 0.25)) : theme === 'mountain' ? mix(mix(GRASS_A, PALE_B, 0.35), GRASS_B, fbm(x * 0.2, z * 0.2)) : mix(GRASS_A, GRASS_B, fbm(x * 0.25, z * 0.25));
@@ -202,6 +210,16 @@ function build(def, seed) {
       poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(mix(c, colour(px, pz, cx, cz), 0.5), 0.92 + vnoise(px * 2, pz * 2) * 0.16)), [0, 1, 0], true);
     }
     MAT('plain');
+    for (let i = 0, made = 0; made < 3 + Math.floor(rnd() * 2) && i < 3000; i++) {   // chests, by trees and stones
+      const cx = 4 + Math.floor(rnd() * (W - 8)), cz = 4 + Math.floor(rnd() * (H - 8));
+      if (!free1(cx, cz) || keepClear(cx, cz) || !(blocked(cx - 1, cz) || blocked(cx + 1, cz) || blocked(cx, cz - 1))) continue;
+      chestAt(cx, cz); made++;
+    }
+    for (let i = 0, made = 0; made < 5 && i < 3000; i++) {                       // crates and barrels by the road
+      const cx = 4 + Math.floor(rnd() * (W - 8)), cz = 4 + Math.floor(rnd() * (H - 8));
+      if (!free1(cx, cz) || keepClear(cx, cz) || !(isRoad(cx + 2, cz) || isRoad(cx - 2, cz) || isRoad(cx, cz + 2))) continue;
+      cluster(cx, cz); made++;
+    }
     out.start = out.sides[ex_.east ? 'east' : Object.keys(ex_)[0]].arrive;
     if (def.wp) for (let r = 2; r < 12 && !out.wp; r++) for (let k = 0; k < 16 && !out.wp; k++) {
       const cx = hub[0] + Math.round(Math.cos(k / 16 * 6.283) * r), cz = hub[1] + Math.round(Math.sin(k / 16 * 6.283) * r);
@@ -217,7 +235,7 @@ function build(def, seed) {
 
   // ---------------------------------------------------------------- dungeons
   function dungeon() {
-    grid.fill(1);
+    grid.fill(2);
     const open = (cx, cz) => !blocked(cx, cz);
     const carve = (cx, cz) => { if (cx > 1 && cz > 1 && cx < W - 2 && cz < H - 2) grid[cz * W + cx] = 0; };
     const rooms = [];
@@ -237,10 +255,10 @@ function build(def, seed) {
     function deadEnd(x, z) { let d = Math.floor(rnd() * 4); for (let k = 0, len = 8 + Math.floor(rnd() * 14); k < len; k++) { if (rnd() < 0.25) d = (d + (rnd() < 0.5 ? 1 : 3)) % 4; x = Math.max(3, Math.min(W - 5, x + [1, 0, -1, 0][d])); z = Math.max(3, Math.min(H - 5, z + [0, 1, 0, -1][d])); wide(x, z); } }
     if (def.kind === 'cave' || def.kind === 'mine') {
       // cellular automata: noise, smoothed five times; the largest open region is kept
-      for (let cz = 2; cz < H - 2; cz++) for (let cx = 2; cx < W - 2; cx++) grid[cz * W + cx] = rnd() < 0.44 ? 1 : 0;
+      for (let cz = 2; cz < H - 2; cz++) for (let cx = 2; cx < W - 2; cx++) grid[cz * W + cx] = rnd() < 0.44 ? 2 : 0;
       for (let it = 0; it < 5; it++) {
         const g2 = grid.slice();
-        for (let cz = 2; cz < H - 2; cz++) for (let cx = 2; cx < W - 2; cx++) { let n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (blocked(cx + dx, cz + dz)) n++; g2[cz * W + cx] = n >= 5 ? 1 : 0; }
+        for (let cz = 2; cz < H - 2; cz++) for (let cx = 2; cx < W - 2; cx++) { let n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (blocked(cx + dx, cz + dz)) n++; g2[cz * W + cx] = n >= 5 ? 2 : 0; }
         grid.set(g2);
       }
     } else {
@@ -268,7 +286,7 @@ function build(def, seed) {
       while (q.length) { const c = q.pop(); n++; const cx = c % W, cz = (c / W) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (cz + dz) * W + cx + dx; if (!blocked(cx + dx, cz + dz) && reg[k] < 0) { reg[k] = id; q.push(k); } } }
       if (n > bestN) { bestN = n; best = id; } id++;
     }
-    for (let i = 0; i < W * H; i++) if (!grid[i] && reg[i] !== best) grid[i] = 1;
+    for (let i = 0; i < W * H; i++) if (!grid[i] && reg[i] !== best) grid[i] = 2;
     // stairs: up near the east, down at the far end (walking distance)
     let up = -1; for (let i = 0; i < W * H; i++) if (!grid[i] && (up < 0 || (i % W) - ((i / W) | 0) * 0.2 > (up % W) - ((up / W) | 0) * 0.2)) up = i;
     // a 3x3 open patch is wanted for each stair: move inward to one
@@ -315,23 +333,46 @@ function build(def, seed) {
       for (let k = 0; k < n; k++) {
         const px = r.x + 2 + Math.floor(rnd() * Math.max(1, r.w - 4)), pz = r.z + 2 + Math.floor(rnd() * Math.max(1, r.h - 4));
         if (!decor(px, pz) || !decor(px + 1, pz)) continue;
-        block(px, pz); block(px + 1, pz);
+        block(px, pz, 1); block(px + 1, pz, 1);
         const x = wx(px) + 1, z = wz(pz) + 0.5;
         MAT('stonewall'); box(x, 0, z, 2.0, 0.7, 0.9, mix(STONE_DARK, STONE, rnd()), { top: STONE_PALE }); box(x, 0.7, z, 2.1, 0.12, 1.0, STONE_PALE);   // a sarcophagus
       }
-      if (rnd() < 0.6) { const px = r.cx, pz = r.cz; if (decor(px, pz)) { block(px, pz); brazier(wx(px) + 0.5, wz(pz) + 0.5); } }
+      if (rnd() < 0.6) { const px = r.cx, pz = r.cz; if (decor(px, pz)) { block(px, pz, 1); brazier(wx(px) + 0.5, wz(pz) + 0.5); } }
       MAT('plain');
       for (let k = 0; k < 4; k++) { const px = r.x + Math.floor(rnd() * r.w), pz = r.z + Math.floor(rnd() * r.h); if (!blocked(px, pz)) { const x = wx(px) + rnd(), z = wz(pz) + rnd(); box(x, 0, z, 0.32, 0.08, 0.08, BONE, { ry: rnd() * 3 }); box(x + 0.1, 0, z + 0.06, 0.13, 0.12, 0.13, BONE); } }
     } else {
       for (let k = 0; k < (W * H) / 40; k++) {                                    // stalagmites, ice spikes
         const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4));
         if (!decor(cx, cz)) continue;
-        block(cx, cz);
+        block(cx, cz, def.kind === 'mine' ? 1 : 2);   // (a stalagmite stops sight; a mine's timbers do not)
         const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
         if (def.kind === 'mine') { MAT('planks'); box(x - 0.45, 0, z, 0.22, 2.4, 0.22, hex(0x5a3e26)); box(x + 0.45, 0, z, 0.22, 2.4, 0.22, hex(0x5a3e26)); box(x, 2.4, z, 1.3, 0.22, 0.26, hex(0x6a4a2e)); if (rnd() < 0.3) fire(x, 1.6, z + 0.2, 0.4); }   // timber supports, a lantern
         else { MAT('rock'); prism(x, 0, z, 0.35 + rnd() * 0.2, 0.05, 1.0 + rnd() * 1.6, 6, mix(ROCK_DARK, ROCK, rnd())); }
       }
-      for (let k = 0; k < (W * H) / 260; k++) { const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4)); if (decor(cx, cz)) { block(cx, cz); brazier(wx(cx) + 0.5, wz(cz) + 0.5); } }
+      for (let k = 0; k < (W * H) / 260; k++) { const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4)); if (decor(cx, cz)) { block(cx, cz, 1); brazier(wx(cx) + 0.5, wz(cz) + 0.5); } }
+    }
+    // ---- props (their cells are blocked once everything is built: the floor runs under them)
+    const nearStairs = (cx, cz) => Math.hypot(cx - cell(upR)[0], cz - cell(upR)[1]) < 4 || Math.hypot(cx - cell(down)[0], cz - cell(down)[1]) < 4;
+    if (!cave) for (const r of rooms) {
+      // the openings of each side: a run of exactly two open cells between walls, the corridor going on beyond
+      const sides = [[r.x, r.z - 1, 1, 0, 0, -1], [r.x, r.z + r.h, 1, 0, 0, 1], [r.x - 1, r.z, 0, 1, -1, 0], [r.x + r.w, r.z, 0, 1, 1, 0]];
+      for (const [sx, sz, dx, dz, ox, oz] of sides) {
+        const len = dx ? r.w : r.h;
+        for (let k = 0; k < len - 1; k++) {
+          const ax = sx + dx * k, az = sz + dz * k, bx = ax + dx, bz = az + dz;
+          if (!free1(ax, az) || !free1(bx, bz) || !blocked(ax - dx, az - dz) || !blocked(bx + dx, bz + dz)) continue;
+          if (blocked(ax + ox, az + oz) || blocked(bx + ox, bz + oz) || nearStairs(ax, az) || rnd() > 0.6) continue;
+          prop(0, ax, az, dx ? 0 : 1); k++;
+        }
+      }
+      if (rnd() < 0.45) {                                                        // a chest against the north wall
+        const cx = r.x + 1 + Math.floor(rnd() * Math.max(1, r.w - 2)), cz = r.z;
+        if (free1(cx, cz) && blocked(cx, cz - 1) && !nearStairs(cx, cz)) chestAt(cx, cz);
+      }
+      if (rnd() < 0.5) { const [cx, cz] = rnd() < 0.5 ? [r.x, r.z + r.h - 2] : [r.x + r.w - 2, r.z + r.h - 2]; if (!nearStairs(cx, cz)) cluster(cx, cz); }
+    } else {
+      for (let k = 0; k < (W * H) / 650; k++) { const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6)); if (free1(cx, cz) && roomy(cz * W + cx) && !nearStairs(cx, cz)) chestAt(cx, cz); }
+      for (let k = 0; k < (W * H) / (def.kind === 'mine' ? 220 : 500); k++) { const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6)); if (free1(cx, cz) && roomy(cz * W + cx) && !nearStairs(cx, cz)) cluster(cx, cz); }
     }
     // ---- the stairs: up (steps rising to the north) and down (a dark well with steps)
     const [ux, uz] = ctr(upR), [dx, dz] = ctr(down);
@@ -363,7 +404,7 @@ function build(def, seed) {
   }
 
   const stats = S.writeTextured(`assets/a1_${def.id}.glb`, `a1${def.id}`, `a1${def.id}`);
-  console.log(`${def.id}: ${stats.chunks} chunks, ${stats.tris} tris, ${lights.length} lights, ${out.spawns.length} spawns`);
+  console.log(`${def.id}: ${stats.chunks} chunks, ${stats.tris} tris, ${lights.length} lights, ${out.spawns.length} spawns, ${out.props.filter(q => !q.type).length} doors, ${out.props.filter(q => q.type === 1 || q.type === 2).length} chests, ${out.props.filter(q => q.type > 2).length} crates and barrels`);
   return { ...out, grid, lights };
 }
 
@@ -400,6 +441,7 @@ for (const a of AREAS) {
   h += `static const uint8_t ${P}_grid[${a.W * a.H}] = {${Array.from(b.grid).join(',')}};\n`;
   h += `static const float ${P}_lights[${Math.max(1, b.lights.length)}][3] = {${b.lights.map(l => `{${l.map(f).join(', ')}}`).join(', ') || '{0, 0, 0}'}};\n`;
   h += `static const float ${P}_spawns[${b.spawns.length}][2] = {${b.spawns.map(s => `{${s.map(f).join(', ')}}`).join(', ')}};\n`;
+  h += `static const PropDef ${P}_props[${Math.max(1, b.props.length)}] = {${b.props.map(q => `{${q.type}, ${q.axis}, ${q.cx}, ${q.cz}}`).join(', ') || '{0}'}};\n`;
 }
 h += '\n// the places of Act 1 (the town and the Graveyard are made in areas_init)\nstatic void act1_init(Area *areas) {\n';
 for (const a of AREAS) {
@@ -413,6 +455,7 @@ for (const a of AREAS) {
   }
   h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a1_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = a1_${a.id}_grid,\n`;
   h += `    .nLights = ${b.lights.length}, .lights = a1_${a.id}_lights, .nSpawns = ${b.spawns.length}, .spawns = a1_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
+  h += `    .nProps = ${b.props.length}, .props = a1_${a.id}_props,\n`;
   h += `    .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
 }
 // the Graveyard's ways out to Act 1

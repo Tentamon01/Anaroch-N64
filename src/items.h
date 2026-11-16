@@ -26,7 +26,7 @@ enum { STAT_HP, STAT_STR, STAT_DEF, STAT_DEX, STAT_ENE, STAT_COUNT };
 #define BAG_ROWS 4
 #define BAG_SIZE (BAG_COLS * BAG_ROWS)   // at most this many pieces (all 1x1)
 #define BELT_SIZE 4                      // one potion or scroll in each slot
-enum { KIND_GEAR, KIND_POTION, KIND_SCROLL };   // what an Item is (potions and scrolls use no base and no affixes)
+enum { KIND_GEAR, KIND_POTION, KIND_SCROLL, KIND_KEY };   // (a key opens one locked chest)   // what an Item is (potions and scrolls use no base and no affixes)
 enum { SCROLL_PORTAL, SCROLL_IDENTIFY };        // the `base` of a scroll
 
 typedef struct { uint8_t key; int16_t value; } Mod;
@@ -91,7 +91,8 @@ extern const char *const slot_names[SLOT_COUNT];
 extern const char slot_letters[SLOT_COUNT];
 
 Item item_make_potion(void);            // healing (red)
-Item item_make_stamina_potion(void);    // Stamina (green)
+Item item_make_stamina_potion(void);
+Item item_make_key(void);    // Stamina (green)
 Item item_make_scroll(int which);        // SCROLL_*
 void item_size(const Item *it, int *w, int *h);      // cells it covers in the bag
 int  bag_at(int x, int y);                           // the bag index of the piece covering this cell, -1 if none

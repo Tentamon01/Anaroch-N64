@@ -30,6 +30,7 @@ int item_req(const Item *it) { if (it->kind != KIND_GEAR) return 0; return it->r
 const char *item_base_name(const Item *it) {
   if (it->kind == KIND_POTION) return it->base ? "Stamina Potion" : "Healing Potion";
   if (it->kind == KIND_SCROLL) return it->base == SCROLL_PORTAL ? "Scroll of Town Portal" : "Scroll of Identify";
+  if (it->kind == KIND_KEY) return "Key";
   if (it->rarity == RAR_UNIQUE && !it->ident) {                // its plain base until identified
     const Unique *u = &uniques[it->base];
     int t = 0; while (t + 1 < TIER_COUNT && tier_levels[t + 1] <= u->level) t++;
@@ -85,6 +86,7 @@ int item_style(const Item *it) {
   static const int styles[RAR_COUNT] = {FS_GREY, FS_WHITE, FS_BLUE, FS_YELLOW, FS_ORANGE};
   if (it->kind == KIND_POTION) return it->base ? FS_GREEN : FS_RED;
   if (it->kind == KIND_SCROLL) return FS_WHITE;
+  if (it->kind == KIND_KEY) return FS_GOLD;
   return styles[it->rarity];
 }
 
@@ -318,6 +320,7 @@ Item item_make_potion(void) {
   it.used = 1; it.kind = KIND_POTION; it.rarity = RAR_NORMAL; it.prefix = it.suffix = 0xFF; it.ident = 1;
   return it;
 }
+Item item_make_key(void) { Item it = item_make_potion(); it.kind = KIND_KEY; it.base = 0; return it; }
 Item item_make_stamina_potion(void) { Item it = item_make_potion(); it.base = 1; return it; }
 Item item_make_scroll(int which) {
   Item it = item_make_potion();

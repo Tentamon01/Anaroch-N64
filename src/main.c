@@ -52,11 +52,17 @@
 static const resolution_t resMid = { .width = 512, .height = 384, .interlaced = INTERLACE_HALF };
 #define DISPLAY_RES resMid                          // a step between 320x240 and 640x480
 #endif
+#ifndef FPS_LIMIT
+#define FPS_LIMIT 30
+#endif
 #ifndef DISPLAY_RES
 #ifdef LOWRES
 #define DISPLAY_RES RESOLUTION_320x240              // fits a plain 4 MB console
 #else
-#define DISPLAY_RES RESOLUTION_640x480              // sharp, but the frame buffers need the Expansion Pak
+// sharp, but the frame buffers need the Expansion Pak. Interlaced: the TV shows the odd lines, then the even ones.
+// libdragon's own 640x480 may change frames between the two, and anything moving then shows a comb of stripes;
+// swapping only on whole pairs keeps both halves of a picture together (the game runs at 30 frames: one per pair)
+#define DISPLAY_RES ((resolution_t){ .width = 640, .height = 480, .interlaced = INTERLACE_FULL })
 #endif
 #endif
 #ifndef DISPLAY_FILTER
@@ -81,7 +87,10 @@ static const resolution_t resMid = { .width = 512, .height = 384, .interlaced = 
 // font styles
 
 // ---------------------------------------------------------------- the places of the game
-typedef struct { float x0, z0, x1, z1; int dest; float ax, az, arot; } Gate;   // walking into the box leaves for `dest`
+typedef struct { float x0, z0, x1, z1; int dest; float ax, az, arot; } Gate;
+// a door (two cells along x, or along z when axis is 1), a chest (locked: type 2), a crate, a barrel: by cell
+enum { PROP_DOOR, PROP_CHEST, PROP_CHEST_LOCKED, PROP_CRATE, PROP_BARREL };
+typedef struct PropDef { uint8_t type, axis, cx, cz; } PropDef;   // walking into the box leaves for `dest`
 typedef struct {
   const char *name, *song;
   int w, h; const uint8_t *grid;
@@ -93,6 +102,7 @@ typedef struct {
   uint8_t lvl0, lvl1;          // the levels of its monsters
   uint8_t dark;                // underground: no moon, no weather, black fog
   uint8_t hasWp, hasBoss;      // a waypoint here (at wp); the act's boss waits here (at boss)
+  int nProps; const struct PropDef *props;   // its doors, chests, crates and barrels (by cell)
   float wp[2], boss[2];
   T3DModel *model;
 } Area;
@@ -128,9 +138,10 @@ static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ?
 static float frand(void) { return (float)(rand() & 0xFFFF) / 65535.0f; }
 static float wrap_angle(float a) { while (a > T3D_PI) a -= 2 * T3D_PI; while (a < -T3D_PI) a += 2 * T3D_PI; return a; }
 
+static uint8_t curGrid[96 * 96];   // the place's collision grid, copied when it is loaded: doors open, crates break
 static bool solid_cell(int cx, int cz) {
   if (cx < 0 || cz < 0 || cx >= A->w || cz >= A->h) return true;
-  return A->grid[cz * A->w + cx] != 0;
+  return curGrid[cz * A->w + cx] != 0;
 }
 static bool solid_at(float x, float z, float r) {
   for (int i = 0; i < 4; i++) {
@@ -561,6 +572,7 @@ static float areaBanner = 0;       // the name of the place, shown for a few sec
 static int loadedArea = -1;
 static void ground_cache_reset(void);
 static void gore_clear(void);
+static void props_load(void);
 static void area_load(int id) {
   if (loadedArea == id) return;
   rspq_wait();                                         // (the last frames may still draw the old one)
@@ -570,6 +582,8 @@ static void area_load(int id) {
     t3d_model_free(areas[loadedArea].model); areas[loadedArea].model = NULL;
   }
   ground_cache_reset();
+  assertf(areas[id].w * areas[id].h <= (int)sizeof curGrid, "place too big for the grid");
+  memcpy(curGrid, areas[id].grid, areas[id].w * areas[id].h);
   areas[id].model = t3d_model_load(areas[id].file);
   T3DModelIter it = t3d_model_iter_create(areas[id].model, T3D_CHUNK_TYPE_OBJECT);
   while (t3d_model_iter_next(&it)) {
@@ -603,6 +617,7 @@ static void enter_area(int id, float x, float z, float rot) {
   skills_reset();
   merc_place();
   gore_clear();
+  props_load();
   weather_roll(id);
   if (id == AREA_TOWN) P.stamina = P.maxStamina;        // a rest in town fills Stamina (the original's rule)
   camSnap = true; areaBanner = 3.0f;
@@ -629,6 +644,9 @@ static void new_game(void) {
 #endif
 #ifdef TEST_ARMOR
   P.equip[SLOT_CHEST] = item_make_normal(TEST_ARMOR * BASES_PER_TIER + FAMILY_COUNT + 1); stats_recalc(); sync_hero();   // test: body armor of this tier
+#endif
+#ifdef PROP_TEST
+  { Item k = item_make_key(); bag_add(&k); bag_add(&k); }   // test: keys for the locked chests
 #endif
 #ifdef START_AREA
   enter_area(START_AREA, areas[START_AREA].start[0], areas[START_AREA].start[1], T3D_PI);   // test: start in this place (AREA_...)
@@ -699,6 +717,7 @@ static void ghoul_killed(Actor *g) {
   if (frand() < 0.03f) { Item pot = item_make_stamina_potion(); drop_item(&pot, g->x, g->z); }
   if (frand() < (g->champion ? 0.12f : 0.02f)) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, g->x, g->z); }
   if (frand() < TOME_CHANCE * (g->champion ? 10 : 1)) drop_spawn(DROP_TOME, 1, g->x, g->z);
+  if (frand() < (g->champion ? 0.12f : 0.02f)) { Item k = item_make_key(); drop_item(&k, g->x, g->z); }
   Item it;
   int src = g->champion ? SRC_CHAMPION : SRC_NORMAL;
   if (item_roll_drop(&it, g->level, src, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x, g->z);
@@ -1268,6 +1287,87 @@ static void trav_talk(void) {
   else say("The roads beyond are death for now.", "Silence what stirs under the Ruined Abbey first.");
 }
 
+// ---------------------------------------------------------------- doors, chests, crates and barrels
+// Made fresh each time the hero comes to a place. A door opens with the pick-up button (and stays open); a chest
+// too: often something in it, now and then nothing; a locked one takes a key from the bag and always pays. Crates
+// and barrels break when struck, now and then with a little in them.
+#define MAX_PROPS 96
+typedef struct { uint8_t type, axis, open; uint8_t cx, cz; float x, z; } Prop;
+static Prop props[MAX_PROPS];
+static int nProps;
+static T3DMat4FP *propMat;          // [MAX_PROPS * FB_COUNT]
+static void prop_matrix(Prop *p) {
+  float x = p->x, z = p->z, rot = 0;
+  if (p->type == PROP_DOOR) {                           // hinged at its first cell's edge, along x (or z); open: swung a quarter round
+    x = p->cx - A->w / 2.0f + (p->axis ? 0.5f : 0); z = p->cz - A->h / 2.0f + (p->axis ? 0 : 0.5f);
+    rot = (p->axis ? T3D_PI / 2 : 0) + (p->open ? T3D_PI / 2 : 0);
+  }
+  for (int f = 0; f < FB_COUNT; f++) t3d_mat4fp_from_srt_euler(&propMat[(p - props) * FB_COUNT + f], (float[3]){1, 1, 1}, (float[3]){0, rot, 0}, (float[3]){x * U, 0, z * U});
+}
+static void props_load(void) {
+  nProps = A->nProps < MAX_PROPS ? A->nProps : MAX_PROPS;
+  for (int i = 0; i < nProps; i++) {
+    const PropDef *d = &A->props[i]; Prop *p = &props[i];
+    p->type = d->type; p->axis = d->axis; p->open = 0; p->cx = d->cx; p->cz = d->cz;
+    p->x = d->cx - A->w / 2.0f + 0.5f + (d->type == PROP_DOOR && !d->axis ? 0.5f : 0); p->z = d->cz - A->h / 2.0f + 0.5f + (d->type == PROP_DOOR && d->axis ? 0.5f : 0);
+    prop_matrix(p);
+  }
+}
+static void prop_free_cells(Prop *p) {
+  curGrid[p->cz * A->w + p->cx] = 0;
+  if (p->type == PROP_DOOR) curGrid[(p->cz + (p->axis ? 1 : 0)) * A->w + p->cx + (p->axis ? 0 : 1)] = 0;
+}
+// what a chest gives: the monster level of the place; a locked one more and surely
+static void chest_loot(Prop *p) {
+  int lvl = A->lvl1, locked = p->type == PROP_CHEST_LOCKED;
+  if (!locked && frand() < 0.3f) return;                // nothing in it
+  float x = p->x, z = p->z + 0.8f;
+  Item it;
+  if (frand() < (locked ? 1.0f : 0.6f)) drop_spawn(DROP_GOLD, (20 + lvl * 12) * (locked ? 3 : 1) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, x - 0.4f, z);
+  for (int k = 0; k < (locked ? 2 : 1); k++) if (item_roll_drop(&it, lvl, locked || frand() < 0.5f ? SRC_CHAMPION : SRC_NORMAL, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, x + (k ? 0.5f : 0.1f), z + 0.2f * k);
+  if (frand() < 0.3f) { Item pot = frand() < 0.7f ? item_make_potion() : item_make_stamina_potion(); drop_item(&pot, x + 0.5f, z - 0.2f); }
+  if (frand() < 0.12f) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, x - 0.3f, z + 0.3f); }
+}
+static int key_in_bag(void) { for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used && P.bag[i].kind == KIND_KEY) return i; return -1; }
+// the door or chest the pick-up button would open now (-1: none)
+static int prop_near(void) {
+  int best = -1; float bd = 1.8f * 1.8f;
+  for (int i = 0; i < nProps; i++) {
+    Prop *p = &props[i];
+    if (p->open || (p->type != PROP_DOOR && p->type != PROP_CHEST && p->type != PROP_CHEST_LOCKED)) continue;
+    float dx = p->x - hero.x, dz = p->z - hero.z, d = dx * dx + dz * dz;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+static void say(const char *a, const char *b);
+static void prop_use(int i) {
+  Prop *p = &props[i];
+  if (p->type == PROP_CHEST_LOCKED) {
+    int k = key_in_bag();
+    if (k < 0) { say("LOCKED", "A key would open it"); sfx_play(SFX_CRIT1, 0.3f); return; }
+    bag_remove(k);
+  }
+  p->open = 1;
+  if (p->type == PROP_DOOR) { prop_free_cells(p); sfx_play(SFX_HIT1, 0.5f); }
+  else { chest_loot(p); sfx_play(SFX_COIN, 0.6f); }
+  prop_matrix(p);
+}
+// a blow lands in front of the hero: crates and barrels in reach break
+static void props_struck(float fx, float fz, float reach) {
+  for (int i = 0; i < nProps; i++) {
+    Prop *p = &props[i];
+    if (p->open || (p->type != PROP_CRATE && p->type != PROP_BARREL)) continue;
+    float dx = p->x - hero.x, dz = p->z - hero.z, d = sqrtf(dx * dx + dz * dz);
+    if (d > reach + 0.5f || (dx * fx + dz * fz) / (d + 0.001f) < 0.2f) continue;
+    p->open = 1; prop_free_cells(p); prop_matrix(p);
+    sfx_play(SFX_HIT2, 0.6f);
+    parts_burst(p->x, 0.5f, p->z, 12, 2.5f, 1.2f, 0.5f, 0.12f, RGBA32(150, 110, 70, 255), RGBA32(90, 60, 40, 0), 9.0f);
+    if (frand() < 0.2f) drop_spawn(DROP_GOLD, 5 + A->lvl1 * 4, p->x, p->z + 0.5f);
+    else if (frand() < 0.1f) { Item pot = item_make_potion(); drop_item(&pot, p->x, p->z + 0.5f); }
+  }
+}
+
 // drink from the chosen belt slot
 static int pendingIdentify = -1;   // a Scroll of Identify read from this belt slot: the bag opens to choose the piece
 static void belt_drink(void) {
@@ -1381,6 +1481,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
           if (d < P.reach + 0.3f && (dx * fx + dz * fz) / (d + 0.001f) > 0.2f) { bool crit; hero_strike(g, &crit); landed = true; anyCrit |= crit; }
         }
         if (landed) strike_feedback(anyCrit);
+        props_struck(fx, fz, P.reach);
       }
     }
     // chain a new swing late in the animation, and cancel into movement after the blow
@@ -1413,6 +1514,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
 
   // gold is picked up by walking over it; gear, potions and Tomes with the pick-up button (the nearest one in reach)
   if (merc_offer() && act_in(pressed, ACT_PICKUP)) merc_hire();
+  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && prop_near() >= 0) prop_use(prop_near());
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && wp_near(1.3f) && (P.waypoints & (1u << areaId))) wp_open();
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && trav_near()) trav_talk();
   nearDrop = -1;
@@ -1476,12 +1578,15 @@ static int animParity;     // which half of the ghouls animates this frame
 #define LOSE 16.0f
 #define LOSE_TIME 4.0f
 #define CALL_RANGE 6.0f
+// sight: stopped by anything taller than a man between the two (walls, closed doors, trees, crypts: 2 in the grid);
+// graves, crates and chests (1) are seen over
 static bool clear_line(float x0, float z0, float x1, float z1) {
   float dx = x1 - x0, dz = z1 - z0, d = sqrtf(dx * dx + dz * dz);
-  int n = (int)(d * 3), blocked = 0;
+  int n = (int)(d * 3);
   for (int k = 1; k < n; k++) {
     float f = (float)k / n;
-    if (solid_cell((int)floorf(x0 + dx * f + A->w / 2), (int)floorf(z0 + dz * f + A->h / 2))) { if (++blocked > 4) return false; }
+    int cx = (int)floorf(x0 + dx * f + A->w / 2), cz = (int)floorf(z0 + dz * f + A->h / 2);
+    if (cx < 0 || cz < 0 || cx >= A->w || cz >= A->h || curGrid[cz * A->w + cx] == 2) return false;
   }
   return true;
 }
@@ -1636,13 +1741,18 @@ static void ghoul_update(Actor *g, float dt) {
 // ---------------------------------------------------------------- the characters' pictures (tools/build_sprites.mjs)
 // one sheet per animation: a row per direction (0 = facing the camera), a column per frame
 enum { SA_IDLE, SA_MOVE, SA_ATTACK, SA_HIT, SA_DEATH, SA_COUNT };
-typedef struct { int frames; float secs; int loop, cw, ch, x0, y0; } SprAnim;   // (cells cropped from the full frame)
-typedef struct { sprite_t *sheet[SA_COUNT]; SprAnim anim[SA_COUNT]; int w, h, ay; } SprChar;
+typedef struct { int frames; float secs; int loop; } SprAnim;
+typedef struct { int cw, ch, x0, y0; } SprCell;   // a direction's cell: its size, where it sits in the full frame
+// a character's pictures: a sheet per animation and direction (each cropped to what its frames fill: memory is short)
+typedef struct { sprite_t *sheet[SA_COUNT][SPR_DIRS]; SprAnim anim[SA_COUNT]; SprCell cell[SA_COUNT][SPR_DIRS]; int w, h, ay; } SprChar;
 static SprChar sprHero, sprGhoul, sprMerc, sprSkel, sprTrav;
-static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta) {
-  const SprAnim *m = meta;
+static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta, const void *cells) {
+  const SprAnim *m = meta; const SprCell (*cl)[SPR_DIRS] = cells;
   c->w = w; c->h = h; c->ay = ay;
-  for (int i = 0; i < SA_COUNT; i++) { char f[48]; snprintf(f, sizeof f, "rom:/spr_%s_%d.sprite", name, i); c->sheet[i] = sprite_load(f); c->anim[i] = m[i]; }
+  for (int i = 0; i < SA_COUNT; i++) {
+    c->anim[i] = m[i];
+    for (int d = 0; d < SPR_DIRS; d++) { char f[48]; snprintf(f, sizeof f, "rom:/spr_%s_%d_%d.sprite", name, i, d); c->sheet[i][d] = sprite_load(f); c->cell[i][d] = cl[i][d]; }
+  }
 }
 // which picture an actor shows now
 static void spr_pick(const SprChar *c, const Actor *a, float atkFrac, int *anim, int *frame) {
@@ -1674,9 +1784,9 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
   // in front of or behind the world: the whole picture at the depth of its feet, a little toward the camera
   float z = (p0.v[2] + 1) * 0.5f - SPR_Z_BIAS;
   rdpq_mode_zoverride(true, clampf(z, 0, 1), 0);
-  const SprAnim *A_ = &c->anim[anim];
-  rdpq_sprite_blit(c->sheet[anim], p0.v[0] + (A_->x0 - c->w * 0.5f) * sc, p0.v[1] + (A_->y0 - c->ay) * sc, &(rdpq_blitparms_t){
-    .s0 = frame * A_->cw, .t0 = dir * A_->ch, .width = A_->cw, .height = A_->ch, .scale_x = sc, .scale_y = sc });
+  const SprCell *C_ = &c->cell[anim][dir];
+  rdpq_sprite_blit(c->sheet[anim][dir], p0.v[0] + (C_->x0 - c->w * 0.5f) * sc, p0.v[1] + (C_->y0 - c->ay) * sc, &(rdpq_blitparms_t){
+    .s0 = frame * C_->cw, .t0 = 0, .width = C_->cw, .height = C_->ch, .scale_x = sc, .scale_y = sc });
 }
 
 // ---------------------------------------------------------------- the mercenary
@@ -1806,9 +1916,9 @@ static void hero_spr_look(void) {
   if (want == heroSprLook) return;
   static const char *const names[4] = {"hero", "hero_l1", "hero_l2", "hero_l3"};
   rspq_wait();
-  for (int i = 0; i < SA_COUNT; i++) sprite_free(sprHero.sheet[i]);
+  for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprHero.sheet[i][d]);
   heroSprLook = want;
-  spr_load(&sprHero, names[want], SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim);
+  spr_load(&sprHero, names[want], SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim, spr_hero_cell);
 }
 
 // keep everybody from standing inside each other
@@ -1848,6 +1958,7 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 #endif
   return;
 #endif
+  if (prop_near() >= 0 && fmodf(t, 0.5f) < 0.05f) { pressed->a = 1; return; }   // opens the doors and chests it passes
 #ifdef AUTOPLAY_DIRS
   // stick test: right, left, up, down for 2.5 s each (label drawn on screen)
   static const int8_t sticks[4][2] = {{80, 0}, {-80, 0}, {0, 80}, {0, -80}};
@@ -1964,7 +2075,7 @@ int main(void) {
   dfs_init(DFS_DEFAULT_LOCATION);
 
   display_init(DISPLAY_RES, DEPTH_16_BPP, FB_COUNT, GAMMA_NONE, DISPLAY_FILTER);
-  display_set_fps_limit(30); // steady 30 like most N64 games
+  display_set_fps_limit(FPS_LIMIT); // steady 30 like most N64 games (a 60 Hz TV shows 30 or 60 evenly; 45 or 50 would judder)
   rdpq_init();
   joypad_init();
   audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
@@ -2023,18 +2134,23 @@ int main(void) {
   areaId = AREA_TOWN; A = &areas[AREA_TOWN];
   for (int k = 0; k < 24 && solid_at(mercPost[0], mercPost[1], 0.4f); k++) { mercPost[0] += 0.5f * ((k & 1) ? 1 : -1) * (k / 2 + 1); }
 
-  spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim);
-  spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim);
-  spr_load(&sprSkel, "skel", SPR_SKEL_W, SPR_SKEL_H, SPR_SKEL_ANCHOR_Y, spr_skel_anim);
+  spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim, spr_hero_cell);
+  spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim, spr_ghoul_cell);
+  spr_load(&sprSkel, "skel", SPR_SKEL_W, SPR_SKEL_H, SPR_SKEL_ANCHOR_Y, spr_skel_anim, spr_skel_cell);
 #ifndef NO_MERC_SPR
-  spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim);
+  spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim, spr_merc_cell);
 #endif
   heroModel = mHero;
   for (int i = 0; i < MAX_EARROWS; i++) earrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   goreMat = malloc_uncached(sizeof(T3DMat4FP) * MAX_GORE * FB_COUNT);
   T3DMat4FP *wpMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  propMat = malloc_uncached(sizeof(T3DMat4FP) * MAX_PROPS * FB_COUNT);
+  enum { PM_DOOR, PM_CHEST, PM_CHEST_OPEN, PM_CRATE, PM_BARREL, PM_DEBRIS, PM_KEY, PM_COUNT };
+  static const char *const propFiles[PM_COUNT] = {"door", "chest", "chest_open", "crate", "barrel", "debris", "key"};
+  rspq_block_t *dplProp[PM_COUNT];
+  for (int k = 0; k < PM_COUNT; k++) { char fn[32]; snprintf(fn, sizeof fn, "rom:/%s.t3dm", propFiles[k]); T3DModel *pm = t3d_model_load(fn); rspq_block_begin(); t3d_model_draw(pm); dplProp[k] = rspq_block_end(); }
   rspq_block_t *dplWaypoint; { T3DModel *wm = t3d_model_load("rom:/waypoint.t3dm"); rspq_block_begin(); t3d_model_draw(wm); dplWaypoint = rspq_block_end(); }
-  spr_load(&sprTrav, "trav", SPR_TRAV_W, SPR_TRAV_H, SPR_TRAV_ANCHOR_Y, spr_trav_anim);
+  spr_load(&sprTrav, "trav", SPR_TRAV_W, SPR_TRAV_H, SPR_TRAV_ANCHOR_Y, spr_trav_anim, spr_trav_cell);
   {   // the town's waypoint and the traveler: on free ground near where the hero starts
     A = &areas[AREA_TOWN];
     float wx = areas[AREA_TOWN].start[0] - 3.5f, wz = areas[AREA_TOWN].start[1] + 3.0f;
@@ -2091,6 +2207,9 @@ int main(void) {
     fb = (fb + 1) % FB_COUNT;
     float now = (float)get_ticks_us() / 1e6f;
     float realDt = clampf(now - lastTime, 0, 0.1f);
+    // in whole frames: the TV shows each frame for exactly two fields, so the world must move by exactly one frame's
+    // worth each time (the measured time wobbles by a few milliseconds and the camera and walkers judder with it)
+    { float q = roundf(realDt * FPS_LIMIT); realDt = (q < 1 ? 1 : q) / FPS_LIMIT; }
     lastTime = now; time += realDt;
 
     mixer_try_play();
@@ -2401,7 +2520,8 @@ int main(void) {
       Drop *d = &drops[i];
       if (!d->on || !ON_SCREEN(d->x, d->z)) continue;
       t3d_matrix_push(&d->mat[fb]);
-      if (d->type == DROP_ITEM && d->item.kind == KIND_POTION) rspq_block_run(dplPotion);
+      if (d->type == DROP_ITEM && d->item.kind == KIND_KEY) rspq_block_run(dplProp[PM_KEY]);
+      else if (d->type == DROP_ITEM && d->item.kind == KIND_POTION) rspq_block_run(dplPotion);
       else if (d->type == DROP_ITEM && d->item.kind == KIND_SCROLL) {
         rdpq_set_prim_color(RGBA32(235, 220, 180, 255));
         rspq_block_run(dplItem[M_SCROLL]);
@@ -2424,6 +2544,16 @@ int main(void) {
     }
     rdpq_set_prim_color(RGBA32(200, 190, 170, 255));
     for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on) { t3d_matrix_push(&earrows[i].mat[fb]); rspq_block_run(dplItem[M_ARROW]); t3d_matrix_pop(1); }
+    // doors, chests, crates and barrels (a broken crate or barrel: its pieces)
+    rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    for (int i = 0; i < nProps; i++) {
+      Prop *p = &props[i];
+      if (!ON_SCREEN(p->x, p->z)) continue;
+      int m = p->type == PROP_DOOR ? PM_DOOR : p->type == PROP_CRATE || p->type == PROP_BARREL ? (p->open ? PM_DEBRIS : p->type == PROP_CRATE ? PM_CRATE : PM_BARREL) : (p->open ? PM_CHEST_OPEN : PM_CHEST);
+      if (p->type == PROP_CHEST_LOCKED && !p->open) rdpq_set_prim_color(RGBA32(255, 225, 170, 255));   // (locked ones: a richer chest)
+      t3d_matrix_push(&propMat[i * FB_COUNT + fb]); rspq_block_run(dplProp[m]); t3d_matrix_pop(1);
+      rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    }
     // blood on the ground (unlit like it, just above it)
     if (S.gore) for (int i = 0; i < MAX_GORE; i++) if (gore[i].on && ON_SCREEN(gore[i].x, gore[i].z)) {
       t3d_matrix_push(&goreMat[i * FB_COUNT + fb]); rspq_block_run(dplBlood[gore[i].kind]); t3d_matrix_pop(1);
@@ -2469,6 +2599,7 @@ int main(void) {
         Actor *g = &ghouls[i];
         if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
         if (!ON_SCREEN(g->x, g->z)) continue;
+        if (!clear_line(hero.x, hero.z, g->x, g->z)) continue;   // out of the hero's sight
 #ifdef NO_GHOUL_DRAW
         continue;
 #endif
@@ -2617,7 +2748,9 @@ int main(void) {
     }
     if (sayT > 0 && gameMode == 1) { text_c(FS_GOLD, 150, "%s", sayText[0]); if (sayText[1][0]) text_c(FS_WHITE, 164, "%s", sayText[1]); }
     if (gameMode == 1 && nearDrop < 0 && sayT <= 0) {
-      if (wp_near(1.3f) && (P.waypoints & (1u << areaId))) text_c(FS_GOLD, 186, "%s  waypoint", btn_names[S.binds[ACT_PICKUP]]);
+      int pn = prop_near();
+      if (pn >= 0) text_c(FS_GOLD, 186, "%s  %s", btn_names[S.binds[ACT_PICKUP]], props[pn].type == PROP_DOOR ? "open the door" : props[pn].type == PROP_CHEST_LOCKED ? (key_in_bag() >= 0 ? "unlock the chest" : "locked chest") : "open the chest");
+      else if (wp_near(1.3f) && (P.waypoints & (1u << areaId))) text_c(FS_GOLD, 186, "%s  waypoint", btn_names[S.binds[ACT_PICKUP]]);
       else if (trav_near()) text_c(FS_GOLD, 186, "%s  talk to the Traveler", btn_names[S.binds[ACT_PICKUP]]);
     }
     if (gameMode == 4) { menuGold = gold; menu_draw(); }
@@ -2664,7 +2797,8 @@ int main(void) {
     hud_rect(16, 8, (int)(display_get_fps() * 4), 5, display_get_fps() >= 24 ? RGBA32(80, 220, 80, 255) : RGBA32(230, 60, 40, 255));
     hud_rect(16 + 24 * 4, 6, 1, 9, RGBA32(255, 255, 255, 255));              // the 24 FPS mark
     { int voices = 0; for (int c = 0; c < MUSIC_VOICES; c++) voices += mixer_ch_playing(c);
-      text(FS_WHITE, 16, 30, "lights %d aa %d  music voices %d", POINT_LIGHTS, (int)AA_MODE, voices); }
+      heap_stats_t hst; sys_get_heap_stats(&hst);
+      text(FS_WHITE, 16, 30, "lights %d aa %d  free %dK of %dK", POINT_LIGHTS, (int)AA_MODE, (hst.total - hst.used) / 1024, hst.total / 1024); (void)voices; }
     rspq_wait();
     uint64_t tGpu = get_ticks();
     pUpd = pUpd * 0.9f + TICKS_TO_US(tUpd - tFrame) / 1000.0f * 0.1f;

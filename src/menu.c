@@ -203,6 +203,11 @@ static void tooltip(const Item *it, int y) {
     text(FS_GREY, 16, y, "%s: drink", btn_names[S.binds[ACT_BELT_USE]]);
     return;
   }
+  if (it->kind == KIND_KEY) {
+    text(FS_GOLD, 16, y, "Key"); y += 10;
+    text(FS_WHITE, 16, y, "Opens one locked chest");
+    return;
+  }
   if (it->kind == KIND_SCROLL) {
     text(FS_WHITE, 16, y, "%s", item_base_name(it)); y += 10;
     text(FS_WHITE, 16, y, "%s", it->base == SCROLL_PORTAL ? "Opens a portal to the town; walk back through it to return" : "Reveals the properties of a piece of gear"); y += 10;

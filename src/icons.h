@@ -14,7 +14,8 @@
 // the unique weapons (the first UNIQUE_WEAPONS of items_data.h's uniques): a picture and a model each
 #define UNIQUE_WEAPONS 7
 #define ICON_UNIQUE (ICON_POTION + 4)
-#define ICON_COUNT (ICON_UNIQUE + UNIQUE_WEAPONS)
+#define ICON_KEY (ICON_UNIQUE + UNIQUE_WEAPONS)
+#define ICON_COUNT (ICON_KEY + 1)
 
 int  icon_id(const Item *it);                                 // which picture a piece shows
 void icon_draw(const Item *it, int x, int y, int w, int h);    // into a box (320x240 units), keeping its proportions
