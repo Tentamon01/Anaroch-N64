@@ -100,7 +100,8 @@ const spawns = [];
 
 // perimeter wall with an east gate (four cells in the middle open): the town of Stormreach lies east, its west gate leads here
 const GATE = [MID - 2, MID - 1, MID, MID + 1];
-for (let i = 0; i < W; i++) { block(i, 0); block(0, i); block(i, H - 1); if (!GATE.includes(i)) block(W - 1, i); }
+// (and a west gate the same: the road goes on west, to the Gloomwood)
+for (let i = 0; i < W; i++) { block(i, 0); if (!GATE.includes(i)) block(0, i); block(i, H - 1); if (!GATE.includes(i)) block(W - 1, i); }
 function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at chunk borders
   const len = Math.hypot(x1 - x0, z1 - z0); const steps = Math.ceil(len / 4);
   for (let i = 0; i < steps; i++) {
@@ -121,8 +122,10 @@ function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at ch
 }
 MAT = 'stonewall';
 const E = W / 2 - 0.5;
-wallRun(-E, -E, E, -E); wallRun(-E, -E, -E, E); wallRun(-E, E, E, E);
+wallRun(-E, -E, E, -E); wallRun(-E, E, E, E);
+wallRun(-E, -E, -E, wz(GATE[0]) - 0.5); wallRun(-E, wz(GATE[3]) + 1.5, -E, E);
 wallRun(E, -E, E, wz(GATE[0]) - 0.5); wallRun(E, wz(GATE[3]) + 1.5, E, E);
+for (const gz of [wz(GATE[0]) - 0.1, wz(GATE[3]) + 1.1]) { box(-E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(-E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
 for (const gz of [wz(GATE[0]) - 0.1, wz(GATE[3]) + 1.1]) { box(E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
 
 // a brazier with its fire (a point light)
@@ -142,6 +145,7 @@ function brazier(cx, cz) {
 }
 
 // a crypt whose door faces south, centred on cell (ccx, ccz) (8 x 6 cells)
+let cryptDoor = null;
 function crypt(ccx, ccz) {
   for (let cz = ccz - 3; cz <= ccz + 2; cz++) for (let cx = ccx - 4; cx <= ccx + 3; cx++) block(cx, cz);
   const x = wx(ccx), z = wz(ccz);
@@ -157,7 +161,8 @@ function crypt(ccx, ccz) {
   poly(m, R([[-hx, y0, hz], [hx, y0, hz], [0, y1, hz]]), STONE);
   poly(m, R([[hx, y0, -hz], [-hx, y0, -hz], [0, y1, -hz]]), STONE_DARK);
   const fz = z + 2.8;
-  MAT = 'planks'; poly(chunkAt(x, fz), [[x - 0.9, 0.35, fz + 0.02], [x + 0.9, 0.35, fz + 0.02], [x + 0.9, 2.4, fz + 0.02], [x - 0.9, 2.4, fz + 0.02]], DOOR); MAT = 'stonewall';
+  MAT = 'planks'; poly(chunkAt(x, fz), [[x - 0.9, 0.35, fz + 0.02], [x + 0.9, 0.35, fz + 0.02], [x + 0.9, 2.4, fz + 0.02], [x - 0.9, 2.4, fz + 0.02]], ccx === 23 ? hex(0x050404) : DOOR); MAT = 'stonewall';
+  if (ccx === 23) cryptDoor = [x, fz];               // (this one is open: the stairs down to the Forgotten Crypt)
   for (const dx of [-1.6, 1.6]) prism(x + dx, 0.35, fz + 0.35, 0.28, 0.24, 2.9, 6, STONE_PALE);
   box(x, 0, fz + 0.9, 3.2, 0.2, 0.8, STONE_DARK, { top: STONE });
   MAT = 'plain'; box(x, 2.65, fz + 0.06, 0.45, 0.4, 0.12, BONE); MAT = 'stonewall';
@@ -339,6 +344,14 @@ h += `#define GY_SPAWNS ${spawns.length}\nstatic const float gy_spawns[GY_SPAWNS
 h += `static const float gy_start[2] = {${(W / 2 - 3).toFixed(2)}f, ${wz(MID).toFixed(2)}f};\n`;
 // the east gate (four cells in the middle) leads back to the town; you come in from the town just inside it, facing west
 h += `static const float gy_gate[4] = {${(W / 2 - 0.9).toFixed(2)}f, ${wz(GATE[0]).toFixed(2)}f, ${(W / 2 + 2).toFixed(2)}f, ${wz(GATE[3] + 1).toFixed(2)}f};      // x0 z0 x1 z1: walking in here leaves for the town\n`;
+h += `static const float gy_west_gate[4] = {${(-W / 2 - 2).toFixed(2)}f, ${wz(GATE[0]).toFixed(2)}f, ${(-W / 2 + 0.9).toFixed(2)}f, ${wz(GATE[3] + 1).toFixed(2)}f};      // leaves west, for the Gloomwood
+`;
+h += `static const float gy_west_arrive[2] = {${(-W / 2 + 2.2).toFixed(2)}f, ${wz(MID).toFixed(2)}f};      // coming back from the Gloomwood
+`;
+h += `static const float gy_crypt_gate[4] = {${(cryptDoor[0] - 0.9).toFixed(2)}f, ${(cryptDoor[1] - 0.2).toFixed(2)}f, ${(cryptDoor[0] + 0.9).toFixed(2)}f, ${(cryptDoor[1] + 0.75).toFixed(2)}f};      // the open crypt's door: down to the Forgotten Crypt
+`;
+h += `static const float gy_crypt_arrive[2] = {${cryptDoor[0].toFixed(2)}f, ${(cryptDoor[1] + 1.7).toFixed(2)}f};      // coming up out of it
+`;
 h += `static const float gy_arrive[2] = {${(W / 2 - 2.2).toFixed(2)}f, ${wz(MID).toFixed(2)}f};      // where you stand when you come from the town\n`;
 fs.writeFileSync('src/area_graveyard.h', h);
 console.log('wrote src/area_graveyard.h');

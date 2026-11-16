@@ -86,27 +86,36 @@ typedef struct {
   int nLights; const float (*lights)[3];
   int nSpawns; const float (*spawns)[2];
   float start[2];
-  int nGates; Gate gates[2];
+  int nGates; Gate gates[4];
+  const char *file;            // its model; only the place the hero is in is loaded (see area_load)
+  uint8_t lvl0, lvl1;          // the levels of its monsters
+  uint8_t dark;                // underground: no moon, no weather, black fog
   T3DModel *model;
 } Area;
-enum { AREA_TOWN, AREA_GRAVEYARD, AREA_COUNT };
+enum { AREA_TOWN, AREA_GRAVEYARD };
+#include "act1.h"              // (the places of Act 1, tools/build_act1.mjs: AREA_GLOOM ... AREA_COUNT)
 static Area areas[AREA_COUNT];
 static const Area *A;          // the place the hero is in
 static int areaId = AREA_TOWN;
 
 static void areas_init(void) {
   areas[AREA_TOWN] = (Area){
-    .name = "STORMREACH KEEP", .song = "town", .w = TN_W, .h = TN_H, .grid = tn_grid,
+    .name = "STORMREACH KEEP", .song = "town", .file = "rom:/town.t3dm", .w = TN_W, .h = TN_H, .grid = tn_grid,
     .nLights = TN_LIGHTS, .lights = tn_lights, .nSpawns = 0, .spawns = NULL,
     .start = { tn_start[0], tn_start[1] },
     .nGates = 1, .gates = {{ tn_gate[0], tn_gate[1], tn_gate[2], tn_gate[3], AREA_GRAVEYARD, gy_arrive[0], gy_arrive[1], -T3D_PI / 2 }},   // west through the graveyard's east gate
   };
   areas[AREA_GRAVEYARD] = (Area){
-    .name = "THE GRAVEYARD", .song = "graveyard", .w = GY_W, .h = GY_H, .grid = gy_grid,
+    .name = "THE GRAVEYARD", .song = "graveyard", .file = "rom:/graveyard.t3dm", .lvl0 = 0, .lvl1 = 2, .w = GY_W, .h = GY_H, .grid = gy_grid,
     .nLights = GY_LIGHTS, .lights = gy_lights, .nSpawns = GY_SPAWNS, .spawns = gy_spawns,
     .start = { gy_start[0], gy_start[1] },
     .nGates = 1, .gates = {{ gy_gate[0], gy_gate[1], gy_gate[2], gy_gate[3], AREA_TOWN, tn_arrive[0], tn_arrive[1], T3D_PI / 2 }},       // east through the town's west gate
   };
+  // the graveyard leads on west, to the Gloomwood, and down into the open crypt
+  areas[AREA_GRAVEYARD].gates[1] = a1_graveyard_gates[0];
+  areas[AREA_GRAVEYARD].gates[2] = a1_graveyard_gates[1];
+  areas[AREA_GRAVEYARD].nGates = 3;
+  act1_init(areas);
   A = &areas[AREA_TOWN];
 }
 
@@ -248,6 +257,11 @@ static void weather_set(int w) {
   } else mixer_ch_stop(RAIN_CH);
 }
 static void weather_roll(int area) {
+  if (areas[area].dark) {                                // underground: still air, the dark closes in sooner
+    weather_set(WX_CLEAR);
+    fogCol = RGBA32(0, 0, 0, 255); fogNear -= 1.5f; fogFar -= 1.0f;
+    return;
+  }
 #ifdef WEATHER
   weather_set(WEATHER); (void)area;                      // test: always this weather
 #else
@@ -502,7 +516,7 @@ static void ghoul_spawn(Actor *g) {
   g->x = A->spawns[pick][0]; g->z = A->spawns[pick][1];
   // the graveyard is Stormreach's field: monsters of level 0 to 2, as the original has it for the first zone.
   // Their stats come from the SP of their level and the Zombie's shares (hunt.js monsterStats).
-  g->level = rand() % 3;
+  g->level = A->lvl0 + rand() % (A->lvl1 - A->lvl0 + 1);   // (the field next to the town: 0 to 2; deeper in Act 1, more)
   g->champion = frand() < CHAMPION_CHANCE;
   int sp = (int)sp_total[g->level];
   g->maxHp = 10 + (int)(sp * GHOUL_HP_SHARE); g->str = 10 + (int)(sp * GHOUL_STR_SHARE); g->def = 10 + (int)(sp * GHOUL_DEF_SHARE);
@@ -518,12 +532,14 @@ static void ghoul_spawn(Actor *g) {
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
 static bool merc_offer(void); static void merc_hire(void); static void merc_place(void);   // (below)
+static const T3DMaterial *groundKnown[48]; static bool groundIs[48]; static int groundN;
+static void ground_cache_reset(void) { groundN = 0; }
 static bool is_ground(const T3DMaterial *m) {
-  static const T3DMaterial *known[48]; static bool isG[48]; static int n;
+  const T3DMaterial **known = groundKnown; bool *isG = groundIs; int n = groundN;
   for (int i = 0; i < n; i++) if (known[i] == m) return isG[i];
   const char *nm = m->name ? m->name : "";
-  bool g = strstr(nm, "_grass") || strstr(nm, "_dirt") || strstr(nm, "_cobble") || strstr(nm, "_sand") || strstr(nm, "_water");
-  if (n < 48) { known[n] = m; isG[n] = g; n++; }
+  bool g = strstr(nm, "_grass") || strstr(nm, "_dirt") || strstr(nm, "_cobble") || strstr(nm, "_sand") || strstr(nm, "_water") || strstr(nm, "_darkstone") || strstr(nm, "_moss");
+  if (n < 48) { known[n] = m; isG[n] = g; groundN = n + 1; }
   return g;
 }
 #ifdef STAGES
@@ -536,8 +552,31 @@ static void skills_reset(void);     // (below) no effect or skill carries over t
 static bool camSnap = true;        // the camera jumps to the hero (after a change of place)
 static float areaBanner = 0;       // the name of the place, shown for a few seconds after arriving
 
+// the place's model: loaded when the hero comes, the one before freed (Act 1 is too big to keep in memory at once);
+// drawn per object (chunk) so off-screen chunks are skipped
+static int loadedArea = -1;
+static void ground_cache_reset(void);
+static void area_load(int id) {
+  if (loadedArea == id) return;
+  rspq_wait();                                         // (the last frames may still draw the old one)
+  if (loadedArea >= 0 && areas[loadedArea].model) {
+    T3DModelIter it = t3d_model_iter_create(areas[loadedArea].model, T3D_CHUNK_TYPE_OBJECT);
+    while (t3d_model_iter_next(&it)) if (it.object->userBlock) { rspq_block_free(it.object->userBlock); it.object->userBlock = NULL; }
+    t3d_model_free(areas[loadedArea].model); areas[loadedArea].model = NULL;
+  }
+  ground_cache_reset();
+  areas[id].model = t3d_model_load(areas[id].file);
+  T3DModelIter it = t3d_model_iter_create(areas[id].model, T3D_CHUNK_TYPE_OBJECT);
+  while (t3d_model_iter_next(&it)) {
+    rspq_block_begin();
+    t3d_model_draw_object(it.object, NULL);
+    it.object->userBlock = rspq_block_end();
+  }
+  loadedArea = id;
+}
 // the hero stands at (x, z) in area `id`, facing `rot`
 static void enter_area(int id, float x, float z, float rot) {
+  area_load(id);
   areaId = id; A = &areas[id];
   hero.x = x; hero.z = z; hero.rot = rot; hero.flash = 0;
   if (hero.state != ST_DEAD) actor_set_state(&hero, ST_IDLE);
@@ -575,6 +614,9 @@ static void new_game(void) {
 #endif
 #ifdef TEST_ARMOR
   P.equip[SLOT_CHEST] = item_make_normal(TEST_ARMOR * BASES_PER_TIER + FAMILY_COUNT + 1); stats_recalc(); sync_hero();   // test: body armor of this tier
+#endif
+#ifdef START_AREA
+  enter_area(START_AREA, areas[START_AREA].start[0], areas[START_AREA].start[1], T3D_PI);   // test: start in this place (AREA_...)
 #endif
 #ifdef START_GY
   enter_area(AREA_GRAVEYARD, areas[AREA_GRAVEYARD].start[0], areas[AREA_GRAVEYARD].start[1], T3D_PI);   // test: start in the graveyard
@@ -1502,7 +1544,7 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
   // fog as the 3D gets it: by the distance from the camera
   float dx = a->x * U - cam->v[0], dy = y * U - cam->v[1], dz = a->z * U - cam->v[2];
   float fog = clampf((sqrtf(dx * dx + dy * dy + dz * dz) / U - fogNear) / (fogFar - fogNear), 0, 1);
-  float lit = 1 + bolt_light() * 0.6f;
+  float lit = (1 + bolt_light() * 0.6f) * (A->dark ? 0.78f : 1.0f);
   rdpq_set_prim_color(RGBA32(fminf(255, tint.r * lit) * (1 - fog), fminf(255, tint.g * lit) * (1 - fog), fminf(255, tint.b * lit) * (1 - fog), 255));
   rdpq_set_env_color(RGBA32(fogCol.r * fog, fogCol.g * fog, fogCol.b * fog, 255));
   // in front of or behind the world: the whole picture at the depth of its feet, a little toward the camera
@@ -1830,8 +1872,6 @@ int main(void) {
   sfx_init();
 
   // ---- models
-  areas[AREA_TOWN].model = t3d_model_load("rom:/town.t3dm");
-  areas[AREA_GRAVEYARD].model = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
   T3DModel *mMerc = t3d_model_load("rom:/merc.t3dm");
   T3DModel *mSkel = t3d_model_load("rom:/skel.t3dm");
@@ -1840,15 +1880,7 @@ int main(void) {
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
   vialFull = sprite_load("rom:/hud_vial_full.sprite"); vialStamina = sprite_load("rom:/hud_vial_stamina.sprite"); vialEmpty = sprite_load("rom:/hud_vial_empty.sprite");
 
-  // the areas are drawn per object (chunk) so off-screen chunks are skipped
-  for (int a = 0; a < AREA_COUNT; a++) {
-    T3DModelIter it = t3d_model_iter_create(areas[a].model, T3D_CHUNK_TYPE_OBJECT);
-    while (t3d_model_iter_next(&it)) {
-      rspq_block_begin();
-      t3d_model_draw_object(it.object, NULL);
-      it.object->userBlock = rspq_block_end();
-    }
-  }
+  area_load(areaId);
 
   actor_alloc(&hero);
   rig_init(&hero.rig, mHero, "Walk_Loop", "Jog_Fwd_Loop", "Atk_sword", "Hit_Chest");
@@ -2050,7 +2082,7 @@ int main(void) {
     for (int i = 0; i < A->nLights; i++) {
       const float *l = A->lights[i];
       float dx = l[0] - hero.x, dz = l[2] - hero.z;
-      if (dx * dx + dz * dz < 14 * 14 && frand() < 0.35f)
+      if (dx * dx + dz * dz < 9 * 9 && frand() < 0.2f)            // (near ones only: the dungeons have many)
         parts_emit(l[0] + (frand() - 0.5f) * 0.25f, l[1] - 0.2f, l[2] + (frand() - 0.5f) * 0.25f, (frand() - 0.5f) * 0.3f, 0.9f + frand() * 0.8f, (frand() - 0.5f) * 0.3f, 0.9f, 0, 0.14f, 0.04f, RGBA32(255, 200, 90, 255), RGBA32(200, 60, 20, 0), -0.3f);
     }
     if (portal.on && (areaId == portal.area || areaId == AREA_TOWN) && dt > 0) {
@@ -2070,6 +2102,10 @@ int main(void) {
         else ghoul_update(g, gdt);
       }
     }
+#ifdef TOUR
+    // test: every place of the game in turn, 8 seconds each
+    { static float tourT; tourT += dt; if (gameMode == 1 && tourT > 8.0f) { tourT = 0; int n = (areaId + 1) % AREA_COUNT; enter_area(n, areas[n].start[0], areas[n].start[1], T3D_PI); } }
+#endif
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); }
     hero_spr_look();                                    // (a change of body armor: his pictures follow)
     separate();
@@ -2188,6 +2224,8 @@ int main(void) {
     // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
     {
       float b = bolt_light();
+      if (A->dark) { colAmbient[0] = 70; colAmbient[1] = 62; colAmbient[2] = 58; colMoon[0] = colMoon[1] = colMoon[2] = 0; }
+      else { colAmbient[0] = 46; colAmbient[1] = 50; colAmbient[2] = 74; colMoon[0] = 120; colMoon[1] = 130; colMoon[2] = 175; }
       uint8_t amb[4] = {colAmbient[0] + (uint8_t)((200 - colAmbient[0]) * b), colAmbient[1] + (uint8_t)((205 - colAmbient[1]) * b), colAmbient[2] + (uint8_t)((230 - colAmbient[2]) * b), 0xFF};
       t3d_light_set_ambient(amb);
     }

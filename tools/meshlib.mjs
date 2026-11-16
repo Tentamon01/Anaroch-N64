@@ -86,7 +86,8 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 
-export function makeScene(W, H, CHUNK = 8) {
+// opts.ambient / opts.moon: the baked light's colours (underground: no moon, a dim ambient)
+export function makeScene(W, H, CHUNK = 8, opts = {}) {
   const chunks = new Map();
   const lights = [];
   const state = { emit: false, mat: 'plain' };   // emit: polygons keep their colour (windows, flames), no baked light; mat: the material of what is made
@@ -146,7 +147,7 @@ export function makeScene(W, H, CHUNK = 8) {
   }
 
   // ---------- baked light: ambient + moonlight + fire lights, into the vertex colours ----------
-  const AMBIENT = [46 / 255, 50 / 255, 74 / 255], MOON = [120 / 255, 130 / 255, 175 / 255];
+  const AMBIENT = opts.ambient || [46 / 255, 50 / 255, 74 / 255], MOON = opts.moon || [120 / 255, 130 / 255, 175 / 255];
   const MOON_DIR = norm([-0.45, 0.8, 0.4]);
   const FIRE_COL = [1.0, 150 / 255, 60 / 255], FIRE_RADIUS = 6.5;
   function bakeLight(m) {

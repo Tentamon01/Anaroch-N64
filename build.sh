@@ -11,6 +11,7 @@ if [ "$1" = "assets" ]; then
   node tools/convert_char.mjs skel --model archer --tris 200 --vertex-colours --skeleton --clips Idle_Loop,Walk_Loop,Hit_Chest,Death01 --poses bow --hand   # (the skeleton archer: bones built on the rig)
   python tools/build_textures.py
   node tools/build_area.mjs
+  node tools/build_act1.mjs           # (after build_area.mjs: reads the graveyard's gates)
   node tools/build_town.mjs
   node tools/build_loot_models.mjs
   node tools/build_sfx.mjs
