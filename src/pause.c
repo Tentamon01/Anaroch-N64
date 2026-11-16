@@ -31,8 +31,8 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
 
   repeat -= dt;
   int dx = 0, dy = 0;
-  bool up = held.d_up || in.stick_y > 45, down = held.d_down || in.stick_y < -45;
-  bool left = held.d_left || in.stick_x < -45, right = held.d_right || in.stick_x > 45;
+  bool up = held.d_up || in.stick_y > 25, down = held.d_down || in.stick_y < -25;
+  bool left = held.d_left || in.stick_x < -25, right = held.d_right || in.stick_x > 25;
   if ((up || down || left || right) && repeat <= 0) { dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0; repeat = 0.16f; }
   if (!up && !down && !left && !right) repeat = 0;
 

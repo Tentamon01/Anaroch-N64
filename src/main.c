@@ -1226,12 +1226,26 @@ static __attribute__((unused)) void hero_look_update(void) {   // (the 3D versio
   rspq_block_begin(); t3d_model_draw_skinned(heroModel, &hero.rig.skel); dplHero = rspq_block_end();
 }
 
+// ---------------------------------------------------------------- up / down in the menus
+// The D-pad and C buttons at once; the stick from a light push (a quarter of its way: a slow-ramping stick, or a
+// keyboard turned into one, would otherwise lag); held, it repeats.
+static int menu_dy(joypad_inputs_t in, joypad_buttons_t pressed) {
+  static int held; static float heldT;
+  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
+  if (dy) { held = 0; return dy; }
+  int now = in.stick_y > 25 ? -1 : in.stick_y < -25 ? 1 : 0;
+  if (!now) { held = 0; return 0; }
+  if (now != held) { held = now; heldT = 0.35f; return now; }
+  heldT -= 1.0f / FPS_LIMIT;
+  if (heldT <= 0) { heldT = 0.12f; return now; }
+  return 0;
+}
+
 // ---------------------------------------------------------------- waypoints
 // A dais in the town, in a few places of each act and every other level of the long dungeons. Coming near one
 // lights it (it is found for good); standing on it, the pick-up button opens the list of those found: any of them
 // is a step away. They are kept in the save (P.waypoints).
 static int wpList[32], wpN, wpCur;
-static float wpStickY;
 static void wp_open(void) {
   wpN = 0; wpCur = 0;
   for (int i = 0; i < AREA_COUNT && wpN < 32; i++) if (areas[i].hasWp && (P.waypoints & (1u << i))) { if (i == areaId) wpCur = wpN; wpList[wpN++] = i; }
@@ -1253,10 +1267,7 @@ static void wp_update(void) {
 }
 // the list: up / down to choose, A to go, B to stay
 static void wp_input(joypad_inputs_t in, joypad_buttons_t pressed) {
-  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
-  if (!dy && in.stick_y > 50 && wpStickY <= 50) dy = -1;
-  if (!dy && in.stick_y < -50 && wpStickY >= -50) dy = 1;
-  wpStickY = in.stick_y;
+  int dy = menu_dy(in, pressed);
   if (dy && wpN) wpCur = (wpCur + dy + wpN) % wpN;
   if (pressed.b || pressed.start) { gameMode = 1; return; }
   if (pressed.a && wpN) {
@@ -1298,11 +1309,7 @@ static void slots_open(int mode, int back) {
   gameMode = 8;
 }
 static void slots_input(joypad_inputs_t in, joypad_buttons_t pressed) {
-  static float stickY;
-  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
-  if (!dy && in.stick_y > 50 && stickY <= 50) dy = -1;
-  if (!dy && in.stick_y < -50 && stickY >= -50) dy = 1;
-  stickY = in.stick_y;
+  int dy = menu_dy(in, pressed);
   slotCur = (slotCur + dy + SAVE_SLOTS) % SAVE_SLOTS;
   if (slotNoteT > 0) slotNoteT -= 1.0f / FPS_LIMIT;
   if (pressed.b) { gameMode = slotBack; return; }
@@ -1888,7 +1895,6 @@ static Actor captain;
 typedef struct { uint8_t name, skills; int8_t var; int cost; } MercOffer;
 static MercOffer offers[4];
 static int offersLevel = -1, hireCur, hireN;
-static float hireStickY;
 static char hireNote[48]; static float hireNoteT;
 static bool merc_offer(void) {                           // the hero stands by the Captain with nothing to pick up
   if (areaId != AREA_TOWN || gameMode != 1) return false;
@@ -1924,10 +1930,7 @@ static void hire_take(const MercOffer *o, bool revive) {
   gameMode = 1;
 }
 static void hire_input(joypad_inputs_t in, joypad_buttons_t pressed) {
-  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
-  if (!dy && in.stick_y > 50 && hireStickY <= 50) dy = -1;
-  if (!dy && in.stick_y < -50 && hireStickY >= -50) dy = 1;
-  hireStickY = in.stick_y;
+  int dy = menu_dy(in, pressed);
   hireCur = (hireCur + dy + hireN) % hireN;
   if (hireNoteT > 0) hireNoteT -= 1.0f / FPS_LIMIT;
   if (pressed.b || pressed.start) { gameMode = 1; return; }
@@ -2384,7 +2387,7 @@ int main(void) {
     if (gameMode == 3 && time > 3.0f && stPlaying < 0) pressed.a = 1;
     if (gameMode == 3 && time > 9.0f) in.stick_y = -80;
 #endif
-    static float warnT, titleStickY;
+    static float warnT;
     static bool titleBack;               // the options were opened from the title
     static int titleCur;
     if (gameMode == 7) {                                 // the warning: a few seconds, or A / Start
@@ -2394,10 +2397,7 @@ int main(void) {
     }
     if (gameMode == 0) {
       hero.x = sinf(time * 0.05f) * 18.0f; hero.z = cosf(time * 0.037f) * 14.0f;   // (the camera follows him: unseen, he drifts)
-      int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
-      if (!dy && in.stick_y > 50 && titleStickY <= 50) dy = -1;
-      if (!dy && in.stick_y < -50 && titleStickY >= -50) dy = 1;
-      titleStickY = in.stick_y;
+      int dy = menu_dy(in, pressed);
       titleCur = (titleCur + dy + 4) % 4;
       if (titleCur == 1 && !hasSave) titleCur = dy < 0 ? 0 : 2;
       bool go = pressed.a || pressed.start;
