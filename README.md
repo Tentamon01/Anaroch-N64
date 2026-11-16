@@ -27,6 +27,11 @@ BizHawk's Mupen64Plus core (the RTCV build) cannot boot libdragon ROMs: it hangs
 for the PI DMA busy flag to clear.
 
 ## Asset pipeline
+- Character textures (`tools/charbake.mjs`, the default; `--vertex-colours` for the old look): the simplified model is cut
+  into head, torso, arms and legs, each unwrapped round its own axis, and each texel of its small texture (64x32 or 32x64,
+  RGBA16 = 4 KB) is painted from the ORIGINAL model at that point (nearest original triangle facing the same way, its own
+  texture read there). Written as assets/ch_<name>_<part>.png. Every triangle is turned to face the way its normals
+  point (a fifth came out of the simplification backwards and were culled, leaving holes).
 - `tools/convert_char.mjs`: engine VRM -> N64 skinned GLB. Simplification never merges across a border between two bones (those vertices are locked), and
   vertices a limb's root shares with the body stay with the body: one bone per vertex no longer tears the mesh in motion. Simplifies the mesh (meshoptimizer), keeps 20 bones
   (no fingers/toes), one bone per vertex, bakes the texture into vertex colours, retargets `.vrma` clips.

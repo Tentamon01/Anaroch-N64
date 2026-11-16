@@ -57,6 +57,12 @@ filesystem/tex_%.sprite: assets/tex_%.png
 	@echo "    [TEXTURE] $@"
 	$(N64_BINDIR)/mksprite -f I8 -c 1 -o $(dir $@) "$<"
 
+# the characters' baked textures (tools/charbake.mjs): RGBA16, 64x32 = 4 KB, the N64's texture memory
+filesystem/ch_%.sprite: assets/ch_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [SKIN] $@"
+	$(N64_BINDIR)/mksprite -f RGBA16 -o $(dir $@) "$<"
+
 filesystem/fx_%.sprite: assets/fx_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [FX] $@"

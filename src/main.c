@@ -1608,7 +1608,6 @@ int main(void) {
       rdpq_set_prim_color(orb || arrows[i].kind == 1 ? C_FIRE : arrows[i].kind == 4 ? C_GOLD : RGBA32(255, 255, 255, 255));
       t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[orb ? M_FXORB : M_ARROW]); t3d_matrix_pop(1);
     }
-    parts_draw(fb);                                      // the particles of skills, fires and portals
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     if (portalHere) {                                    // a blue glow that pulses
       uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));
@@ -1652,6 +1651,10 @@ int main(void) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
     }
+
+    // the particles of skills, fires and portals: last of the 3D, since they do not write depth (then depth back on)
+    parts_draw(fb);
+    rdpq_mode_zbuf(true, true);
 
     // ---- 2D
     rdpq_sync_pipe();

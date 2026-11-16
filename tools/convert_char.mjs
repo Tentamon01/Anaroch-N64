@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { readGLB, accessor, imageBytes, GLBWriter, f3dMaterial } from './glb.mjs';
+import { bakeParts } from './charbake.mjs';
+import { writePNG } from './iconlib.mjs';
 
 const ENGINE = 'G:/GitHub/Anaroch_Engine/Models';
 const args = process.argv.slice(2);
@@ -203,6 +205,7 @@ function convertPrim(prim, tris, tex) {
     o.col.set([c[0], c[1], c[2], 1], d * 4);
   }
   console.log(`  prim: ${I.length / 3} -> ${outIdx.length / 3} tris, ${n} verts`);
+  o.src = { pos, UV, I, tex, sample: sampleTex };
   return o;
 }
 
@@ -218,8 +221,8 @@ function makeTexture(imageIdx, file, size, colors) {
 const texOfPrim = p => J.textures[J.materials[p.material].pbrMetallicRoughness.baseColorTexture.index].source;
 
 const prims = J.meshes[0].primitives;
-const geos = [convertPrim(prims[0], targetTris, texPixels(texOfPrim(prims[0])))];
-if (prims[1]) geos.push(convertPrim(prims[1], 24, texPixels(texOfPrim(prims[1]), 64)));
+const geos = [convertPrim(prims[0], targetTris, texPixels(texOfPrim(prims[0]), 1024))];
+if (prims[1]) geos.push(convertPrim(prims[1], 24, texPixels(texOfPrim(prims[1]), 256)));
 // merge into one primitive / one material
 const merged = { pos: [], nrm: [], uv: [], col: [], joints: [], weights: [], idx: [] };
 for (const gm of geos) {
@@ -232,6 +235,21 @@ const parts = [{ geo: {
   joints: new Uint8Array(merged.joints), weights: new Float32Array(merged.weights), idx: new Uint16Array(merged.idx),
 }, tex: null, size: 0 }];
 void makeTexture; void texSize;
+// textures (the default; --vertex-colours keeps the old look): six parts, each with its own small texture baked from the
+// original model (tools/charbake.mjs), lit live by the game; written as assets/ch_<name>_<part>.png (RGBA16 sprites)
+if (!args.includes('--vertex-colours')) {
+  const roleOfJoint = b => roleOfNode.get(order[b]);
+  const jointPos = r => humanBones[r] ? new THREE.Vector3().setFromMatrixPosition(restWorld[humanBones[r].node]) : null;
+  const baked = bakeParts(parts[0].geo, geos.map(gm => gm.src), roleOfJoint, jointPos);
+  parts.length = 0;
+  for (const b of baked) {
+    if (!b.geo.idx.length) continue;
+    const file = `ch_${outName}_${b.name}.png`;
+    writePNG(path.join(OUT, file), b.w, b.h, b.rgba);
+    parts.push({ geo: b.geo, tex: file, w: b.w, h: b.h });
+    console.log(`  texture ${file}: ${b.w}x${b.h}, ${b.geo.idx.length / 3} tris`);
+  }
+}
 
 // ---------- animations ----------
 const VRM_PARENT = { // humanoid parent map (subset needed for kept + spine chain)
@@ -409,7 +427,21 @@ j.nodes.push({ name: outName, mesh: 0, skin: 0 });
 j.nodes.push({ name: 'Armature', children: [boneIdx.get(hipsNode)] });
 j.scenes = [{ nodes: [j.nodes.length - 1, meshNode] }];
 j.skins = [{ joints: order.map((_, i) => i), skeleton: boneIdx.get(hipsNode), inverseBindMatrices: g.addAccessor(ibmOut, 'MAT4') }];
-j.materials = parts.map((pt, i) => f3dMaterial(`${outName}_m${i}`, pt.tex, pt.size, pt.size));
+// every triangle turned to face the way its surface points (its vertex normals): a fifth of them came out of the
+// simplification wound backwards, and back-face culling then skipped them, leaving holes to see through the body
+for (const pt of parts) {
+  const o = pt.geo, P = o.pos, N = o.nrm, I = o.idx;
+  let turned = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    const e1 = [0, 1, 2].map(k => P[b * 3 + k] - P[a * 3 + k]), e2 = [0, 1, 2].map(k => P[c * 3 + k] - P[a * 3 + k]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const vn = [0, 1, 2].map(k => N[a * 3 + k] + N[b * 3 + k] + N[c * 3 + k]);
+    if (n[0] * vn[0] + n[1] * vn[1] + n[2] * vn[2] < 0) { I[t + 1] = c; I[t + 2] = b; turned++; }
+  }
+  if (turned) console.log(`  ${turned} of ${I.length / 3} triangles turned to face out`);
+}
+j.materials = parts.map((pt, i) => f3dMaterial(`${outName}_m${i}`, pt.tex, pt.w || pt.size, pt.h || pt.size));
 j.meshes = [{ name: outName, primitives: parts.map((pt, i) => {
   const o = pt.geo;
   const mn = [0, 1, 2].map(c => Math.min(...o.pos.filter((_, k) => k % 3 === c)));
@@ -421,6 +453,7 @@ j.meshes = [{ name: outName, primitives: parts.map((pt, i) => {
       COLOR_0: g.addAccessor(o.col, 'VEC4'),
       JOINTS_0: g.addAccessor(o.joints, 'VEC4'),
       WEIGHTS_0: g.addAccessor(o.weights, 'VEC4'),
+      ...(pt.tex ? { TEXCOORD_0: g.addAccessor(o.uv, 'VEC2') } : {}),
     },
     indices: g.addAccessor(o.idx, 'SCALAR'),
     material: i,

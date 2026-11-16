@@ -88,6 +88,7 @@ void parts_draw(int fb) {
   tpx_state_set_tex_params(0, 0);
   tpx_particle_draw_tex_s16(b, n);
   tpx_matrix_pop(1);
+  rdpq_mode_zbuf(true, true);                      // what is drawn next writes depth again
 }
 
 // ---------------------------------------------------------------- shapes
