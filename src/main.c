@@ -18,6 +18,7 @@
 #include "settings.h"
 #include "save.h"
 #include "hero_rig.h"
+#include "merc_rig.h"
 #include "icons.h"
 #include "skills.h"
 #include "particles.h"
@@ -309,6 +310,14 @@ static __attribute__((unused)) float dist2(const Actor *a, const Actor *b) { flo
 // ---------------------------------------------------------------- game state
 static Actor hero;
 static Actor ghouls[MAX_GHOULS];
+// the mercenary (as Diablo II's hirelings): hired in the town for gold, follows the hero from place to place and fights
+// beside him; the ghouls go for whichever of the two is nearer. Fallen, he is revived (for gold) at his post in the town.
+enum { MERC_ABSENT, MERC_POST, MERC_FOLLOW };
+static Actor merc;
+static int mercMode = MERC_ABSENT;
+static float mercPost[2];                  // where he waits in the town to be hired
+#define MERC_GEAR (1 * 8 + 2)              // his sword: the sword family's iron model (icons.c numbering)
+static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
 static int gameMode = 0; // 0 title, 1 play, 2 dead
 static int kills = 0, gold = 0;
@@ -398,6 +407,7 @@ static void ghoul_spawn(Actor *g) {
 }
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
+static bool merc_offer(void); static void merc_hire(void); static void merc_place(void);   // (below)
 static bool is_ground(const T3DMaterial *m) {
   static const T3DMaterial *known[48]; static bool isG[48]; static int n;
   for (int i = 0; i < n; i++) if (known[i] == m) return isG[i];
@@ -428,6 +438,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
   skills_reset();
+  merc_place();
   if (id == AREA_TOWN) P.stamina = P.maxStamina;        // a rest in town fills Stamina (the original's rule)
   camSnap = true; areaBanner = 3.0f;
   music_play(A->song);
@@ -442,6 +453,9 @@ static void new_game(void) {
   items_new_player(); sync_hero(); hero.hp = hero.maxHp; gold = 0; kills = 0; beltSel = 0; portal.on = false;
 #ifdef AUTOPLAY_MENU
   { Item it; for (int k = 0; k < 40 && !bag_full(); k++) if (item_roll_drop(&it, 20 + k % 20, SRC_CHAMPION, 200)) bag_add(&it); }   // test: a bag of loot to look at
+#endif
+#ifdef MERC_TEST
+  P.merc = 1; gold = 500;                               // test: a mercenary from the start
 #endif
   respawn();
 #ifdef TEST_WEAPON
@@ -1046,6 +1060,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   }
 
   // gold is picked up by walking over it; gear, potions and Tomes with the pick-up button (the nearest one in reach)
+  if (merc_offer() && act_in(pressed, ACT_PICKUP)) merc_hire();
   nearDrop = -1;
   float nearD = PICKUP_REACH * PICKUP_REACH;
   for (int i = 0; i < MAX_DROPS; i++) {
@@ -1088,6 +1103,10 @@ static int animParity;     // which half of the ghouls animates this frame
 #else
 #define AGGRO 9.0f
 #endif
+static Actor *ghoul_target(const Actor *g) {
+  if (mercMode != MERC_FOLLOW || !alive(&merc)) return &hero;
+  return dist2(g, &merc) < dist2(g, &hero) ? &merc : &hero;
+}
 static void ghoul_update(Actor *g, float dt) {
   if (g->chill > 0) {                                  // chilled: everything at half speed, frost rising off it
     g->chill -= dt; dt *= 0.5f;
@@ -1098,8 +1117,9 @@ static void ghoul_update(Actor *g, float dt) {
   g->cooldown -= dt;
   g->flash -= dt;
   float speed = 0;
-  float dx = hero.x - g->x, dz = hero.z - g->z, d = sqrtf(dx * dx + dz * dz);
-  bool heroAlive = hero.state != ST_DEAD;
+  Actor *tg = ghoul_target(g);                         // the hero or his mercenary, whichever is nearer
+  float dx = tg->x - g->x, dz = tg->z - g->z, d = sqrtf(dx * dx + dz * dz);
+  bool heroAlive = alive(tg);
 
   switch (g->state) {
     case ST_IDLE: case ST_MOVE:
@@ -1127,7 +1147,12 @@ static void ghoul_update(Actor *g, float dt) {
       if (!g->dealt && t > 0.42f) {
         g->dealt = true;
         float fx = sinf(g->rot), fz = cosf(g->rot);
-        if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
+        if (tg == &merc) {
+          if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
+            Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, merc.def, 0.08f, 0.10f);
+            if (!h.evaded && !h.blocked) hurt(&merc, h.dmg, g->x, g->z, false);
+          }
+        } else if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
           Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
           if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
           else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
@@ -1154,10 +1179,128 @@ static void ghoul_update(Actor *g, float dt) {
   if (((g - ghouls) & 1) == animParity) { actor_animate(g, g->animDebt, speed); g->animDebt = 0; }
 }
 
+// ---------------------------------------------------------------- the mercenary
+// his strength follows the hero's level
+static void merc_stats(void) {
+  int L = P.level;
+  merc.level = L; merc.maxHp = 60 + 14 * L; merc.str = 14 + 3 * L; merc.def = 10 + 3 * L;
+}
+// where he is when the hero arrives somewhere (or a game is loaded)
+static void merc_place(void) {
+  merc_stats();
+  merc.flash = 0; merc.stun = merc.chill = 0; merc.lift = 0;
+  if (P.merc == 1) {                                     // with the hero: just behind him
+    mercMode = MERC_FOLLOW;
+    merc.x = hero.x - sinf(hero.rot) * 1.4f; merc.z = hero.z - cosf(hero.rot) * 1.4f;
+    if (solid_at(merc.x, merc.z, 0.3f)) { merc.x = hero.x + 0.8f; merc.z = hero.z; }
+    if (solid_at(merc.x, merc.z, 0.3f)) { merc.x = hero.x; merc.z = hero.z; }
+    merc.rot = hero.rot;
+    if (merc.hp <= 0 || merc.hp > merc.maxHp) merc.hp = merc.maxHp;
+    if (areaId == AREA_TOWN) merc.hp = merc.maxHp;      // the town heals him
+  } else if (areaId == AREA_TOWN) {                      // waiting at his post to be hired (or revived)
+    mercMode = MERC_POST;
+    merc.x = mercPost[0]; merc.z = mercPost[1]; merc.rot = 0; merc.hp = merc.maxHp;
+  } else mercMode = MERC_ABSENT;
+  if (mercMode != MERC_ABSENT) { actor_set_state(&merc, ST_IDLE); t3d_skeleton_reset(&merc.rig.skel); }
+}
+// the hire / revive offer: the hero stands by the post with nothing to pick up
+static bool merc_offer(void) {
+  if (mercMode != MERC_POST || gameMode != 1) return false;
+  float dx = merc.x - hero.x, dz = merc.z - hero.z;
+  return dx * dx + dz * dz < 1.9f * 1.9f && nearDrop < 0;
+}
+static void merc_hire(void) {
+  int cost = merc_cost();
+  if (gold < cost) { float_add(merc.x, 2.2f, merc.z, FS_RED, "NOT ENOUGH GOLD"); return; }
+  gold -= cost;
+  bool revive = P.merc == 2;
+  P.merc = 1; merc.hp = 0;
+  merc_place();
+  merc.x = mercPost[0]; merc.z = mercPost[1];            // (he walks over from his post)
+  float_add(merc.x, 2.2f, merc.z, FS_GOLD, revive ? "REVIVED" : "HIRED");
+  sfx_play(SFX_LEVELUP, 0.5f);
+}
+static void merc_update(float dt) {
+  if (mercMode == MERC_ABSENT) return;
+  merc.stateTime += dt; merc.cooldown -= dt; merc.flash -= dt;
+  float speed = 0;
+  if (mercMode == MERC_POST) {                           // stands, and turns to the hero when he comes near
+    float dx = hero.x - merc.x, dz = hero.z - merc.z;
+    if (dx * dx + dz * dz < 4.0f * 4.0f) merc.rot += wrap_angle(atan2f(dx, dz) - merc.rot) * clampf(dt * 4.0f, 0, 1);
+    actor_animate(&merc, dt, 0);
+    return;
+  }
+  if (merc.state == ST_DEAD || merc.state == ST_GONE) {
+    if (P.merc == 1) { P.merc = 2; float_add(merc.x, 2.2f, merc.z, FS_RED, "YOUR MERCENARY FELL"); }
+    if (merc.state == ST_DEAD && merc.stateTime > 3.5f) merc.state = ST_GONE;
+    actor_animate(&merc, dt, 0);
+    return;
+  }
+  static float regen; regen += dt * 2.0f;               // two life a second
+  if (regen >= 1) { regen -= 1; if (merc.hp < merc.maxHp) merc.hp++; }
+  // the nearest ghoul near both of them
+  Actor *foe = NULL; float best = 7.0f * 7.0f;
+  for (int i = 0; i < ghoulCount; i++) {
+    Actor *g = &ghouls[i];
+    if (!alive(g) || dist2(g, &hero) > 10.0f * 10.0f) continue;
+    float d = dist2(g, &merc);
+    if (d < best) { best = d; foe = g; }
+  }
+  float hx = hero.x - merc.x, hz = hero.z - merc.z, hd = sqrtf(hx * hx + hz * hz);
+  if (hd > 15.0f) { merc.x = hero.x - sinf(hero.rot); merc.z = hero.z - cosf(hero.rot); hd = 1; }   // left far behind: catches up
+  switch (merc.state) {
+    case ST_IDLE: case ST_MOVE: {
+      float tx, tz, stop;
+      if (foe) { tx = foe->x; tz = foe->z; stop = 1.15f; }
+      else { tx = hero.x - sinf(hero.rot) * 1.2f; tz = hero.z - cosf(hero.rot) * 1.2f; stop = hd > 2.6f ? 0.4f : 99; }
+      float dx = tx - merc.x, dz = tz - merc.z, d = sqrtf(dx * dx + dz * dz);
+      if (d > stop) {
+        speed = foe ? 2.6f : clampf(d * 1.6f, 1.2f, HERO_SPEED);
+        float mx = dx / d, mz = dz / d;
+        steer(merc.x, merc.z, &mx, &mz, &merc.side);
+        merc.rot += wrap_angle(atan2f(mx, mz) - merc.rot) * clampf(dt * 8.0f, 0, 1);
+        move_slide(&merc.x, &merc.z, mx * speed * dt, mz * speed * dt, 0.28f);
+        merc.state = ST_MOVE;
+      } else {
+        merc.state = ST_IDLE;
+        if (foe) {
+          merc.rot += wrap_angle(atan2f(dx, dz) - merc.rot) * clampf(dt * 10.0f, 0, 1);
+          if (merc.cooldown <= 0) actor_set_state(&merc, ST_ATTACK);
+        }
+      }
+      break;
+    }
+    case ST_ATTACK: {
+      float t = t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk);
+      if (!merc.dealt && t > 0.44f) {
+        merc.dealt = true;
+        float fx = sinf(merc.rot), fz = cosf(merc.rot);
+        for (int i = 0; i < ghoulCount; i++) {            // the sword hits what is in front, within reach
+          Actor *g = &ghouls[i];
+          if (!alive(g)) continue;
+          float dx = g->x - merc.x, dz = g->z - merc.z, d = sqrtf(dx * dx + dz * dz);
+          if (d > 1.6f || (dx * fx + dz * fz) / (d + 0.001f) < 0.4f) continue;
+          Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, 0, CRIT_BASE_CHANCE, g->def, 0, 0);
+          hurt(g, h.dmg, merc.x, merc.z, h.crit);
+          if (g->state == ST_DEAD) ghoul_killed(g); else sfx_var(SFX_GHURT1, 2, 0.4f);
+          break;
+        }
+      }
+      if (!t3d_anim_is_playing(merc.rig.atk)) { merc.state = ST_IDLE; merc.cooldown = 0.35f; }
+      break;
+    }
+    case ST_HIT:
+      if (!t3d_anim_is_playing(&merc.rig.hit) || merc.stateTime > 0.3f) merc.state = ST_IDLE;
+      break;
+  }
+  actor_animate(&merc, dt, speed);
+}
+
 // keep everybody from standing inside each other
 static void separate(void) {
-  Actor *all[MAX_GHOULS + 1]; int n = 0;
+  Actor *all[MAX_GHOULS + 2]; int n = 0;
   all[n++] = &hero;
+  if (mercMode != MERC_ABSENT && alive(&merc)) all[n++] = &merc;
   for (int i = 0; i < ghoulCount; i++) if (alive(&ghouls[i])) all[n++] = &ghouls[i];
   for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
     float dx = all[j]->x - all[i]->x, dz = all[j]->z - all[i]->z, d2 = dx * dx + dz * dz;
@@ -1178,6 +1321,12 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   in->stick_x = in->stick_y = 0;
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.05f && t > 2.0f) pressed->start = 1; return; }
+#ifdef MERC_VIEW
+  // test: stand by the mercenary's post (hire him after 4 s)
+  { static bool put; if (!put) { put = true; hero.x = mercPost[0] - 1.3f; hero.z = mercPost[1] + 0.6f; hero.rot = 1.2f; gold = 500; } }
+  if (t > 9.0f && t < 9.05f) pressed->a = 1;
+  return;
+#endif
 #ifdef AUTOPLAY_DIRS
   // stick test: right, left, up, down for 2.5 s each (label drawn on screen)
   static const int8_t sticks[4][2] = {{80, 0}, {-80, 0}, {0, 80}, {0, -80}};
@@ -1333,6 +1482,7 @@ int main(void) {
   areas[AREA_GRAVEYARD].model = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
   T3DModel *mGhoul = t3d_model_load("rom:/ghoul.t3dm");
+  T3DModel *mMerc = t3d_model_load("rom:/merc.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
@@ -1356,9 +1506,23 @@ int main(void) {
     rig_init(&ghouls[i].rig, mGhoul, "Walk_Loop", NULL, "Punch_Cross", "Hit_Head");
   }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  actor_alloc(&merc);
+  rig_init(&merc.rig, mMerc, "Walk_Loop", "Jog_Fwd_Loop", "Atk_sword", "Hit_Chest");
+  T3DMat4FP *mercHold = malloc_uncached(sizeof(T3DMat4FP));
+  {
+    T3DMat4 hand, grip, m;
+    memcpy(&hand, merc_hand_weapon, sizeof hand);
+    t3d_mat4_identity(&grip); grip.m[3][0] = -gearGrip[1] * U;
+    t3d_mat4_mul(&m, &hand, &grip); t3d_mat4_to_fixed(mercHold, &m);
+  }
+  // his post: by the town's square, on free ground
+  mercPost[0] = areas[AREA_TOWN].start[0] + 2.5f; mercPost[1] = areas[AREA_TOWN].start[1] - 1.5f;
+  areaId = AREA_TOWN; A = &areas[AREA_TOWN];
+  for (int k = 0; k < 24 && solid_at(mercPost[0], mercPost[1], 0.4f); k++) { mercPost[0] += 0.5f * ((k & 1) ? 1 : -1) * (k / 2 + 1); }
 
   rspq_block_begin(); t3d_model_draw_skinned(mHero, &hero.rig.skel); rspq_block_t *dplHero = rspq_block_end();
   rspq_block_begin(); t3d_model_draw_skinned(mGhoul, &ghouls[0].rig.skel); rspq_block_t *dplGhoul = rspq_block_end();
+  rspq_block_begin(); t3d_model_draw_skinned(mMerc, &merc.rig.skel); rspq_block_t *dplMerc = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mGold); rspq_block_t *dplGold = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
@@ -1425,7 +1589,7 @@ int main(void) {
 #endif
     if (gameMode == 0) {
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (pressed.a && hasSave) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; } gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+      else if (pressed.a && hasSave) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); } gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
       else if (pressed.start) { gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
@@ -1448,7 +1612,7 @@ int main(void) {
         if (save_game(gold)) { hasSave = true; pause_say("Game saved"); } else pause_say("no save memory on this cartridge");
       } else if (r == PAUSE_LOAD) {
         int g;
-        if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; gameMode = 1; areaBanner = 3.0f; }
+        if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; areaBanner = 3.0f; }
         else pause_say("no saved game");
       } else if (r == PAUSE_QUIT) { new_game(); gameMode = 0; music_play("title"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
@@ -1548,6 +1712,7 @@ int main(void) {
         else ghoul_update(g, gdt);
       }
     }
+    if (gameMode == 1) merc_update(dt);
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
@@ -1571,6 +1736,7 @@ int main(void) {
     t3d_viewport_look_at(&viewport, &camPos, &target, &(T3DVec3){{0, 1, 0}});
 
     actor_matrix(&hero, fb, 0);
+    if (mercMode != MERC_ABSENT) actor_matrix(&merc, fb, merc.state == ST_GONE ? clampf(merc.stateTime * 0.4f, 0, 2.0f) : 0);
     for (int i = 0; i < ghoulCount; i++) {
       Actor *g = &ghouls[i];
       float sink = g->state == ST_GONE ? clampf(g->stateTime * 0.4f, 0, 2.0f) : 0; // the dead sink into the earth
@@ -1736,6 +1902,21 @@ int main(void) {
     }
     t3d_matrix_pop(1);
 
+    if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) {
+      color_t mc = merc.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(235, 230, 220, 255);
+      rdpq_set_prim_color(mc);
+      t3d_skeleton_use(&merc.rig.skel);
+      t3d_matrix_push(&merc.mat[fb]);
+      rspq_block_run(dplMerc);
+      const T3DSkeleton *sk = &merc.rig.skel;
+      gear_need(MERC_GEAR);
+      t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + MERC_HAND_BONE]);
+      t3d_matrix_push(mercHold);
+      rdpq_set_prim_color(mc);
+      gear_draw(MERC_GEAR);
+      t3d_matrix_pop(3);
+    }
+
     t3d_light_set_count(1);                              // ghouls: ambient and moonlight only
     STAGE(2);                                            // the ghouls
     for (int i = 0; i < ghoulCount; i++) {
@@ -1758,6 +1939,7 @@ int main(void) {
     // blob shadows (blended, drawn last)
     rdpq_set_prim_color(RGBA32(0, 0, 0, 110));
     t3d_matrix_push(&hero.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
+    if (mercMode != MERC_ABSENT && merc.state != ST_GONE) { t3d_matrix_push(&merc.shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1); }
     for (int i = 0; i < ghoulCount; i++) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
@@ -1804,6 +1986,15 @@ int main(void) {
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
 
+    if (gameMode == 1 && mercMode == MERC_FOLLOW && P.merc == 1) {
+      int x = (int)(14 * hs), y = (int)(14 * hs), w = (int)(44 * hs), h = (int)(3 * hs) < 2 ? 2 : (int)(3 * hs);
+      rdpq_set_prim_color(RGBA32(20, 16, 14, 200)); rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
+      rdpq_set_prim_color(RGBA32(170, 30, 24, 255)); rdpq_fill_rectangle(x, y, x + w * merc.hp / (merc.maxHp ? merc.maxHp : 1), y + h);
+      text_raw(FS_GREY, x, y + h + (int)(9 * hs), "Guard");
+    }
+    if (merc_offer()) {
+      text_c(FS_GOLD, 186, "%s  %s mercenary (%d gold)", btn_names[S.binds[ACT_PICKUP]], P.merc == 2 ? "revive your" : "hire a", merc_cost());
+    }
     if (gameMode == 1 && nearDrop >= 0 && drops[nearDrop].on) {
       Drop *d = &drops[nearDrop];
       char buf[48];
