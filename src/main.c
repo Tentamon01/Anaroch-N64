@@ -103,18 +103,18 @@ static void areas_init(void) {
     .name = "STORMREACH KEEP", .song = "town", .file = "rom:/town.t3dm", .w = TN_W, .h = TN_H, .grid = tn_grid,
     .nLights = TN_LIGHTS, .lights = tn_lights, .nSpawns = 0, .spawns = NULL,
     .start = { tn_start[0], tn_start[1] },
-    .nGates = 1, .gates = {{ tn_gate[0], tn_gate[1], tn_gate[2], tn_gate[3], AREA_GRAVEYARD, gy_arrive[0], gy_arrive[1], -T3D_PI / 2 }},   // west through the graveyard's east gate
+    .nGates = 1, .gates = {{ tn_gate[0], tn_gate[1], tn_gate[2], tn_gate[3], AREA_FIELDS, a1_town_west_arrive[0], a1_town_west_arrive[1], a1_town_west_arrive[2] }},   // west, onto the Stormreach Fields
   };
   areas[AREA_GRAVEYARD] = (Area){
-    .name = "THE GRAVEYARD", .song = "graveyard", .file = "rom:/graveyard.t3dm", .lvl0 = 0, .lvl1 = 2, .w = GY_W, .h = GY_H, .grid = gy_grid,
+    .name = "THE GRAVEYARD", .song = "graveyard", .file = "rom:/graveyard.t3dm", .lvl0 = 1, .lvl1 = 3, .w = GY_W, .h = GY_H, .grid = gy_grid,
     .nLights = GY_LIGHTS, .lights = gy_lights, .nSpawns = GY_SPAWNS, .spawns = gy_spawns,
     .start = { gy_start[0], gy_start[1] },
     .nGates = 1, .gates = {{ gy_gate[0], gy_gate[1], gy_gate[2], gy_gate[3], AREA_TOWN, tn_arrive[0], tn_arrive[1], T3D_PI / 2 }},       // east through the town's west gate
   };
-  // the graveyard leads on west, to the Gloomwood, and down into the open crypt
-  areas[AREA_GRAVEYARD].gates[1] = a1_graveyard_gates[0];
-  areas[AREA_GRAVEYARD].gates[2] = a1_graveyard_gates[1];
-  areas[AREA_GRAVEYARD].nGates = 3;
+  // the graveyard (a side place of the Fields): back south to them, and down into its open crypt
+  areas[AREA_GRAVEYARD].gates[0] = a1_graveyard_gates[0];
+  areas[AREA_GRAVEYARD].gates[1] = a1_graveyard_gates[1];
+  areas[AREA_GRAVEYARD].nGates = 2;
   act1_init(areas);
   A = &areas[AREA_TOWN];
 }

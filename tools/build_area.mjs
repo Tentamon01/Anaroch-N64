@@ -91,7 +91,8 @@ const IRON = hex(0x2c2a2a), ROOF = hex(0x3d3f46), FIRE = hex(0xffb040), BONE = h
 // rest is plots of graves in rows, dead trees, rocks and bones. Braziers light the roads and the crypts' doors.
 const MID = H / 2;
 const ROADS = [                                        // [x0, z0, x1, z1] cells, inclusive
-  [3, MID - 1, W - 1, MID],                            // the main road, west from the gate
+  [3, MID - 1, W - 4, MID],                            // the main road, across the field
+  [MID - 1, MID, MID, H - 1],                          // and south from it to the gate (the Stormreach Fields lie south)
   [22, 10, 23, H - 6], [52, 10, 53, H - 6],            // the two crossing roads, north to the crypts
 ];
 const isPath = (cx, cz) => ROADS.some(([x0, z0, x1, z1]) => cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1);
@@ -100,8 +101,8 @@ const spawns = [];
 
 // perimeter wall with an east gate (four cells in the middle open): the town of Stormreach lies east, its west gate leads here
 const GATE = [MID - 2, MID - 1, MID, MID + 1];
-// (and a west gate the same: the road goes on west, to the Gloomwood)
-for (let i = 0; i < W; i++) { block(i, 0); if (!GATE.includes(i)) block(0, i); block(i, H - 1); if (!GATE.includes(i)) block(W - 1, i); }
+// (Act 1: the graveyard is a side place of the Stormreach Fields: its only gate is in the middle of the south wall)
+for (let i = 0; i < W; i++) { block(i, 0); block(0, i); if (!GATE.includes(i)) block(i, H - 1); block(W - 1, i); }
 function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at chunk borders
   const len = Math.hypot(x1 - x0, z1 - z0); const steps = Math.ceil(len / 4);
   for (let i = 0; i < steps; i++) {
@@ -122,11 +123,10 @@ function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at ch
 }
 MAT = 'stonewall';
 const E = W / 2 - 0.5;
-wallRun(-E, -E, E, -E); wallRun(-E, E, E, E);
-wallRun(-E, -E, -E, wz(GATE[0]) - 0.5); wallRun(-E, wz(GATE[3]) + 1.5, -E, E);
-wallRun(E, -E, E, wz(GATE[0]) - 0.5); wallRun(E, wz(GATE[3]) + 1.5, E, E);
-for (const gz of [wz(GATE[0]) - 0.1, wz(GATE[3]) + 1.1]) { box(-E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(-E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
-for (const gz of [wz(GATE[0]) - 0.1, wz(GATE[3]) + 1.1]) { box(E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
+wallRun(-E, -E, E, -E); wallRun(-E, -E, -E, E); wallRun(E, -E, E, E);
+wallRun(-E, E, wx(GATE[0]) - 0.5, E); wallRun(wx(GATE[3]) + 1.5, E, E, E);
+for (const gx of [wx(GATE[0]) - 0.1, wx(GATE[3]) + 1.1]) { box(gx, 0, E, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(gx, 2.8, E, 0.8, 0.5, 0.8, STONE_DARK); }
+if (false) for (const gz of []) { box(E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
 
 // a brazier with its fire (a point light)
 function brazier(cx, cz) {
@@ -341,6 +341,10 @@ for (let z = 0; z < H; z++) h += '  ' + Array.from(grid.subarray(z * W, z * W + 
 h += '};\n\n';
 h += `#define GY_LIGHTS ${lights.length}\nstatic const float gy_lights[GY_LIGHTS][3] = {\n${lights.map(l => `  {${l.map(v => v.toFixed(2) + 'f').join(', ')}},`).join('\n')}\n};\n\n`;
 h += `#define GY_SPAWNS ${spawns.length}\nstatic const float gy_spawns[GY_SPAWNS][2] = {\n${spawns.map(s => `  {${s.map(v => v.toFixed(2) + 'f').join(', ')}},`).join('\n')}\n};\n\n`;
+h += `static const float gy_south_gate[4] = {${wx(GATE[0]).toFixed(2)}f, ${(H / 2 - 0.9).toFixed(2)}f, ${wx(GATE[3] + 1).toFixed(2)}f, ${(H / 2 + 2).toFixed(2)}f};      // leaves south, for the Stormreach Fields
+`;
+h += `static const float gy_south_arrive[2] = {${wx(MID).toFixed(2)}f, ${(H / 2 - 2.2).toFixed(2)}f};      // coming from the Fields
+`;
 h += `static const float gy_start[2] = {${(W / 2 - 3).toFixed(2)}f, ${wz(MID).toFixed(2)}f};\n`;
 // the east gate (four cells in the middle) leads back to the town; you come in from the town just inside it, facing west
 h += `static const float gy_gate[4] = {${(W / 2 - 0.9).toFixed(2)}f, ${wz(GATE[0]).toFixed(2)}f, ${(W / 2 + 2).toFixed(2)}f, ${wz(GATE[3] + 1).toFixed(2)}f};      // x0 z0 x1 z1: walking in here leaves for the town\n`;

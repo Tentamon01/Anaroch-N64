@@ -1,13 +1,17 @@
 // Act 1: every place west of Stormreach, generated. The town and the Graveyard have their own builders
 // (build_town.mjs, build_area.mjs); this makes the rest and links them all:
 //
-//   Stormreach Keep -west- The Graveyard -west- The Gloomwood -west- Stormreach Highlands -west- The Ruined Abbey
-//                           | crypt door        | cave mouth          | mine in the hillside      | stairs down
-//                           Forgotten Crypt 1-2  Hollow Cave 1-2       The Old Mine 1-2           The Catacombs 1-6
+//                              The Graveyard (walled; its open crypt: Forgotten Crypt 1-2)
+//                                    | north
+//   Stormreach Keep -west- Stormreach Fields -west- The Gloomwood -west- Stormreach Highlands -west- The Ruined Abbey
+//                           | cave: The Wolf Den    | Hollow Cave 1-2      | The Old Mine 1-2            | The Catacombs 1-6
+//
+// Like Diablo II, the act opens on a field outside the town with several ways out. Every way out leaves by one side
+// of a map and enters the next by the opposite side, facing on (west -> east side facing west, north -> south side
+// facing north).
 // (No snow in Act 1: the frozen lands come in a later act.)
 //
-// Every road leaves a map by its west side and enters the next by its east side, facing west (and back the same way).
-// Outdoor places: a winding road from the east gate to the west gate, the dungeon's entrance off it, a theme (forest,
+// Outdoor places: winding roads from each gate to a crossing, the dungeon's entrance off it, a theme (forest,
 // mountain, ruins). Dungeons: rooms and corridors (crypt, catacomb) or a cave grown by cellular automata; stairs up near
 // the start, stairs down in the farthest room. Walls are tall behind the floor and low in front of it (the camera looks
 // north-north-west): the cutaway of Diablo's dungeons.
@@ -20,11 +24,13 @@ import { makeScene, hex, mix, mul, fbm, vnoise } from './meshlib.mjs';
 // ---------------------------------------------------------------- the places
 // lvl: the monsters' levels (the field next to the town is 0-2: the original's first zone)
 const AREAS = [
-  { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], east: 'GRAVEYARD', west: 'foot', entrance: 'hollow1', mouth: 'cave' },
-  { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], east: 'gloom', west: 'abbey', entrance: 'frost1', mouth: 'mountain' },
-  { id: 'abbey', name: 'THE RUINED ABBEY', song: 'ost_05', kind: 'outdoor', theme: 'ruins', W: 76, H: 72, lvl: [9, 11], east: 'foot', west: null, entrance: 'cata1', mouth: 'stairs' },
-  { id: 'crypt1', name: 'FORGOTTEN CRYPT LEVEL 1', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [2, 3], up: 'GRAVEYARD', down: 'crypt2' },
-  { id: 'crypt2', name: 'FORGOTTEN CRYPT LEVEL 2', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [3, 4], up: 'crypt1', down: null },
+  { id: 'fields', name: 'STORMREACH FIELDS', song: 'ost_39', kind: 'outdoor', theme: 'field', W: 96, H: 80, lvl: [0, 2], exits: { east: 'TOWN', west: 'gloom', north: 'GRAVEYARD' }, entrance: 'den1', mouth: 'cave' },
+  { id: 'den1', name: 'THE WOLF DEN', song: 'ost_19', kind: 'cave', W: 60, H: 60, lvl: [1, 3], up: 'fields', down: null },
+  { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], exits: { east: 'fields', west: 'foot' }, entrance: 'hollow1', mouth: 'cave' },
+  { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], exits: { east: 'gloom', west: 'abbey' }, entrance: 'frost1', mouth: 'mountain' },
+  { id: 'abbey', name: 'THE RUINED ABBEY', song: 'ost_05', kind: 'outdoor', theme: 'ruins', W: 76, H: 72, lvl: [9, 11], exits: { east: 'foot' }, entrance: 'cata1', mouth: 'stairs' },
+  { id: 'crypt1', name: 'FORGOTTEN CRYPT LEVEL 1', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [2, 4], up: 'GRAVEYARD', down: 'crypt2' },
+  { id: 'crypt2', name: 'FORGOTTEN CRYPT LEVEL 2', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [3, 5], up: 'crypt1', down: null },
   { id: 'hollow1', name: 'HOLLOW CAVE LEVEL 1', song: 'ost_19', kind: 'cave', W: 72, H: 72, lvl: [4, 6], up: 'gloom', down: 'hollow2' },
   { id: 'hollow2', name: 'HOLLOW CAVE LEVEL 2', song: 'ost_19', kind: 'cave', W: 72, H: 72, lvl: [5, 7], up: 'hollow1', down: null },
   { id: 'frost1', name: 'THE OLD MINE LEVEL 1', song: 'ost_18', kind: 'mine', W: 72, H: 72, lvl: [7, 9], up: 'foot', down: 'frost2' },
@@ -33,7 +39,7 @@ const AREAS = [
     lvl: [9 + k, 11 + k], up: k === 1 ? 'abbey' : `cata${k - 1}`, down: k < 6 ? `cata${k + 1}` : null })),
 ];
 const FIRST = 2;                                       // AREA_TOWN 0, AREA_GRAVEYARD 1, then these
-const enumName = id => id === 'GRAVEYARD' ? 'AREA_GRAVEYARD' : `AREA_${id.toUpperCase()}`;
+const enumName = id => id === 'GRAVEYARD' || id === 'TOWN' ? `AREA_${id}` : `AREA_${id.toUpperCase()}`;
 const byId = Object.fromEntries(AREAS.map(a => [a.id, a]));
 
 // ---------------------------------------------------------------- colours
@@ -77,21 +83,34 @@ function build(def, seed) {
     const road = new Uint8Array(W * H);
     const isRoad = (cx, cz) => cx >= 0 && cz >= 0 && cx < W && cz < H && road[cz * W + cx] === 1;
     const paint = (cx, cz, r = 1) => { for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { const x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < W && z < H) road[z * W + x] = 1; } };
+    // a winding road between two cells: along its longer way, wandering sideways
     function walk(x0, z0, x1, z1) {
-      const pts = [[x0, z0]]; const n = Math.max(2, Math.round(Math.abs(x1 - x0) / 12));
-      for (let i = 1; i < n; i++) pts.push([x0 + (x1 - x0) * i / n, Math.max(6, Math.min(H - 7, z0 + (z1 - z0) * i / n + (rnd() - 0.5) * 16))]);
+      const alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0), len = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0);
+      const pts = [[x0, z0]]; const n = Math.max(2, Math.round(len / 12));
+      for (let i = 1; i < n; i++) {
+        const j = (rnd() - 0.5) * 14;
+        pts.push(alongX ? [x0 + (x1 - x0) * i / n, Math.max(6, Math.min(H - 7, z0 + (z1 - z0) * i / n + j))] : [Math.max(6, Math.min(W - 7, x0 + (x1 - x0) * i / n + j)), z0 + (z1 - z0) * i / n]);
+      }
       pts.push([x1, z1]);
       for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], st = Math.ceil(Math.hypot(bx - ax, bz - az) * 2); for (let k = 0; k <= st; k++) paint(Math.round(ax + (bx - ax) * k / st), Math.round(az + (bz - az) * k / st)); }
     }
-    // the dungeon's entrance: in the north half, a third of the way across, off the road
-    const ex = Math.round(W * (0.3 + rnd() * 0.15)), ez = Math.round(H * 0.22 + rnd() * 4);
-    walk(W - 1, MID, def.west ? 0 : ex, def.west ? MID : ez + 4);
-    if (def.west) walk(ex, Math.round(H * 0.5), ex, ez + 3);                // a side path to the entrance
+    const MIDX = Math.floor(W / 2), GX = [MIDX - 2, MIDX - 1, MIDX, MIDX + 1];
+    const ex_ = def.exits;
+    const sideCell = { east: [W - 1, MID], west: [0, MID], north: [MIDX, 0], south: [MIDX, H - 1] };
+    // the dungeon's entrance: north of the middle, off to the side the exits leave free
+    const ex = Math.round(W * (ex_.north ? 0.68 : 0.3 + rnd() * 0.15)), ez = Math.round(H * 0.22 + rnd() * 4);
+    // the roads: every gate to a crossing near the middle, and a path to the entrance
+    const hub = [Math.round(W * (0.45 + rnd() * 0.1)), Math.round(H * (0.5 + (rnd() - 0.5) * 0.15))];
+    for (const side of Object.keys(ex_)) walk(...sideCell[side], ...hub);
+    walk(...hub, ex, ez + 4);
     // the border: trees, cliffs or ruined walls all round, open at the gates
-    for (let i = 0; i < W; i++) { block(i, 0); block(i, 1); block(i, H - 1); block(i, H - 2); }
+    for (let i = 0; i < W; i++) {
+      if (!ex_.north || !GX.includes(i)) { block(i, 0); block(i, 1); }
+      if (!ex_.south || !GX.includes(i)) { block(i, H - 1); block(i, H - 2); }
+    }
     for (let i = 0; i < H; i++) {
-      if (!GATE.includes(i)) { block(W - 1, i); block(W - 2, i); }
-      if (!def.west || !GATE.includes(i)) { block(0, i); block(1, i); }
+      if (!ex_.east || !GATE.includes(i)) { block(W - 1, i); block(W - 2, i); }
+      if (!ex_.west || !GATE.includes(i)) { block(0, i); block(1, i); }
     }
     // ---- the entrance
     const exX = wx(ex) + 0.5, exZ = wz(ez) + 0.5;
@@ -122,9 +141,14 @@ function build(def, seed) {
     if (def.mouth === 'stairs') out.entrance.box = [exX - 1.0, exZ - 1.6, exX + 1.0, exZ - 0.3];
     for (let dz = 1; dz <= 3; dz++) for (let dx = -2; dx <= 2; dx++) paint(ex + dx, ez + dz, 0);      // clear ground before it
     // ---- the gates (boxes past the edge) and where one arrives
-    out.east = { box: [W / 2 - 0.9, wz(GATE[0]), W / 2 + 2, wz(GATE[3] + 1)], arrive: [W / 2 - 2.2, wz(MID)] };
-    if (def.west) out.west = { box: [-W / 2 - 2, wz(GATE[0]), -W / 2 + 0.9, wz(GATE[3] + 1)], arrive: [-W / 2 + 2.2, wz(MID)] };
-    const keepClear = (cx, cz) => isRoad(cx, cz) || cx > W - 8 && Math.abs(cz - MID) < 5 || cx < 8 && Math.abs(cz - MID) < 5 || Math.abs(cx - ex) < 6 && cz > ez - 4 && cz < ez + 6;
+    out.sides = {
+      east: { box: [W / 2 - 0.9, wz(GATE[0]), W / 2 + 2, wz(GATE[3] + 1)], arrive: [W / 2 - 2.2, wz(MID)] },
+      west: { box: [-W / 2 - 2, wz(GATE[0]), -W / 2 + 0.9, wz(GATE[3] + 1)], arrive: [-W / 2 + 2.2, wz(MID)] },
+      north: { box: [wx(GX[0]), -H / 2 - 2, wx(GX[3] + 1), -H / 2 + 0.9], arrive: [wx(MIDX), -H / 2 + 2.2] },
+      south: { box: [wx(GX[0]), H / 2 - 0.9, wx(GX[3] + 1), H / 2 + 2], arrive: [wx(MIDX), H / 2 - 2.2] },
+    };
+    const nearGate = (cx, cz) => (ex_.east && cx > W - 8 && Math.abs(cz - MID) < 5) || (ex_.west && cx < 8 && Math.abs(cz - MID) < 5) || (ex_.north && cz < 8 && Math.abs(cx - MIDX) < 5) || (ex_.south && cz > H - 8 && Math.abs(cx - MIDX) < 5);
+    const keepClear = (cx, cz) => isRoad(cx, cz) || nearGate(cx, cz) || Math.abs(cx - ex) < 6 && cz > ez - 4 && cz < ez + 6;
     // ---- the border's look
     function tree(x, z, sc = 1) {
       MAT('bark'); prism(x, 0, z, 0.22 * sc, 0.12 * sc, 2.2 * sc, 5, BARK);
@@ -139,18 +163,19 @@ function build(def, seed) {
       if (!blocked(cx, cz) || (cx >= 2 && cz >= 2 && cx < W - 2 && cz < H - 2)) continue;
       if ((cx + cz * 3) % 2) continue;
       const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
-      if (theme === 'forest') tree(x, z, 1.1 + rnd() * 0.4);
+      if (theme === 'forest' || theme === 'field') tree(x, z, 1.1 + rnd() * 0.4);
       else if (theme === 'mountain') { if (cz < 3) { MAT('rock'); box(x, 0, z, 2.2, 4 + rnd() * 3, 2.2, mix(ROCK_DARK, ROCK, rnd()), { top: MOSS }); } else if (rnd() < 0.5) tree(x, z, 1.2); else rockPile(x, z, 1.3); }
       else if (rnd() < 0.6) { MAT('stonewall'); box(x, 0, z, 1.25, 1.0 + rnd() * 1.6, 1.25, mix(STONE_DARK, STONE, rnd()), { top: MOSS }); } else tree(x, z, 1.0);
     }
     // ---- the inside: things to walk round, by theme
-    const count = { forest: 150, mountain: 90, ruins: 70 }[theme];
+    const count = { forest: 150, mountain: 90, ruins: 70, field: 70 }[theme];
     for (let i = 0, made = 0; made < count && i < 8000; i++) {
       const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
       if (blocked(cx, cz) || keepClear(cx, cz)) continue;
       made++;
       const x = wx(cx) + 0.5 + (rnd() - 0.5) * 0.4, z = wz(cz) + 0.5 + (rnd() - 0.5) * 0.4, r = rnd();
-      if (theme === 'forest') { block(cx, cz); if (r < 0.7) tree(x, z, 0.9 + rnd() * 0.6); else if (r < 0.85) rockPile(x, z, 0.7); else { MAT('bark'); box(x, 0, z, 2.4, 0.4, 0.45, BARK, { ry: rnd() * 3 }); block(cx + 1, cz); } }
+      if (theme === 'field') { block(cx, cz); if (r < 0.4) tree(x, z, 0.9 + rnd() * 0.5); else if (r < 0.65) rockPile(x, z, 0.6); else { MAT('planks'); const along = rnd() < 0.5; for (let k = -1; k <= 1; k++) { const px = x + (along ? k : 0), pz = z + (along ? 0 : k); box(px, 0, pz, 0.12, 0.9, 0.12, BARK); if (k < 1) box(px + (along ? 0.5 : 0), 0.55, pz + (along ? 0 : 0.5), along ? 1.0 : 0.08, 0.08, along ? 0.08 : 1.0, hex(0x6a4e32)); } block(cx + (along ? 1 : 0), cz + (along ? 0 : 1)); block(cx - (along ? 1 : 0), cz - (along ? 0 : 1)); } }   // trees, stones, old fences
+      else if (theme === 'forest') { block(cx, cz); if (r < 0.7) tree(x, z, 0.9 + rnd() * 0.6); else if (r < 0.85) rockPile(x, z, 0.7); else { MAT('bark'); box(x, 0, z, 2.4, 0.4, 0.45, BARK, { ry: rnd() * 3 }); block(cx + 1, cz); } }
       else if (theme === 'mountain') { block(cx, cz); if (r < 0.45) { rockPile(x, z, 1 + rnd()); block(cx + 1, cz); block(cx, cz + 1); } else tree(x, z, 1 + rnd() * 0.5); }
       else { block(cx, cz); if (r < 0.35) { const along = rnd() < 0.5 ? 'x' : 'z', len = 3 + Math.floor(rnd() * 5); ruinWall(x, z, len, along); for (let k = -Math.floor(len / 2); k <= Math.floor(len / 2); k++) block(along === 'x' ? cx + k : cx, along === 'z' ? cz + k : cz); }
         else if (r < 0.55) { MAT('stonewall'); prism(x, 0, z, 0.38, 0.32, 1.5 + rnd() * 2.5, 8, mix(STONE, STONE_PALE, rnd())); }
@@ -174,10 +199,10 @@ function build(def, seed) {
       poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(mix(c, colour(px, pz, cx, cz), 0.5), 0.92 + vnoise(px * 2, pz * 2) * 0.16)), [0, 1, 0], true);
     }
     MAT('plain');
-    out.start = out.east.arrive;
+    out.start = out.sides[ex_.east ? 'east' : Object.keys(ex_)[0]].arrive;
     for (let i = 0; out.spawns.length < 64 && i < 6000; i++) {
       const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
-      if (blocked(cx, cz) || cx > W - 12) continue;
+      if (blocked(cx, cz) || nearGate(cx, cz) || (def.id === 'fields' && cx > W - 16)) continue;
       out.spawns.push([wx(cx) + 0.5, wz(cz) + 0.5]);
     }
   }
@@ -330,15 +355,24 @@ const built = {};
 AREAS.forEach((a, i) => { built[a.id] = build(a, 1234 + i * 977); });
 const gy = fs.readFileSync('src/area_graveyard.h', 'utf8');
 const gyVal = n => gy.match(new RegExp(`${n}\\[\\d\\] = \\{([^}]*)\\}`))[1].split(',').map(v => parseFloat(v));
-const GY = { westArrive: gyVal('gy_west_arrive'), cryptArrive: gyVal('gy_crypt_arrive') };
+const GY = { southArrive: gyVal('gy_south_arrive'), cryptArrive: gyVal('gy_crypt_arrive') };
+const tn = fs.readFileSync('src/area_town.h', 'utf8');
+const TN_ARRIVE = tn.match(/tn_arrive\[2\] = \{([^}]*)\}/)[1].split(',').map(v => parseFloat(v));
+const OPP = { east: 'west', west: 'east', north: 'south', south: 'north' };
+const FACE = { east: Math.PI / 2, west: -Math.PI / 2, north: Math.PI, south: 0 };   // heading when walking that way
 const R = { W: -Math.PI / 2, E: Math.PI / 2, S: 0, N: Math.PI };
 const f = v => `${v.toFixed(2)}f`;
 const gate = (box, dest, at, rot) => `{${box.map(f).join(', ')}, ${enumName(dest)}, ${f(at[0])}, ${f(at[1])}, ${f(rot)}}`;
-// where one arrives in `to` coming from `from`
+// where one arrives in `to` coming from `from`, and facing which way
 function arrival(to, from) {
-  if (to === 'GRAVEYARD') return from === 'crypt1' ? [GY.cryptArrive, R.S] : [GY.westArrive, R.E];
+  if (to === 'TOWN') return [TN_ARRIVE, FACE.east];
+  if (to === 'GRAVEYARD') return from === 'crypt1' ? [GY.cryptArrive, R.S] : [GY.southArrive, FACE.north];
   const b = built[to], d = byId[to];
-  if (d.kind === 'outdoor') { if (d.east === from) return [b.east.arrive, R.W]; if (d.west === from) return [b.west.arrive, R.E]; return [b.entrance.arrive, R.S]; }
+  if (d.kind === 'outdoor') {
+    const side = Object.keys(d.exits).find(k => d.exits[k] === from);
+    if (side) return [b.sides[side].arrive, FACE[OPP[side]]];          // came in by that side: walking on, away from it
+    return [b.entrance.arrive, R.S];
+  }
   if (d.up === from) return [b.up.arrive, R.S];
   return [b.down.arrive, R.S];
 }
@@ -354,8 +388,7 @@ h += '\n// the places of Act 1 (the town and the Graveyard are made in areas_ini
 for (const a of AREAS) {
   const b = built[a.id], gates = [];
   if (a.kind === 'outdoor') {
-    gates.push(gate(b.east.box, a.east, ...arrival(a.east, a.id)));
-    if (a.west) gates.push(gate(b.west.box, a.west, ...arrival(a.west, a.id)));
+    for (const [side, to] of Object.entries(a.exits)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
     gates.push(gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
   } else {
     gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
@@ -366,6 +399,7 @@ for (const a of AREAS) {
   h += `    .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1}, .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
 }
 // the Graveyard's ways out to Act 1
-h += `}\n// the Graveyard's west gate and its open crypt\nstatic const Gate a1_graveyard_gates[2] = {${gate([...gyVal('gy_west_gate')], 'gloom', ...arrival('gloom', 'GRAVEYARD'))}, ${gate([...gyVal('gy_crypt_gate')], 'crypt1', ...arrival('crypt1', 'GRAVEYARD'))}};\n`;
+h += `}\n// the Graveyard's south gate (to the Fields) and its open crypt; the town's west gate (to the Fields)\nstatic const Gate a1_graveyard_gates[2] = {${gate([...gyVal('gy_south_gate')], 'fields', ...arrival('fields', 'GRAVEYARD'))}, ${gate([...gyVal('gy_crypt_gate')], 'crypt1', ...arrival('crypt1', 'GRAVEYARD'))}};\n`;
+{ const [p, r] = arrival('fields', 'TOWN'); h += `static const float a1_town_west_arrive[3] = {${f(p[0])}, ${f(p[1])}, ${f(r)}};\n`; }
 fs.writeFileSync('src/act1.h', h);
 console.log(`wrote src/act1.h: ${AREAS.length} places`);
