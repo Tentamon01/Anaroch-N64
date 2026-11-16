@@ -1940,7 +1940,7 @@ static int act_now(void) {                               // the act the hero is 
   return 0;
 #endif
 }
-static const char *const mercNames[16] = {"Aldric", "Bertram", "Cedric", "Doran", "Edwin", "Garrick", "Hugh", "Osric",
+static const char *const mercNames[16] = {"Alwin", "Bertram", "Cedric", "Doran", "Edwin", "Garrick", "Hugh", "Osric",
                                           "Roland", "Wulfric", "Brann", "Godwin", "Leofric", "Merek", "Tobin", "Ulric"};
 static bool merc_has(int k) { return (P.mercSkills & 3) == k || ((P.mercSkills >> 2) & 3) == k; }
 // an aura of the spearman at work on the hero (near him) or, for Blight, round the spearman
