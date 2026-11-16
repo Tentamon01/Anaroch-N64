@@ -85,7 +85,7 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Skills (`src/skills.c`, adapted from the original's skills.js): three trees on the bag's SKILLS page (L/R to it).
   MELEE (melee weapon): Bash, Cleave, Battle Cry, Whirlwind, Shockwave, Leap Slam. RANGED (bow): Multishot, Power Shot,
   Arrow Volley, Fire Arrow, Strafe, Explosive Arrow. SPELLS (any weapon): Fire Bolt, Frost Nova, Second Wind, Fireball,
-  Chain Lightning, Teleport. A skill needs a level and the skill above it; one skill point a level (one to begin with),
+  Chain Lightning, Teleport. A skill needs a level and the skill above it; one skill point a level from level 2,
   up to 20 ranks (+12 % each). Skills cost mana (the blue vial on the right; mana potions drop). On the page, A learns a
   rank and Z puts the skill on the skill button; in play Z casts it and L changes to the next learned skill. Melee and bow
   skills act at the blow of the weapon's own swing, spells with a casting gesture (the original's Spell_Simple_Shoot).

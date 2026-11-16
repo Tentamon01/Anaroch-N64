@@ -300,7 +300,6 @@ void items_new_player(void) {
   P.hp = P.str = P.def = 10;
   P.level = 1;
   P.activeSkill = -1;
-  P.skillPoints = 1;                                   // one to begin with: a first skill at once
   P.equip[SLOT_WEAPON] = item_make_normal(1);          // Wooden Sword
   P.equip[SLOT_CHEST] = item_make_normal(FAMILY_COUNT + 1);   // Wooden Armor
   P.belt[0] = item_make_potion(); P.belt[1] = item_make_potion();   // two potions and a way home to start with

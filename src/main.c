@@ -1691,8 +1691,7 @@ int main(void) {
       }
       hud_bar(38, 226, 70, 2, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
     }
-    text(FS_WHITE, 38, 212, "LV%d", P.level);
-    text(FS_GREY, 38, 222, "%d/%d", hero.hp, hero.maxHp);
+    text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
     // the skill on the skill button, by the mana vial
     if (P.activeSkill >= 0) {
       skill_icon_draw(P.activeSkill, 262, 200, 24, 24);
