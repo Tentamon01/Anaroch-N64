@@ -563,6 +563,15 @@ static void new_game(void) {
 #ifdef START_GY
   enter_area(AREA_GRAVEYARD, areas[AREA_GRAVEYARD].start[0], areas[AREA_GRAVEYARD].start[1], T3D_PI);   // test: start in the graveyard
 #endif
+#ifdef TEST_UNIQUES
+  // test: the unique weapons in a ring round the hero, Soulreaper in his hand
+  for (int k = 0; k < UNIQUE_WEAPONS; k++) {
+    Item it = item_make_normal(0); it.rarity = RAR_UNIQUE; it.base = k; it.ident = 1;
+    if (k == 3) { P.equip[SLOT_WEAPON] = it; stats_recalc(); sync_hero(); continue; }
+    float a = k * 6.2832f / UNIQUE_WEAPONS;
+    drop_item(&it, hero.x + cosf(a) * 2.0f, hero.z + sinf(a) * 2.0f);
+  }
+#endif
 #ifdef LOOT_SHOWCASE
   // test: one piece of every kind on the ground in a ring around the hero (8 weapon families, then 6 other slots)
   for (int k = 0; k < FAMILY_COUNT + 6; k++) {
@@ -982,7 +991,7 @@ static bool use_consumable(const Item *it) {
 // ---------------------------------------------------------------- the gear's 3D models
 // one per weapon family / armor slot and tier (ids as icon_id: family * 8 + tier, then 72 + (slot - 1) * 8 + tier);
 // loaded when first needed (call gear_need() before drawing), at most GEAR_KEEP at once, the least recently used freed
-#define GEAR_MODELS (FAMILY_COUNT * TIER_COUNT + 6 * TIER_COUNT)
+#define GEAR_MODELS ICON_COUNT   // (ids of the potions and scrolls have none: gear_need skips them)
 #define GEAR_KEEP 24
 static T3DModel *gearModel[GEAR_MODELS];
 static rspq_block_t *gearBlock[GEAR_MODELS];
@@ -998,7 +1007,9 @@ static void gear_need(int id) {
     if (lru >= 0) { rspq_wait(); rspq_block_free(gearBlock[lru]); t3d_model_free(gearModel[lru]); gearBlock[lru] = NULL; gearModel[lru] = NULL; gearLoaded--; }
   }
   char fn[40];
-  if (id < FAMILY_COUNT * TIER_COUNT) snprintf(fn, sizeof fn, "rom:/gear_w%d_%d.t3dm", id / TIER_COUNT, id % TIER_COUNT);
+  if (id >= ICON_POTION && id < ICON_UNIQUE) return;
+  if (id >= ICON_UNIQUE) snprintf(fn, sizeof fn, "rom:/gear_u%d.t3dm", id - ICON_UNIQUE);
+  else if (id < FAMILY_COUNT * TIER_COUNT) snprintf(fn, sizeof fn, "rom:/gear_w%d_%d.t3dm", id / TIER_COUNT, id % TIER_COUNT);
   else snprintf(fn, sizeof fn, "rom:/gear_a%d_%d.t3dm", (id - FAMILY_COUNT * TIER_COUNT) / TIER_COUNT, id % TIER_COUNT);
   gearModel[id] = t3d_model_load(fn);
   rspq_block_begin(); t3d_model_draw(gearModel[id]); gearBlock[id] = rspq_block_end();
@@ -1582,6 +1593,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   in->stick_x = in->stick_y = 0;
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.05f && t > 2.0f) pressed->start = 1; return; }
+#ifdef TEST_UNIQUES
+  return;                                                    // test: stand still among the uniques
+#endif
 #ifdef MERC_VIEW
   // test: stand by the mercenary's post (hire him after 4 s)
   { static bool put; if (!put) { put = true; hero.x = mercPost[0] - 1.3f; hero.z = mercPost[1] + 0.6f; hero.rot = 1.2f; gold = 500; } }
