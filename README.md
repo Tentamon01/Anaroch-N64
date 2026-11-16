@@ -68,13 +68,24 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Rules come from the original game (`tools/build_items.mjs` writes `src/items_data.h` from its server code): 8 tiers,
   8 melee weapon families, armor, shield, ring and amulet; Poor, Normal, Magic, Rare and Unique pieces with the original affixes.
 - Gear on the ground has a model of its kind (`tools/build_loot_models.mjs`), tinted by quality, its name above it.
-  B picks up the nearest piece or potion; gold is picked up by walking over it.
-- Start opens the pause menu: INVENTORY (equipment, 20-slot bag, tooltips; A wear/take off, Z drop) and CHARACTER.
+  A picks up the nearest piece, potion or Tome; gold is picked up by walking over it.
+- Controls (defaults; every one can be rebound in Start > Options > Controls, kept on the EEPROM): B attack, A pick up,
+  Z skill (none yet), C-Up bag, C-Left / C-Right choose a belt slot, C-Down drink from it, Start pause menu
+  (Resume, Save, Load, Options with music and effects volume, Quit to title). `src/settings.c`, `src/pause.c`.
+- The bag (C-Up): INVENTORY (equipment, 20-slot bag, 4-slot belt, gold, tooltips; A wear / take off / move potions
+  between bag and belt, Z drop) and CHARACTER. Potions stack by ten and are put on the belt by hand.
+- One save slot on a 16 kbit EEPROM (`src/save.c`): stats, level, XP, gear, bag, belt, gold; loading starts in town.
+  The title screen offers A continue when a save exists.
+- The HUD: a vial of life (bottom left), level and XP, the belt with the chosen slot framed.
+- The hero holds the weapon worn (the loot model, on the right hand bone: `src/hero_rig.h` from
+  `convert_char.mjs --hand`) and attacks with its kind's clip (`--poses`: the original game's keyframed attack poses
+  baked over the Sword_Idle stance: sword slash, axe and mace overhead, hammer slam, spear thrust, whip crack, dagger stab).
 - Classic levels: kills give experience (8 + 4 per monster level, x3 for a champion, 20 % less for each level the monster is
   below the hero, down to 5 %). Level 2 needs 100, then 100 x level^1.5. Each level gives 2 stat points for HP, STR or DEF
   (CHARACTER page, A); a rare Tome on the ground gives one more. A level up heals.
 - `tests/host/run.sh` checks the item and level code on the PC. Test builds: `-DAUTOPLAY_MENU` (a bag of loot, opens the menu),
-  `-DLOOT_SHOWCASE` (one piece of every kind around the hero).
+  `-DLOOT_SHOWCASE` (one piece of every kind around the hero), `-DTEST_WEAPON=<base>` (start with that weapon, 6 = a spear),
+  `-DCAM_DIST=3.2f` (a close camera).
 
 ## Areas
 - **Stormreach Keep** (the town; the hero starts here) is built from the ORIGINAL game's own map: `tools/export_town.mts` runs its generator

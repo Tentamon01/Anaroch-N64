@@ -14,10 +14,14 @@ enum { SRC_NORMAL, SRC_CHAMPION, SRC_BOSS };
 enum { STAT_HP, STAT_STR, STAT_DEF };
 #define MAX_MODS 6
 #define BAG_SIZE 20
+#define BELT_SIZE 4
+#define STACK_MAX 10             // potions of one kind in one bag cell or belt slot
+enum { KIND_GEAR, KIND_POTION }; // what an Item is (a Potion uses no base, no affixes)
 
 typedef struct { uint8_t key; int16_t value; } Mod;
 typedef struct {
   uint8_t used, rarity;
+  uint8_t kind, qty;       // KIND_GEAR (qty 1) or KIND_POTION (how many in the stack)
   uint8_t base;            // index in item_bases (in uniques for a Unique)
   uint8_t ilvl;
   uint8_t nmods; Mod mods[MAX_MODS];
@@ -33,6 +37,7 @@ typedef struct {
   int points;              // stat points not spent yet
   Item bag[BAG_SIZE];
   Item equip[SLOT_COUNT];
+  Item belt[BELT_SIZE];    // potions put there by hand from the bag; C-down drinks from the chosen one
   // worked out from the above (stats_recalc)
   int maxLife, Str, Def, wMin, wMax, mod[K_COUNT];
   float swing, reach;      // seconds per swing (before attack speed), reach in metres
@@ -63,7 +68,10 @@ void mod_text(uint8_t key, int value, char *buf, int n);
 extern const char *const slot_names[SLOT_COUNT];
 extern const char slot_letters[SLOT_COUNT];
 
-bool bag_add(const Item *it);
+Item item_make_potion(int qty);
+bool bag_add(const Item *it);            // potions join a stack of their kind first
+bool belt_put(int bagIndex);             // a potion stack from the bag to the belt (joins one of its kind or takes a free slot)
+bool belt_take(int beltIndex);           // a belt slot back into the bag
 bool bag_full(void);
 bool equip_from_bag(int bagIndex);       // swaps with what is worn; false if the level is too low
 bool unequip(int slot);                  // false if the bag is full

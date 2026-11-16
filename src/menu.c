@@ -2,14 +2,17 @@
 #include "menu.h"
 #include "hud.h"
 #include "items.h"
+#include "settings.h"
 
-// cursor: 0..6 the equipment slots, 7..26 the bag (5 x 4); on the character page 0..2 the stats
+// cursor: 0..6 the equipment slots, 7..26 the bag (5 x 4), 27..30 the belt; on the character page 0..2 the stats
 static int tab = 0, cur = 0, ccur = 0;
 static float repeat = 0;
 static char note[48]; static float noteTime = 0;   // a short message ("level 3!", "the bag is full")
 
 #define BAG_COLS 5
 #define BAG_ROWS 4
+#define BELT_AT (SLOT_COUNT + BAG_SIZE)
+int menuGold;                                        // shown on the inventory page (the game sets it)
 
 void menu_open(void) { repeat = 0.25f; noteTime = 0; }
 
@@ -17,7 +20,7 @@ static void say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof 
 
 int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt, int *dropIndex) {
   if (noteTime > 0) noteTime -= dt;
-  if (pressed.b || pressed.start) return MENU_CLOSE;
+  if (pressed.b || pressed.start || act_in(pressed, ACT_BAG)) return MENU_CLOSE;
   if (pressed.l || pressed.r) { tab ^= 1; return MENU_STAY; }
 
   // direction with key repeat (stick or D-pad)
@@ -42,9 +45,15 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
     if (cur < SLOT_COUNT) {                              // in the equipment list
       if (dy) cur = (cur + dy + SLOT_COUNT) % SLOT_COUNT;
       if (dx > 0) cur = SLOT_COUNT + (cur < BAG_ROWS ? cur : BAG_ROWS - 1) * BAG_COLS;
+    } else if (cur >= BELT_AT) {                         // on the belt
+      int k = cur - BELT_AT;
+      if (dy < 0) cur = SLOT_COUNT + (BAG_ROWS - 1) * BAG_COLS + k;
+      else if (dx < 0 && k == 0) cur = SLOT_COUNT - 1;
+      else if (dx) cur = BELT_AT + (k + dx + BELT_SIZE) % BELT_SIZE;
     } else {
       int b = cur - SLOT_COUNT, r = b / BAG_COLS, c = b % BAG_COLS;
       if (dx < 0 && c == 0) cur = r * 2 < SLOT_COUNT ? r * 2 : SLOT_COUNT - 1;   // back to the equipment
+      else if (dy > 0 && r == BAG_ROWS - 1) cur = BELT_AT + (c < BELT_SIZE ? c : BELT_SIZE - 1);   // down to the belt
       else {
         c = (c + dx + BAG_COLS) % BAG_COLS; r = (r + dy + BAG_ROWS) % BAG_ROWS;
         cur = SLOT_COUNT + r * BAG_COLS + c;
@@ -53,12 +62,14 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
   }
   if (pressed.a) {
     if (cur < SLOT_COUNT) { if (P.equip[cur].used && !unequip(cur)) say("the bag is full"); }
+    else if (cur >= BELT_AT) { if (P.belt[cur - BELT_AT].used && !belt_take(cur - BELT_AT)) say("the bag is full"); }
     else {
       int b = cur - SLOT_COUNT;
-      if (P.bag[b].used && !equip_from_bag(b)) { char m[48]; snprintf(m, sizeof m, "needs level %d", item_req(&P.bag[b])); say(m); }
+      if (P.bag[b].used && P.bag[b].kind == KIND_POTION) { if (!belt_put(b)) say("the belt is full"); }
+      else if (P.bag[b].used && !equip_from_bag(b)) { char m[48]; snprintf(m, sizeof m, "needs level %d", item_req(&P.bag[b])); say(m); }
     }
   }
-  if (pressed.z && cur >= SLOT_COUNT && P.bag[cur - SLOT_COUNT].used) { *dropIndex = cur - SLOT_COUNT; return MENU_DROP; }
+  if (pressed.z && cur >= SLOT_COUNT && cur < BELT_AT && P.bag[cur - SLOT_COUNT].used) { *dropIndex = cur - SLOT_COUNT; return MENU_DROP; }
   return MENU_STAY;
 }
 
@@ -75,6 +86,12 @@ static void trunc_copy(char *dst, const char *src, int n) { strncpy(dst, src, n)
 // the tooltip of a piece, from line y down
 static void tooltip(const Item *it, int y) {
   char buf[64], line[64];
+  if (it->kind == KIND_POTION) {
+    text(FS_RED, 16, y, "Healing Potion  x%d", it->qty); y += 10;
+    text(FS_WHITE, 16, y, "Heals 45%% of life"); y += 10;
+    text(FS_GREY, 16, y, "on the belt, %s drinks it", btn_names[S.binds[ACT_BELT_USE]]);
+    return;
+  }
   text(item_style(it), 16, y, "%s", item_title(it, buf, sizeof buf)); y += 10;
   if (it->rarity == RAR_MAGIC || it->rarity == RAR_RARE || it->rarity == RAR_POOR) { text(FS_GREY, 16, y, "%s", item_base_name(it)); y += 10; }
   int wMin, wMax, str, hp, def;
@@ -103,13 +120,20 @@ static void tooltip(const Item *it, int y) {
 
 static void draw_inventory(void) {
   // boxes first (text switches the RDP mode)
-  panel(8, 24, 146, 120); panel(160, 24, 152, 120); panel(8, 150, 304, 80);
+  panel(8, 24, 146, 132); panel(160, 24, 152, 132); panel(8, 162, 304, 68);
   for (int s = 0; s < SLOT_COUNT; s++) if (cur == s) hud_rect(10, 27 + s * 16, 142, 15, SEL);
+  static const color_t POTION = {120, 24, 20, 255};
   for (int r = 0; r < BAG_ROWS; r++) for (int c = 0; c < BAG_COLS; c++) {
-    int i = r * BAG_COLS + c, x = 165 + c * 29, y = 30 + r * 28;
-    if (cur == SLOT_COUNT + i) hud_rect(x - 2, y - 2, 30, 30, SEL);
-    hud_rect(x, y, 26, 26, (color_t){12, 10, 9, 255});
-    if (P.bag[i].used) hud_rect(x + 2, y + 2, 22, 22, rarity_color(&P.bag[i]));
+    int i = r * BAG_COLS + c, x = 165 + c * 29, y = 28 + r * 25;
+    if (cur == SLOT_COUNT + i) hud_rect(x - 2, y - 2, 28, 27, SEL);
+    hud_rect(x, y, 24, 23, (color_t){12, 10, 9, 255});
+    if (P.bag[i].used) hud_rect(x + 2, y + 2, 20, 19, P.bag[i].kind == KIND_POTION ? POTION : rarity_color(&P.bag[i]));
+  }
+  for (int k = 0; k < BELT_SIZE; k++) {                 // the belt
+    int x = 194 + k * 29, y = 130;
+    if (cur == BELT_AT + k) hud_rect(x - 2, y - 2, 28, 27, SEL);
+    hud_rect(x, y, 24, 23, (color_t){30, 22, 14, 255});
+    if (P.belt[k].used) hud_rect(x + 2, y + 2, 20, 19, POTION);
   }
   // text
   char buf[64], shortName[24];
@@ -123,12 +147,17 @@ static void draw_inventory(void) {
   }
   for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used) {
     int r = i / BAG_COLS, c = i % BAG_COLS;
-    text(item_style(&P.bag[i]), 174 + c * 29, 48 + r * 28, "%c", slot_letters[item_slot(&P.bag[i])]);
+    if (P.bag[i].kind == KIND_POTION) text(FS_WHITE, 169 + c * 29, 44 + r * 25, "%d", P.bag[i].qty);
+    else text(item_style(&P.bag[i]), 173 + c * 29, 44 + r * 25, "%c", slot_letters[item_slot(&P.bag[i])]);
   }
-  const Item *sel = cur < SLOT_COUNT ? &P.equip[cur] : &P.bag[cur - SLOT_COUNT];
-  if (sel->used) tooltip(sel, 162);
-  else text(FS_GREY, 16, 162, cur < SLOT_COUNT ? "nothing worn here" : "an empty place in the bag");
-  text(FS_GREY, 12, 238, cur < SLOT_COUNT ? "A take off   L/R pages   B close" : "A wear   Z drop   L/R pages   B close");
+  text(FS_GREY, 164, 146, "BELT");
+  for (int k = 0; k < BELT_SIZE; k++) if (P.belt[k].used) text(FS_WHITE, 198 + k * 29, 146, "%d", P.belt[k].qty);
+  text(FS_GOLD, 252, 16, "GOLD %d", menuGold);
+  const Item *sel = cur < SLOT_COUNT ? &P.equip[cur] : cur >= BELT_AT ? &P.belt[cur - BELT_AT] : &P.bag[cur - SLOT_COUNT];
+  if (sel->used) tooltip(sel, 172);
+  else text(FS_GREY, 16, 172, cur < SLOT_COUNT ? "nothing worn here" : cur >= BELT_AT ? "an empty belt slot: put potions here from the bag" : "an empty place in the bag");
+  text(FS_GREY, 12, 238, cur < SLOT_COUNT ? "A take off   L/R pages   B close" : cur >= BELT_AT ? "A back to the bag   L/R pages   B close"
+       : sel->used && sel->kind == KIND_POTION ? "A put on the belt   Z drop   L/R pages   B close" : "A wear   Z drop   L/R pages   B close");
 }
 
 static void draw_character(void) {

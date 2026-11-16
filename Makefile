@@ -9,7 +9,7 @@ N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
 
 PROJECT_NAME = anaroch64
 
-src = src/main.c src/hud.c src/items.c src/menu.c
+src = src/main.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_mp3 = $(wildcard assets/music/*.mp3)
@@ -70,7 +70,7 @@ $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(assets_conv)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(src:%.c=$(BUILD_DIR)/%.o)
 
 $(PROJECT_NAME).z64: N64_ROM_TITLE = "Anaroch 64"
-$(PROJECT_NAME).z64: N64_ROM_SAVETYPE = eeprom4k
+$(PROJECT_NAME).z64: N64_ROM_SAVETYPE = eeprom16k
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 
 clean:

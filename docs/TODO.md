@@ -14,7 +14,7 @@ Written 2026-11-13. What the N64 version needs, in order of priority, compared w
 
 ### 1. The next sessions (biggest gain for the effort)
 1. **Textures.** Tiled ground (grass, dirt, stone) and re-mapped textures for the hero and ghouls, baked from the original models. The biggest visual jump, and the real fix for "blurry".
-2. **Saving.** Switch to SRAM or FlashRAM, save level, XP, gold, potions and later items, at shrines or in town (as the NES version does).
+2. **Saving.** Done: one slot on a 16 kbit EEPROM from the pause menu. Later: more slots, saving at shrines.
 3. **Pause menu and inventory.** Done: equipment, bag, stats. Still to add: options (music and effects volume).
 4. **Items and loot.** Done (the original's tiers, families, affixes and qualities; ground models; B to pick up; classic levels
    with 2 stat points per level and Tomes). Still to add: potions of several strengths, selling, a stash.

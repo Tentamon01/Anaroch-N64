@@ -1,6 +1,6 @@
 // Anaroch 64: first playable slice.
 // Low-poly 3D, fixed Diablo-style camera, one area (the graveyard), the hero and ghouls.
-// Combat with sounds, hit-stop and screen shake; experience and levels; gold and potions dropped as loot.
+// Combat with sounds, hit-stop and screen shake; experience and levels; gear, gold, potions and Tomes dropped as loot.
 #include <libdragon.h>
 #include <t3d/t3d.h>
 #include <t3d/t3dmath.h>
@@ -14,16 +14,21 @@
 #include "hud.h"
 #include "items.h"
 #include "menu.h"
+#include "pause.h"
+#include "settings.h"
+#include "save.h"
+#include "hero_rig.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
 #define MAX_GHOULS 6
 #define MAX_DROPS 12
 #define MAX_FLOATS 16
-#define MAX_POTIONS 5
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
+#ifndef CAM_DIST
 #define CAM_DIST  8.5f
+#endif
 #ifndef POINT_LIGHTS
 #define POINT_LIGHTS 1       // nearest braziers lit per frame (each costs RSP time on every vertex)
 #endif
@@ -143,7 +148,8 @@ static void sfx_init(void) {
 static void sfx_play(int id, float vol) {
   int ch = MUSIC_VOICES + sfxChannel;
   wav64_play(&sfx[id], ch);
-  mixer_ch_set_vol(ch, vol * SFX_MASTER, vol * SFX_MASTER);
+  float v = vol * SFX_MASTER * S.sfx / 10.0f;
+  mixer_ch_set_vol(ch, v, v);
   sfxChannel = (sfxChannel + 1) % SFX_VOICES;
 }
 
@@ -196,7 +202,7 @@ static void music_play(const char *name) {
   float hz = musicWav.wave.frequency;
   for (int c = 0; c < 2; c++) mixer_ch_set_limits(c, 0, hz > 32000 ? hz : 0, 0);
   wav64_play(&musicWav, 0);              // a stereo stream takes channels 0 and 1
-  mixer_ch_set_vol(0, 1.0f, 1.0f);
+  mixer_ch_set_vol(0, S.music / 10.0f, S.music / 10.0f);
   musicOpen = true;
   strncpy(musicCurrent, name, sizeof musicCurrent - 1);
 }
@@ -210,6 +216,7 @@ enum { ST_IDLE, ST_MOVE, ST_ATTACK, ST_HIT, ST_DEAD, ST_GONE };
 typedef struct {
   T3DSkeleton skel, skelLoco;
   T3DAnim idle, walk, run, attack, hit, death;
+  T3DAnim *atk;        // the attack that plays (the hero's changes with the weapon)
   bool hasRun;
 } Rig;
 
@@ -235,6 +242,7 @@ static void rig_init(Rig *r, T3DModel *m, const char *walk, const char *run, con
   r->hasRun = run != NULL;
   if (run) { r->run = t3d_anim_create(m, run);    t3d_anim_attach(&r->run, &r->skelLoco); }
   r->attack = t3d_anim_create(m, attack);         t3d_anim_attach(&r->attack, &r->skel);
+  r->atk = &r->attack;
   r->hit = t3d_anim_create(m, hit);               t3d_anim_attach(&r->hit, &r->skel);
   r->death = t3d_anim_create(m, "Death01");       t3d_anim_attach(&r->death, &r->skel);
   T3DAnim *once[] = { &r->attack, &r->hit, &r->death };
@@ -249,7 +257,7 @@ static void actor_alloc(Actor *a) {
 static void actor_set_state(Actor *a, int st) {
   a->state = st; a->stateTime = 0; a->dealt = false; a->swung = false;
   Rig *r = &a->rig;
-  T3DAnim *an = st == ST_ATTACK ? &r->attack : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
+  T3DAnim *an = st == ST_ATTACK ? r->atk : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
   if (an) { t3d_anim_set_time(an, 0); t3d_anim_set_playing(an, true); }
 }
 
@@ -259,7 +267,7 @@ static T3DAnim *actor_animate(Actor *a, float dt, float speed) {
   Rig *r = &a->rig;
   T3DAnim *loco = NULL;
   switch (a->state) {
-    case ST_ATTACK: t3d_anim_update(&r->attack, dt); break;
+    case ST_ATTACK: t3d_anim_update(r->atk, dt); break;
     case ST_HIT:    t3d_anim_update(&r->hit, dt); break;
     case ST_DEAD: case ST_GONE: t3d_anim_update(&r->death, dt); break;
     default:
@@ -293,7 +301,9 @@ static Actor hero;
 static Actor ghouls[MAX_GHOULS];
 static int ghoulCount = 0;      // how many are in play: none in the town
 static int gameMode = 0; // 0 title, 1 play, 2 dead
-static int kills = 0, gold = 0, potions = 1;
+static int kills = 0, gold = 0;
+static int beltSel = 0;            // the belt slot C-left / C-right chose
+static bool hasSave = false;       // a saved game is on the cartridge
 static float hitstop = 0;   // gameplay freezes for a moment when a blow lands
 static float shake = 0;     // camera shake strength (metres)
 
@@ -386,11 +396,14 @@ static void respawn(void) {
 }
 // a new game: level 1, nothing in the pockets, in the town
 static void new_game(void) {
-  items_new_player(); sync_hero(); hero.hp = hero.maxHp; gold = 0; potions = 1; kills = 0;
+  items_new_player(); sync_hero(); hero.hp = hero.maxHp; gold = 0; kills = 0; beltSel = 0;
 #ifdef AUTOPLAY_MENU
   { Item it; for (int k = 0; k < 40 && !bag_full(); k++) if (item_roll_drop(&it, 20 + k % 20, SRC_CHAMPION, 200)) bag_add(&it); }   // test: a bag of loot to look at
 #endif
   respawn();
+#ifdef TEST_WEAPON
+  P.equip[SLOT_WEAPON] = item_make_normal(TEST_WEAPON); stats_recalc(); sync_hero();   // test: start with this base (6: a spear)
+#endif
 #ifdef START_GY
   enter_area(AREA_GRAVEYARD, areas[AREA_GRAVEYARD].start[0], areas[AREA_GRAVEYARD].start[1], T3D_PI);   // test: start in the graveyard
 #endif
@@ -459,13 +472,60 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   else if (a->state != ST_ATTACK || a != &hero) actor_set_state(a, ST_HIT);
 }
 
+// ---------------------------------------------------------------- the hero's weapon
+// attack clips in weapon family order (dagger sword axe mace flail hammer spear whip), then bare hands
+static T3DAnim heroAtk[FAMILY_COUNT + 1];
+static const char *const heroAtkClip[FAMILY_COUNT + 1] = {"Atk_dagger", "Atk_sword", "Atk_axe", "Atk_mace", "Atk_mace", "Atk_hammer", "Atk_spear", "Atk_whip", "Atk_fist"};
+static const float heroAtkHit[FAMILY_COUNT + 1] = {0.40f, 0.44f, 0.52f, 0.50f, 0.50f, 0.56f, 0.45f, 0.50f, 0.40f};   // when the blow lands (share of the clip)
+// where each weapon model is held: its grip along the model's x (metres, tools/build_loot_models.mjs)
+static const float weaponGrip[FAMILY_COUNT] = {-0.16f, -0.23f, -0.30f, -0.25f, -0.22f, -0.32f, -0.15f, -0.27f};
+static T3DMat4FP *weaponHold;      // per family: weapon model -> right hand bone
+static int heroAtkKind = FAMILY_COUNT;
+
+static void hero_weapon_init(T3DModel *mHero) {
+  for (int k = 0; k <= FAMILY_COUNT; k++) {
+    heroAtk[k] = t3d_anim_create(mHero, heroAtkClip[k]);
+    t3d_anim_attach(&heroAtk[k], &hero.rig.skel);
+    t3d_anim_set_looping(&heroAtk[k], false); t3d_anim_set_playing(&heroAtk[k], false);
+  }
+  weaponHold = malloc_uncached(sizeof(T3DMat4FP) * FAMILY_COUNT);
+  T3DMat4 hand, grip, m;
+  memcpy(&hand, hero_hand_weapon, sizeof hand);
+  for (int f = 0; f < FAMILY_COUNT; f++) {
+    t3d_mat4_identity(&grip);
+    grip.m[3][0] = -weaponGrip[f] * U;
+    t3d_mat4_mul(&m, &hand, &grip);
+    t3d_mat4_to_fixed(&weaponHold[f], &m);
+  }
+}
+// the clip of the weapon now worn (after a change of weapon, at the next swing)
+static void hero_weapon_update(void) {
+  int f = P.equip[SLOT_WEAPON].used ? item_family(&P.equip[SLOT_WEAPON]) : -1;
+  int k = f >= 0 ? f : FAMILY_COUNT;
+  if (k != heroAtkKind && hero.state != ST_ATTACK) { heroAtkKind = k; hero.rig.atk = &heroAtk[k]; }
+}
+
+// drink from the chosen belt slot
+static void belt_drink(void) {
+  Item *b = &P.belt[beltSel];
+  if (!b->used) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "EMPTY SLOT"); return; }
+  if (hero.hp >= hero.maxHp) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL LIFE"); return; }
+  int heal = hero.maxHp * 45 * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 10000; if (heal < 1) heal = 1;
+  if (hero.hp + heal > hero.maxHp) heal = hero.maxHp - hero.hp;
+  hero.hp += heal;
+  if (--b->qty == 0) memset(b, 0, sizeof(Item));
+  float_num(&hero, FS_GREEN, heal, "+");
+  sfx_play(SFX_DRINK, 0.7f);
+}
+
 // ---------------------------------------------------------------- update
 static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) {
   hero.stateTime += dt;
   hero.flash -= dt;
   float speed = 0;
-  // the swing plays at the weapon's speed (a sword's 0.75 s is the clip's own pace), faster with attack speed
-  t3d_anim_set_speed(&hero.rig.attack, 0.75f / P.swing * (1 + P.mod[K_ATTACK_SPEED_PERCENT] / 100.0f));
+  // the swing lasts the weapon's swing time, shorter with attack speed
+  hero_weapon_update();
+  t3d_anim_set_speed(hero.rig.atk, t3d_anim_get_length(hero.rig.atk) / P.swing * (1 + P.mod[K_ATTACK_SPEED_PERCENT] / 100.0f));
 
   if (hero.state == ST_DEAD) { actor_animate(&hero, dt, 0); return; }
 
@@ -476,16 +536,13 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   float fwdX = -sinf(CAM_YAW), fwdZ = -cosf(CAM_YAW), rightX = cosf(CAM_YAW), rightZ = -sinf(CAM_YAW);
   float dirX = rightX * sx + fwdX * sy, dirZ = rightZ * sx + fwdZ * sy;
   float dl = sqrtf(dirX * dirX + dirZ * dirZ);
-  bool attackPressed = pressed.a;
+  bool attackPressed = act_in(pressed, ACT_ATTACK);
 
-  // drink a potion (Z, R or C-down)
-  if ((pressed.z || pressed.r || pressed.c_down) && potions > 0 && hero.hp < hero.maxHp) {
-    int heal = hero.maxHp * 45 * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 10000; if (heal < 1) heal = 1;
-    if (hero.hp + heal > hero.maxHp) heal = hero.maxHp - hero.hp;
-    hero.hp += heal; potions--;
-    float_num(&hero, FS_GREEN, heal, "+");
-    sfx_play(SFX_DRINK, 0.7f);
-  }
+  // the belt: choose a slot, drink from it; the skill button has nothing yet
+  if (act_in(pressed, ACT_BELT_PREV)) beltSel = (beltSel + BELT_SIZE - 1) % BELT_SIZE;
+  if (act_in(pressed, ACT_BELT_NEXT)) beltSel = (beltSel + 1) % BELT_SIZE;
+  if (act_in(pressed, ACT_BELT_USE)) belt_drink();
+  if (act_in(pressed, ACT_SKILL)) float_add(hero.x, 1.9f, hero.z, FS_GREY, "NO SKILL YET");
 
   if (hero.state == ST_IDLE || hero.state == ST_MOVE) {
     if (attackPressed) {
@@ -501,9 +558,10 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
       hero.state = ST_MOVE;
     } else hero.state = ST_IDLE;
   } else if (hero.state == ST_ATTACK) {
-    float t = t3d_anim_get_time(&hero.rig.attack);
-    if (!hero.swung && t > 0.36f) { hero.swung = true; sfx_var(SFX_SWING1, 3, 0.6f); }
-    if (!hero.dealt && t > 0.5f) {
+    float t = t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk);   // 0..1 through the swing
+    float hitAt = heroAtkHit[heroAtkKind];
+    if (!hero.swung && t > hitAt - 0.15f) { hero.swung = true; sfx_var(SFX_SWING1, 3, 0.6f); }
+    if (!hero.dealt && t > hitAt) {
       hero.dealt = true;
       float fx = sinf(hero.rot), fz = cosf(hero.rot);
       bool landed = false, anyCrit = false;
@@ -533,8 +591,8 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
       }
     }
     // chain a new swing late in the animation, and cancel into movement after the blow
-    if (t > 1.0f && attackPressed) { if (mag > 0) hero.rot = atan2f(dirX, dirZ); actor_set_state(&hero, ST_ATTACK); }
-    else if (!t3d_anim_is_playing(&hero.rig.attack) || (t > 0.9f && mag > 0)) hero.state = ST_IDLE;
+    if (t > 0.92f && attackPressed) { if (mag > 0) hero.rot = atan2f(dirX, dirZ); actor_set_state(&hero, ST_ATTACK); }
+    else if (!t3d_anim_is_playing(hero.rig.atk) || (t > 0.8f && mag > 0)) hero.state = ST_IDLE;
   } else if (hero.state == ST_HIT) {
     if (!t3d_anim_is_playing(&hero.rig.hit) || hero.stateTime > 0.25f) hero.state = ST_IDLE;
   }
@@ -560,7 +618,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     lastPhase = ph;
   }
 
-  // gold is picked up by walking over it; gear and potions with B (the nearest one in reach)
+  // gold is picked up by walking over it; gear, potions and Tomes with the pick-up button (the nearest one in reach)
   nearDrop = -1;
   float nearD = PICKUP_REACH * PICKUP_REACH;
   for (int i = 0; i < MAX_DROPS; i++) {
@@ -573,15 +631,16 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     Drop *d = &drops[i];
     if (!d->on || d->t < 0.4f) continue;
     float dx = d->x - hero.x, dz = d->z - hero.z;
-    if (d->type == DROP_GOLD ? dx * dx + dz * dz > 0.7f * 0.7f : !(pressed.b && i == nearDrop)) continue;
+    if (d->type == DROP_GOLD ? dx * dx + dz * dz > 0.7f * 0.7f : !(act_in(pressed, ACT_PICKUP) && i == nearDrop)) continue;
     if (d->type == DROP_GOLD) {
       gold += d->amount; d->on = false;
       char buf[12]; snprintf(buf, sizeof buf, "%d GOLD", d->amount);
       float_add(hero.x, 1.9f, hero.z, FS_GOLD, buf);
       sfx_play(SFX_COIN, 0.7f);
     } else if (d->type == DROP_POTION) {
-      if (potions >= MAX_POTIONS) { float_add(hero.x, 1.9f, hero.z, FS_RED, "FULL"); continue; }
-      potions++; d->on = false;
+      Item pot = item_make_potion(1);
+      if (!bag_add(&pot)) { float_add(hero.x, 1.9f, hero.z, FS_RED, "BAG FULL"); continue; }
+      d->on = false;
       float_add(hero.x, 1.9f, hero.z, FS_RED, "POTION");
       sfx_play(SFX_POTION, 0.7f);
     } else if (d->type == DROP_TOME) {                 // read at once: one more stat point
@@ -683,7 +742,7 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   static int w = 0;
   memset(pressed, 0, sizeof(*pressed));
   in->stick_x = in->stick_y = 0;
-  if (gameMode == 4) return;                                   // the menu test drives the menu itself
+  if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.05f && t > 2.0f) pressed->start = 1; return; }
 #ifdef AUTOPLAY_DIRS
   // stick test: right, left, up, down for 2.5 s each (label drawn on screen)
@@ -692,11 +751,13 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   in->stick_x = sticks[phase][0]; in->stick_y = sticks[phase][1];
   return;
 #endif
-  if (hero.hp < hero.maxHp * 0.35f && potions > 0 && fmodf(t, 0.5f) < 0.04f) pressed->z = 1;
+  if (hero.hp < hero.maxHp * 0.35f && fmodf(t, 0.5f) < 0.04f) {
+    if (P.belt[beltSel].used) pressed->c_down = 1; else pressed->c_right = 1;
+  }
   while (P.points > 0) { spend_point(rand() % 3); sync_hero(); }  // the test hero spends its points at once
 #ifdef AUTOPLAY_MENU
   static bool menuShown = false;
-  if (!menuShown && t > 12.0f) { menuShown = true; pressed->start = 1; return; }
+  if (!menuShown && t > 12.0f) { menuShown = true; pressed->c_up = 1; return; }
 #endif
   Actor *best = NULL; float bd = 1e9f;
   for (int i = 0; i < ghoulCount; i++) {
@@ -706,7 +767,7 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   }
   float tx, tz;
   Drop *loot = NULL;
-  for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on && drops[i].t > 0.4f && (drops[i].type == DROP_GOLD || (drops[i].type == DROP_POTION && potions < MAX_POTIONS) || (drops[i].type == DROP_ITEM && !bag_full()) || drops[i].type == DROP_TOME)) loot = &drops[i];
+  for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on && drops[i].t > 0.4f && (drops[i].type == DROP_GOLD || (drops[i].type == DROP_POTION && !bag_full()) || (drops[i].type == DROP_ITEM && !bag_full()) || drops[i].type == DROP_TOME)) loot = &drops[i];
   bool toGate = ghoulCount == 0;
 #ifdef AUTOPLAY_TRAVEL
   if (t > 25.0f) toGate = true;                  // from the fields back to the town
@@ -720,8 +781,8 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   static int side = 1;
   dx /= d; dz /= d; d = 1;
   steer(hero.x, hero.z, &dx, &dz, &side);
-  if (nearDrop >= 0 && (!best || bd > 2.5f * 2.5f) && fmodf(t, 0.4f) < 0.05f) pressed->b = 1;
-  if (best && bd < 1.3f * 1.3f) { if (hero.state != ST_ATTACK) pressed->a = 1; }
+  if (nearDrop >= 0 && (!best || bd > 2.5f * 2.5f) && fmodf(t, 0.4f) < 0.05f) pressed->a = 1;
+  if (best && bd < 1.3f * 1.3f) { if (hero.state != ST_ATTACK) pressed->b = 1; }
   else {
     // world direction -> stick (inverse of the camera-relative mapping in hero_update)
     float fwdX = -sinf(CAM_YAW), fwdZ = -cosf(CAM_YAW), rightX = cosf(CAM_YAW), rightZ = -sinf(CAM_YAW);
@@ -815,6 +876,8 @@ int main(void) {
   rdpq_text_register_font(hudFont, font);
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
+  settings_load();
+  hasSave = save_exists();
   areas_init();
   music_play("title");
   sfx_init();
@@ -839,7 +902,9 @@ int main(void) {
   }
 
   actor_alloc(&hero);
-  rig_init(&hero.rig, mHero, "Walk_Loop", "Jog_Fwd_Loop", "Sword_Attack", "Hit_Chest");
+  rig_init(&hero.rig, mHero, "Walk_Loop", "Jog_Fwd_Loop", "Atk_sword", "Hit_Chest");
+  hero.rig.idle = t3d_anim_create(mHero, "Sword_Idle"); t3d_anim_attach(&hero.rig.idle, &hero.rig.skel);   // a ready stance
+  hero_weapon_init(mHero);
   for (int i = 0; i < MAX_GHOULS; i++) {
     actor_alloc(&ghouls[i]);
     rig_init(&ghouls[i].rig, mGhoul, "Walk_Loop", NULL, "Punch_Cross", "Hit_Head");
@@ -900,16 +965,36 @@ int main(void) {
 #endif
     if (gameMode == 0) {
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (pressed.start || pressed.a) { gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+      else if (pressed.a && hasSave) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; } gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+      else if (pressed.start) { gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
       if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { respawn(); gameMode = 1; } // rise again in the town, keep level and gold
       pressed = (joypad_buttons_t){0};
     }
 
-    if (gameMode == 1 && pressed.start && fadeDir == 0) { gameMode = 4; menu_open(); pressed = (joypad_buttons_t){0}; }
-    bool menuOpen = gameMode == 4;
-    if (menuOpen) {
+    if (gameMode == 1 && fadeDir == 0) {
+      if (pressed.start) { gameMode = 5; pause_open(); pressed = (joypad_buttons_t){0}; }
+      else if (act_in(pressed, ACT_BAG)) { gameMode = 4; menu_open(); pressed = (joypad_buttons_t){0}; }
+    }
+    if (gameMode == 5) {
+      joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
+      int r = pause_input(in, pressed, held, realDt);
+#ifndef MUSIC_MIDI
+      if (musicOpen) mixer_ch_set_vol(0, S.music / 10.0f, S.music / 10.0f);
+#endif
+      if (r == PAUSE_RESUME) gameMode = 1;
+      else if (r == PAUSE_SAVE) {
+        if (save_game(gold)) { hasSave = true; pause_say("Game saved"); } else pause_say("no save memory on this cartridge");
+      } else if (r == PAUSE_LOAD) {
+        int g;
+        if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; gameMode = 1; areaBanner = 3.0f; }
+        else pause_say("no saved game");
+      } else if (r == PAUSE_QUIT) { new_game(); gameMode = 0; music_play("title"); }
+      in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
+    }
+    bool menuOpen = gameMode == 4 || gameMode == 5;
+    if (gameMode == 4) {
       joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
       int dropIndex = -1;
 #ifdef AUTOPLAY_MENU
@@ -1071,6 +1156,15 @@ int main(void) {
     t3d_skeleton_use(&hero.rig.skel);
     t3d_matrix_push(&hero.mat[fb]);
     rspq_block_run(dplHero);
+    if (heroAtkKind < FAMILY_COUNT) {                    // the weapon worn, in the right hand
+      static const color_t tint[RAR_COUNT] = {{150, 150, 150, 255}, {235, 232, 225, 255}, {130, 155, 255, 255}, {255, 230, 110, 255}, {240, 160, 70, 255}};
+      const T3DSkeleton *sk = &hero.rig.skel;
+      t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + HERO_HAND_BONE]);
+      t3d_matrix_push(&weaponHold[heroAtkKind]);
+      rdpq_set_prim_color(tint[P.equip[SLOT_WEAPON].rarity]);
+      rspq_block_run(dplItem[heroAtkKind]);
+      t3d_matrix_pop(2);
+    }
     t3d_matrix_pop(1);
 
     for (int i = 0; i < ghoulCount; i++) {
@@ -1129,23 +1223,46 @@ int main(void) {
       Drop *d = &drops[nearDrop];
       char buf[48];
       if (d->type == DROP_ITEM) item_title(&d->item, buf, sizeof buf); else snprintf(buf, sizeof buf, d->type == DROP_TOME ? "Tome of Insight" : "Healing Potion");
-      text_c(d->type == DROP_ITEM ? item_style(&d->item) : d->type == DROP_TOME ? FS_GOLD : FS_RED, 196, "B  pick up %s", buf);
+      text_c(d->type == DROP_ITEM ? item_style(&d->item) : d->type == DROP_TOME ? FS_GOLD : FS_RED, 196, "%s  pick up %s", btn_names[S.binds[ACT_PICKUP]], buf);
     }
 
     // bars: life (red) and progress to the next level (gold)
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-    hud_bar(16, 212, 110, 7, (float)hero.hp / hero.maxHp, RGBA32(200, 30, 30, 255));
-    hud_bar(16, 223, 110, 3, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
-    text(FS_WHITE, 16, 206, "LV%d  %d/%d", P.level, hero.hp, hero.maxHp);
-    if (P.points > 0 && gameMode == 1) text(FS_GOLD, 132, 226, "%d POINT%s  (START)", P.points, P.points > 1 ? "S" : "");
+    {
+      // the vial: cork, neck, glass body; the red liquid drops as life is lost, a light streak on the glass
+      const int vx = 10, vy = 166, vw = 22, vh = 62;
+      float f = clampf((float)hero.hp / hero.maxHp, 0, 1);
+      hud_rect(vx + 7, vy - 12, 8, 4, RGBA32(110, 72, 40, 255));                 // cork
+      hud_rect(vx + 6, vy - 8, 10, 9, RGBA32(150, 140, 125, 255));               // neck (rim)
+      hud_rect(vx + 7, vy - 7, 8, 8, RGBA32(16, 12, 14, 255));
+      hud_rect(vx - 1, vy - 1, vw + 2, vh + 2, RGBA32(150, 140, 125, 255));      // the glass edge
+      hud_rect(vx, vy, vw, vh, RGBA32(16, 12, 14, 255));
+      int lh = (int)(f * (vh - 2));
+      if (lh > 0) {
+        hud_rect(vx + 1, vy + vh - 1 - lh, vw - 2, lh, RGBA32(165, 18, 22, 255));
+        hud_rect(vx + 1, vy + vh - 1 - lh, vw - 2, 2, RGBA32(220, 60, 55, 255)); // the surface
+      }
+      hud_rect(vx + 3, vy + 4, 2, vh - 10, RGBA32(255, 230, 230, 70));            // glint
+      // the belt: four slots, the chosen one framed in gold
+      for (int k = 0; k < BELT_SIZE; k++) {
+        int bx = 122 + k * 20, by = 214;
+        hud_rect(bx - 1, by - 1, 18, 18, k == beltSel ? RGBA32(220, 170, 40, 255) : RGBA32(70, 58, 40, 255));
+        hud_rect(bx, by, 16, 16, RGBA32(20, 16, 12, 255));
+        if (P.belt[k].used) { hud_rect(bx + 5, by + 2, 6, 3, RGBA32(150, 140, 125, 255)); hud_rect(bx + 3, by + 5, 10, 9, RGBA32(165, 18, 22, 255)); }
+      }
+      hud_bar(38, 226, 70, 2, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
+    }
+    text(FS_WHITE, 38, 212, "LV%d", P.level);
+    text(FS_GREY, 38, 222, "%d/%d", hero.hp, hero.maxHp);
+    for (int k = 0; k < BELT_SIZE; k++) if (P.belt[k].used && P.belt[k].qty > 1) text(FS_WHITE, 133 + k * 20, 230, "%d", P.belt[k].qty);
+    if (P.points > 0 && gameMode == 1) text(FS_GOLD, 212, 226, "%d POINT%s (%s)", P.points, P.points > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
     if (levelFlash > 0 && gameMode == 1) text_c(FS_GOLD, 84, "LEVEL UP!  LEVEL %d", P.level);
-    text(FS_GOLD, 228, 206, "GOLD %d", gold);
-    text(potions ? FS_RED : FS_GREY, 228, 220, "POTION %d", potions);
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 
     if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);
-    if (gameMode == 4) menu_draw();
+    if (gameMode == 4) { menuGold = gold; menu_draw(); }
+    if (gameMode == 5) pause_draw();
     if (fade > 0.001f) {   // the black of a change of place
       rdpq_set_mode_standard();
       rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
@@ -1157,9 +1274,10 @@ int main(void) {
     if (gameMode == 0) {
       text_c(FS_WHITE, 92, "A N A R O C H");
       text_c(FS_GREY, 108, "the graveyard gate");
-      if (((int)(time * 2)) & 1) text_c(FS_GOLD, 140, "PRESS START");
-      text_c(FS_GREY, 170, "A strike   B pick up   Z/R potion   START bag");
-      text_c(FS_GREY, 186, "L: sound test");
+      if (((int)(time * 2)) & 1) text_c(FS_GOLD, 140, hasSave ? "START new game    A continue" : "PRESS START");
+      text_c(FS_GREY, 170, "%s attack   %s pick up   %s bag   %s/%s/%s belt", btn_names[S.binds[ACT_ATTACK]], btn_names[S.binds[ACT_PICKUP]],
+             btn_names[S.binds[ACT_BAG]], btn_names[S.binds[ACT_BELT_PREV]], btn_names[S.binds[ACT_BELT_NEXT]], btn_names[S.binds[ACT_BELT_USE]]);
+      text_c(FS_GREY, 186, "START pause and options    L: sound test");
     } else if (gameMode == 2 && hero.stateTime > 2.5f) {
       text_c(FS_RED, 100, "YOU HAVE DIED");
       text_c(FS_GREY, 116, "press START to rise again");

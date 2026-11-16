@@ -18,12 +18,13 @@ static int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
 int roll_chance_int(float x) { int f = (int)floorf(x); return f + (frand01() < x - f ? 1 : 0); }
 
 // ---------------------------------------------------------------- the pieces
-int item_slot(const Item *it) { return it->rarity == RAR_UNIQUE ? uniques[it->base].slot : item_bases[it->base].slot; }
-int item_family(const Item *it) { return it->rarity == RAR_UNIQUE ? uniques[it->base].family : item_bases[it->base].family; }
-int item_req(const Item *it) { return it->rarity == RAR_UNIQUE ? uniques[it->base].req : item_bases[it->base].req; }
-const char *item_base_name(const Item *it) { return it->rarity == RAR_UNIQUE ? uniques[it->base].name : item_bases[it->base].name; }
+int item_slot(const Item *it) { if (it->kind != KIND_GEAR) return -1; return it->rarity == RAR_UNIQUE ? uniques[it->base].slot : item_bases[it->base].slot; }
+int item_family(const Item *it) { if (it->kind != KIND_GEAR) return -1; return it->rarity == RAR_UNIQUE ? uniques[it->base].family : item_bases[it->base].family; }
+int item_req(const Item *it) { if (it->kind != KIND_GEAR) return 0; return it->rarity == RAR_UNIQUE ? uniques[it->base].req : item_bases[it->base].req; }
+const char *item_base_name(const Item *it) { if (it->kind == KIND_POTION) return "Healing Potion"; return it->rarity == RAR_UNIQUE ? uniques[it->base].name : item_bases[it->base].name; }
 
 void item_numbers(const Item *it, int *wMin, int *wMax, int *str, int *hp, int *def) {
+  if (it->kind != KIND_GEAR) { *wMin = *wMax = *str = *hp = *def = 0; return; }
   if (it->rarity == RAR_UNIQUE) {
     const Unique *u = &uniques[it->base];
     *wMin = u->wMin; *wMax = u->wMax; *str = u->str; *hp = u->hp; *def = u->def;
@@ -67,6 +68,7 @@ const char *item_title(const Item *it, char *buf, int n) {
 
 int item_style(const Item *it) {
   static const int styles[RAR_COUNT] = {FS_GREY, FS_WHITE, FS_BLUE, FS_YELLOW, FS_ORANGE};
+  if (it->kind == KIND_POTION) return FS_RED;
   return styles[it->rarity];
 }
 
@@ -280,18 +282,49 @@ void items_new_player(void) {
   P.level = 1;
   P.equip[SLOT_WEAPON] = item_make_normal(1);          // Wooden Sword
   P.equip[SLOT_CHEST] = item_make_normal(8 + 1);       // Wooden Armor
+  P.belt[0] = item_make_potion(2);                     // two potions to start with, on the belt
   stats_recalc();
 }
 
 // ---------------------------------------------------------------- bag and equipment
 bool bag_full(void) { for (int i = 0; i < BAG_SIZE; i++) if (!P.bag[i].used) return false; return true; }
-bool bag_add(const Item *it) {
-  for (int i = 0; i < BAG_SIZE; i++) if (!P.bag[i].used) { P.bag[i] = *it; return true; }
+Item item_make_potion(int qty) {
+  Item it; memset(&it, 0, sizeof it);
+  it.used = 1; it.kind = KIND_POTION; it.qty = (uint8_t)qty; it.rarity = RAR_NORMAL; it.prefix = it.suffix = 0xFF;
+  return it;
+}
+// adds to the stacks of its kind in `cells`, then to a free cell; false if it does not all fit (what fit stays added)
+static bool stack_into(Item *cells, int n, Item *it) {
+  if (it->kind == KIND_POTION)
+    for (int i = 0; i < n && it->qty; i++) if (cells[i].used && cells[i].kind == it->kind && cells[i].qty < STACK_MAX) {
+      int k = STACK_MAX - cells[i].qty; if (k > it->qty) k = it->qty;
+      cells[i].qty += k; it->qty -= k;
+    }
+  if (it->kind == KIND_POTION && it->qty == 0) return true;
+  for (int i = 0; i < n; i++) if (!cells[i].used) { cells[i] = *it; return true; }
   return false;
+}
+bool bag_add(const Item *it) {
+  Item c = *it;
+  if (c.kind == KIND_GEAR) c.qty = 1;
+  return stack_into(P.bag, BAG_SIZE, &c);
+}
+bool belt_put(int bi) {
+  Item *it = &P.bag[bi];
+  if (!it->used || it->kind != KIND_POTION) return false;
+  int before = it->qty;
+  bool all = stack_into(P.belt, BELT_SIZE, it);
+  if (all) memset(it, 0, sizeof(Item));
+  return all || it->qty < before;                      // all of it, or part of it, went
+}
+bool belt_take(int b) {
+  if (!P.belt[b].used || !bag_add(&P.belt[b])) return false;
+  memset(&P.belt[b], 0, sizeof(Item));
+  return true;
 }
 bool equip_from_bag(int bi) {
   Item *it = &P.bag[bi];
-  if (!it->used || item_req(it) > P.level) return false;
+  if (!it->used || it->kind != KIND_GEAR || item_req(it) > P.level) return false;
   int s = item_slot(it);
   Item old = P.equip[s];
   P.equip[s] = *it;

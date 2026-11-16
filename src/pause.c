@@ -1,0 +1,111 @@
+#include <string.h>
+#include "pause.h"
+#include "hud.h"
+#include "settings.h"
+
+enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS };
+static int page, cur, waiting = -1;     // waiting: the action that takes the next button pressed (-1: none)
+static float repeat, noteTime;
+static char note[48];
+
+static const char *const mainItems[] = {"Resume", "Save", "Load", "Options", "Quit to title"};
+#define MAIN_N 5
+#define OPT_N 4                          // music, effects, controls, back
+#define CTRL_N (ACT_COUNT + 2)           // the actions, defaults, back
+
+void pause_open(void) { page = PG_MAIN; cur = 0; waiting = -1; repeat = 0.25f; noteTime = 0; }
+void pause_say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof note - 1] = 0; noteTime = 2.0f; }
+
+int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t held, float dt) {
+  if (noteTime > 0) noteTime -= dt;
+
+  // rebinding: the next button pressed goes to the action (Start cancels)
+  if (waiting >= 0) {
+    if (pressed.start) { waiting = -1; return PAUSE_STAY; }
+    int b = first_button(pressed);
+    if (b >= 0) { bind_action(waiting, b); waiting = -1; settings_save(); }
+    return PAUSE_STAY;
+  }
+
+  repeat -= dt;
+  int dx = 0, dy = 0;
+  bool up = held.d_up || in.stick_y > 45, down = held.d_down || in.stick_y < -45;
+  bool left = held.d_left || in.stick_x < -45, right = held.d_right || in.stick_x > 45;
+  if ((up || down || left || right) && repeat <= 0) { dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0; repeat = 0.16f; }
+  if (!up && !down && !left && !right) repeat = 0;
+
+  int n = page == PG_MAIN ? MAIN_N : page == PG_OPTIONS ? OPT_N : CTRL_N;
+  cur = (cur + dy + n) % n;
+  bool back = pressed.b || (pressed.start && page != PG_MAIN);
+
+  if (page == PG_MAIN) {
+    if (pressed.start || pressed.b) return PAUSE_RESUME;
+    if (pressed.a) {
+      switch (cur) {
+        case 0: return PAUSE_RESUME;
+        case 1: return PAUSE_SAVE;
+        case 2: return PAUSE_LOAD;
+        case 3: page = PG_OPTIONS; cur = 0; break;
+        case 4: return PAUSE_QUIT;
+      }
+    }
+  } else if (page == PG_OPTIONS) {
+    if (cur < 2 && dx) {
+      uint8_t *v = cur == 0 ? &S.music : &S.sfx;
+      int nv = *v + dx; *v = (uint8_t)(nv < 0 ? 0 : nv > 10 ? 10 : nv);
+    }
+    if (pressed.a && cur == 2) { page = PG_CONTROLS; cur = 0; }
+    else if ((pressed.a && cur == 3) || back) { settings_save(); page = PG_MAIN; cur = 3; }
+  } else {
+    if (pressed.a) {
+      if (cur < ACT_COUNT) waiting = cur;
+      else if (cur == ACT_COUNT) { uint8_t m = S.music, s = S.sfx; settings_default(); S.music = m; S.sfx = s; settings_save(); pause_say("default controls"); }
+      else { page = PG_OPTIONS; cur = 2; }
+    } else if (back) { page = PG_OPTIONS; cur = 2; }
+  }
+  return PAUSE_STAY;
+}
+
+static const color_t PANEL = {22, 19, 17, 235}, PANEL_EDGE = {96, 74, 40, 255}, SEL = {150, 115, 50, 255};
+static void panel(int x, int y, int w, int h) { hud_rect(x - 1, y - 1, w + 2, h + 2, PANEL_EDGE); hud_rect(x, y, w, h, PANEL); }
+
+void pause_draw(void) {
+  hud_dim(160);
+  rdpq_set_mode_standard();
+  rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  if (page == PG_MAIN) {
+    panel(100, 60, 120, 104);
+    hud_rect(104, 72 + cur * 18, 112, 16, SEL);
+    text_c(FS_GOLD, 50, "PAUSED");
+    for (int i = 0; i < MAIN_N; i++) text_c(FS_WHITE, 84 + i * 18, "%s", mainItems[i]);
+  } else if (page == PG_OPTIONS) {
+    panel(70, 60, 180, 86);
+    hud_rect(74, 72 + cur * 18, 172, 16, SEL);
+    // volume bars
+    for (int i = 0; i < 2; i++) {
+      int v = i == 0 ? S.music : S.sfx;
+      hud_rect(170, 77 + i * 18, 66, 6, (color_t){12, 10, 9, 255});
+      hud_rect(171, 78 + i * 18, v * 64 / 10, 4, (color_t){220, 170, 40, 255});
+    }
+    text_c(FS_GOLD, 50, "OPTIONS");
+    text(FS_WHITE, 82, 84, "Music");
+    text(FS_WHITE, 82, 102, "Effects");
+    text(FS_WHITE, 82, 120, "Controls");
+    text(FS_WHITE, 82, 138, "Back");
+    text_c(FS_GREY, 230, "left / right: volume    A choose    B back");
+  } else {
+    panel(50, 34, 220, 14 + CTRL_N * 16);
+    hud_rect(54, 40 + cur * 16, 212, 14, waiting >= 0 ? (color_t){170, 60, 40, 255} : SEL);
+    text_c(FS_GOLD, 26, "CONTROLS");
+    for (int a = 0; a < ACT_COUNT; a++) {
+      text(FS_WHITE, 62, 51 + a * 16, "%s", act_names[a]);
+      text(a == waiting ? FS_RED : FS_GOLD, 196, 51 + a * 16, "%s", a == waiting ? "press..." : btn_names[S.binds[a]]);
+    }
+    text(FS_WHITE, 62, 51 + ACT_COUNT * 16, "Default controls");
+    text(FS_WHITE, 62, 51 + (ACT_COUNT + 1) * 16, "Back");
+    text(FS_GREY, 62, 51 + (ACT_COUNT + 2) * 16 + 4, "Start");
+    text(FS_GREY, 196, 51 + (ACT_COUNT + 2) * 16 + 4, "Pause (fixed)");
+    text_c(FS_GREY, 230, waiting >= 0 ? "press the new button    START cancel" : "A change    B back");
+  }
+  if (noteTime > 0) text_c(FS_GOLD, 214, "%s", note);
+}

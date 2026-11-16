@@ -244,7 +244,8 @@ function sampleTrack(times, values, n, t, quat) {
   return Array.from({ length: n }, (_, c) => values[k * n + c] * (1 - f) + values[(k + 1) * n + c] * f);
 }
 
-function retarget(clipName) {
+// a clip of the engine's library, read as rotations in VRM normalized space (every bone's rest is identity there)
+function loadClip(clipName) {
   const va = readGLB(`${ENGINE}/animations/${clipName}.vrma`);
   const VJ = va.json;
   const vh = VJ.extensions.VRMC_vrm_animation.humanoid.humanBones;
@@ -283,6 +284,58 @@ function retarget(clipName) {
       tracks.pos = { times, vals: out };
     }
   }
+  return {
+    duration,
+    rotAt: (role, t) => { const tr = tracks.rot.get(role); return tr ? new THREE.Quaternion().fromArray(sampleTrack(tr.times, tr.vals, 4, t, true)) : null; },
+    hipsAt: t => tracks.pos ? new THREE.Vector3().fromArray(sampleTrack(tracks.pos.times, tracks.pos.vals, 3, t, false)) : null,
+  };
+}
+
+function retarget(clipName) {
+  const c = loadClip(clipName);
+  return bake(clipName, c.duration, c.rotAt, c.hipsAt);
+}
+
+// ---------- attacks of each weapon kind, made from the ORIGINAL game's attack poses (src/game/legacy/AnarochAnim.ts):
+// keyframes [time 0..1, {rx, rz: right arm; lx, lz: left arm; cx, cy: the body leaning / turning; dy: up/down; lg: legs}]
+// laid over the first frame of a ready stance. The arms turn in their parent's frame, as the original's arm groups do.
+const PERSON = {
+  sword: { ms: 540, kf: [[0, {}], [0.28, { rx: -2.5, rz: -0.35, lx: -0.6, cx: -0.12, cy: 0.38 }], [0.44, { rx: 0.45, rz: 0.35, lx: -0.3, cx: 0.28, cy: -0.42 }], [0.62, { rx: 0.9, rz: 0.25, cx: 0.2, cy: -0.3 }], [1, {}]] },
+  dagger: { ms: 400, kf: [[0, {}], [0.2, { rx: -1.5, rz: -0.2, cx: -0.06, cy: 0.25 }], [0.4, { rx: -0.25, rz: 0.1, cx: 0.2, cy: -0.2 }], [0.6, { rx: -0.5, cx: 0.1, cy: -0.1 }], [1, {}]] },
+  axe: { ms: 720, kf: [[0, {}], [0.38, { rx: -3.0, lx: -2.7, rz: -0.1, cx: -0.3 }], [0.52, { rx: 0.6, lx: 0.5, cx: 0.5 }], [0.72, { rx: 0.7, lx: 0.6, cx: 0.42 }], [1, {}]] },
+  mace: { ms: 700, kf: [[0, {}], [0.36, { rx: -2.9, lx: -2.4, cx: -0.28, cy: 0.3 }], [0.5, { rx: 0.4, lx: 0.3, cx: 0.45, cy: -0.3 }], [0.7, { rx: 0.5, lx: 0.3, cx: 0.35, cy: -0.2 }], [1, {}]] },
+  spear: { ms: 620, kf: [[0, {}], [0.25, { rx: -0.7, lx: -0.5, cy: 0.3, cx: -0.1 }], [0.45, { rx: -1.55, lx: -1.2, cy: -0.2, cx: 0.18 }], [0.62, { rx: -1.5, lx: -1.1, cy: -0.15, cx: 0.12 }], [1, {}]] },
+  hammer: { ms: 800, kf: [[0, {}], [0.38, { rx: -3.1, lx: -3.0, cx: -0.42, dy: 0.05 }], [0.56, { rx: 0.5, lx: 0.4, cx: 0.7, dy: -0.15, lg: 0.6 }], [0.82, { rx: 0.65, lx: 0.5, cx: 0.5, dy: -0.1, lg: 0.4 }], [1, {}]] },   // slamDown
+  whip: { ms: 520, kf: [[0, {}], [0.3, { rx: -2.9, cx: -0.25, cy: -0.4, lx: -0.5 }], [0.5, { rx: -0.4, cx: 0.4, cy: 0.5, dy: -0.04 }], [0.75, { rx: -0.6, cx: 0.25, cy: 0.3 }], [1, {}]] },   // whipCrack
+  fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
+};
+const ease = k => k * k * (3 - 2 * k);
+function samplePose(kf, k) {
+  let i = 0; while (i < kf.length - 2 && k > kf[i + 1][0]) i++;
+  const a = kf[i], b = kf[i + 1], t = ease(Math.min(1, Math.max(0, (k - a[0]) / Math.max(1e-6, b[0] - a[0]))));
+  const o = {}; for (const key of ['rx', 'rz', 'lx', 'lz', 'cx', 'cy', 'dy', 'lg']) o[key] = (a[1][key] || 0) * (1 - t) + (b[1][key] || 0) * t;
+  return o;
+}
+const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+const qa = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+function poseClip(kind, stance) {
+  const def = PERSON[kind], dur = def.ms / 1000;
+  const rotAt = (role, t) => {
+    const P = samplePose(def.kf, t / dur);
+    const base = stance.rotAt(role, 0) || new THREE.Quaternion();
+    if (role === 'spine') return qa(AX, P.cx).multiply(qa(AY, P.cy)).multiply(base);
+    if (role === 'rightUpperArm') return qa(AX, P.rx).multiply(qa(AZ, P.rz)).multiply(base);
+    if (role === 'leftUpperArm') return qa(AX, P.lx).multiply(qa(AZ, P.lz)).multiply(base);
+    if (role === 'leftUpperLeg') return qa(AX, -P.lg).multiply(base);
+    if (role === 'rightUpperLeg') return qa(AX, P.lg * 0.8).multiply(base);
+    if (role === 'leftLowerLeg' || role === 'rightLowerLeg') return qa(AX, P.lg * 0.6).multiply(base);
+    return base;
+  };
+  const hipsAt = t => { const p = stance.hipsAt(0); if (p) p.y += samplePose(def.kf, t / dur).dy * modelHipsY; return p; };
+  return bake(`Atk_${kind}`, dur, rotAt, hipsAt);
+}
+
+function bake(clipName, duration, rotAt, hipsAt) {
   const frames = Math.max(2, Math.round(duration * FPS) + 1);
   const times = new Float32Array(frames);
   const rot = order.map(() => new Float32Array(frames * 4));
@@ -293,13 +346,13 @@ function retarget(clipName) {
     const locals = restLocal.map(m => m.clone());
     for (const [role, b] of Object.entries(humanBones)) {
       const node = b.node;
-      const tr = tracks.rot.get(role);
-      const qn = tr ? new THREE.Quaternion().fromArray(sampleTrack(tr.times, tr.vals, 4, t, true)) : new THREE.Quaternion();
+      const qn = rotAt(role, t) || new THREE.Quaternion();
       const pw = parentOf[node] < 0 ? new THREE.Quaternion() : rotOf(restWorld[parentOf[node]]);
       const q = qn.clone().multiply(pw).premultiply(pw.clone().invert()).multiply(restT[node].q);
       let p = restT[node].p;
-      if (role === 'hips' && tracks.pos) {
-        const wp = new THREE.Vector3().fromArray(sampleTrack(tracks.pos.times, tracks.pos.vals, 3, t, false));
+      const hp = role === 'hips' ? hipsAt(t) : null;
+      if (hp) {
+        const wp = hp;
         wp.x = restHipsWorld.x; wp.z = restHipsWorld.z; // keep clips in place; the game moves the character
         p = parentOf[node] < 0 ? wp : wp.applyMatrix4(restWorld[parentOf[node]].clone().invert());
       }
@@ -358,7 +411,36 @@ j.meshes = [{ name: outName, primitives: parts.map((pt, i) => {
     material: i,
   };
 }) }];
-j.animations = clips.map(c => retarget(c)).map(a => {
+// --poses sword,axe,...: attack clips of those weapon kinds (Atk_<kind>), over the first frame of Sword_Idle
+const poseKinds = opt('poses', '') ? opt('poses', '').split(',') : [];
+const stance = poseKinds.length ? loadClip('Sword_Idle') : null;
+const baked = [...clips.map(c => retarget(c)), ...poseKinds.map(k => poseClip(k, stance))];
+
+// --hand: where a weapon sits in the right hand, written to src/<name>_rig.h: the bone, and a matrix from the weapon
+// model's frame (blade along +X, grip at the origin, flat face along Y) to the hand bone's frame, in model units (x64).
+// At rest (T-pose) the blade points forward (+Z), its flat faces sideways, from the palm.
+if (args.includes('--hand')) {
+  const hand = humanBones.rightHand.node, lower = humanBones.rightLowerArm.node;
+  const hp = new THREE.Vector3().setFromMatrixPosition(restWorld[hand]), lp = new THREE.Vector3().setFromMatrixPosition(restWorld[lower]);
+  const palm = hp.clone().add(hp.clone().sub(lp).normalize().multiplyScalar(0.07)).add(new THREE.Vector3(0, -0.02, 0));
+  // the blade leaves the fist forward and tilted 68 degrees down along the hand (a relaxed grip): with the elbow bent
+  // (running, the ready stance) it then points ahead, not up and back through the head
+  const handDir = hp.clone().sub(lp).setY(0).normalize();
+  const tilt = 68 * Math.PI / 180;
+  const blade = new THREE.Vector3(0, 0, 1).multiplyScalar(Math.cos(tilt)).add(handDir.clone().multiplyScalar(Math.sin(tilt))).normalize();
+  const edge = new THREE.Vector3(0, 1, 0), flat = new THREE.Vector3().crossVectors(edge, blade);
+  const weaponRest = new THREE.Matrix4().makeBasis(blade, flat, edge).setPosition(palm);
+  const local = restWorld[hand].clone().invert().multiply(weaponRest);
+  const e = local.elements.slice(); e[12] *= 64; e[13] *= 64; e[14] *= 64;
+  const NLc = String.fromCharCode(10);
+  fs.writeFileSync(`src/${outName}_rig.h`, `// Generated by tools/convert_char.mjs --hand. Do not edit.${NLc}#pragma once${NLc}` +
+    `#define ${outName.toUpperCase()}_HAND_BONE ${boneIdx.get(hand)}${NLc}` +
+    `// weapon model frame -> hand bone frame (column-major 4x4, model units)${NLc}` +
+    `static const float ${outName}_hand_weapon[16] = {${e.map(v => v.toFixed(5) + 'f').join(', ')}};${NLc}`);
+  console.log(`wrote src/${outName}_rig.h (hand bone ${boneIdx.get(hand)})`);
+}
+
+j.animations = baked.map(a => {
   const tIn = g.addAccessor(a.times, 'SCALAR', { min: [a.times[0]], max: [a.times[a.times.length - 1]] });
   const samplers = [], channels = [];
   order.forEach((node, bi) => {
