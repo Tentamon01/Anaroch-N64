@@ -128,6 +128,28 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   `-DLOOT_SHOWCASE` (one piece of every kind around the hero), `-DTEST_WEAPON=<base>` (start with that weapon, 6 = a spear),
   `-DCAM_DIST=3.2f` (a close camera).
 
+## Mercenary
+- A guard (the engine's `guard_1_morion`, converted like the ghoul: `tools/convert_char.mjs merc ... --atlas --poses sword --hand`)
+  waits at a post by the town square. Standing by him with nothing to pick up, the pick-up button hires him (80 + 40 per level
+  in gold); he follows the hero from area to area, goes for ghouls near the hero, and the ghouls attack whichever of the two
+  is nearer. His life shows top left and comes back slowly; the town heals him. Fallen, he is revived at his post
+  (40 + 25 per level). The save keeps him (`P.merc`, save version 4).
+- Tests: `-DMERC_TEST` starts with him hired, `-DMERC_VIEW` puts the hero by the post and hires him.
+
+## Weather
+- Every visit to a place rolls its weather: clear, fog (pale and thick: the world is drawn only to the end of the fog),
+  rain (streaks drawn over the screen, splashes, a looping patter) or a thunderstorm (heavier rain, lightning that lights the
+  place and the characters, thunder a moment later). The town is mostly calm. Thunder and rain are made with SoX in
+  `tools/build_sfx.mjs`. Test: `-DWEATHER=0..3` forces clear, fog, rain or storm.
+- Cost: about 1 ms of drawing and 1 ms of CPU in rain. With ten ghouls on screen in a storm the 3D version dips to about
+  20 FPS (it holds 23 to 25 in clear weather); the sprite version holds 30.
+
+## Body armor on the hero
+- `tools/build_armor_looks.mjs` restyles the hero's baked torso, arm and leg textures for every body armor tier (Wooden:
+  leather, Copper: studded leather, Bronze and Iron: mail, Steel and up: plate, each in its tier's metal), keeping the skin and
+  the clothes' folds. The game swaps them into his materials and records his draw block again when the body armor changes.
+  Test: `-DTEST_ARMOR=<tier>`.
+
 ## Areas
 - **Stormreach Keep** (the town; the hero starts here) is built from the ORIGINAL game's own map: `tools/export_town.mts` runs its generator
   (`buildTown`, with the engine's tsx) and `tools/build_town.mjs` turns the map into `assets/town.glb` (stone houses with lit windows, the

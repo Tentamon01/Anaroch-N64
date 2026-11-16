@@ -26,11 +26,15 @@ Written 2026-11-13. What the N64 version needs, in order of priority, compared w
 8. **Towns, NPCs and a shop.** Dialogue boxes, a pedlar who sells potions, a shrine that saves.
 9. **Quests and story.** Reuse the NES quest data (14 quests, rewards of XP, gold, items, skills, a companion). The intro screens and the Pale King ending.
 10. **Area music.** Each area plays its own song from the finished set, and calm/combat switching where a song has both parts (the songs mark bar ranges for them).
-11. **Companion.** The hound from the NES quest, and pets in general.
+11. **Companion.** Done: a mercenary guard hired in town (see the README). Later: other kinds (an archer, a caster), his own gear, the hound from the NES quest.
 12. **Bosses.** The Pale King (large model from joined parts, as in the NES version), a dungeon boss or two.
 
+18. **Sprite version.** `G:/GitHub/Anaroch_N64_Sprite` draws the characters as pre-rendered pictures (30 FPS with 20 ghouls,
+   where the 3D characters dip under 24 with 10). If it is kept: the world as pictures too (pre-rendered tiles), the sheets
+   loaded per area to save memory, and more monsters' pictures.
+
 ### 3. Polish and proof
-13. **Effects.** Skill and hit effects from simple billboards and coloured meshes (tiny3d has a particle example); weather and day/night through ambient colour and fog.
+13. **Effects.** Done: particle skill effects, weather (fog, rain, storms). Later: day and night through ambient colour and fog.
 14. **Status effects.** Bleed, burn, freeze, stun as small timers on actors.
 15. **Map and HUD.** Minimap, enemy health bars, better title screen.
 16. **Hardware checks.** Test `-DLOWRES` on a plain 4 MB setup, test on a flash cart, measure memory and frame time per area, add Rumble Pak support.
