@@ -117,6 +117,7 @@ const PERSON = {
   sword: { ms: 540, kf: [[0, {}], [0.28, { rx: -2.5, rz: -0.35, lx: -0.6, cx: -0.12, cy: 0.38 }], [0.44, { rx: 0.45, rz: 0.35, lx: -0.3, cx: 0.28, cy: -0.42 }], [0.62, { rx: 0.9, rz: 0.25, cx: 0.2, cy: -0.3 }], [1, {}]] },
   fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
 };
+const SWINGS = new Set(['sword', 'axe', 'mace', 'hammer', 'whip']);
 const ease = k => k * k * (3 - 2 * k);
 function samplePose(kf, k) {
   let i = 0; while (i < kf.length - 2 && k > kf[i + 1][0]) i++;
@@ -135,8 +136,11 @@ function poseClip(kind) {
       const P = samplePose(def.kf, t / dur);
       const base = stance.rotAt(role, 0) || new THREE.Quaternion();
       if (role === 'spine') return qa(AX, P.cx).multiply(qa(AY, -P.cy)).multiply(base);
-      if (role === 'rightUpperArm') return qa(AX, P.rx).multiply(qa(AZ, P.rz)).multiply(base);
-      if (role === 'leftUpperArm') return qa(AX, P.lx).multiply(qa(AZ, P.lz)).multiply(base);
+      // the overhead swings were keyed for a figure facing the other way: their arms turn the other way round here, so the
+      // blow winds up over the shoulder and lands in front (the thrusts keep their sign: forward is forward)
+      const sw = SWINGS.has(kind) ? -1 : 1;
+      if (role === 'rightUpperArm') return qa(AX, P.rx * sw).multiply(qa(AZ, P.rz)).multiply(base);
+      if (role === 'leftUpperArm') return qa(AX, P.lx * sw).multiply(qa(AZ, P.lz)).multiply(base);
       if (role === 'leftUpperLeg') return qa(AX, -P.lg).multiply(base);
       if (role === 'rightUpperLeg') return qa(AX, P.lg * 0.8).multiply(base);
       if (role === 'leftLowerLeg' || role === 'rightLowerLeg') return qa(AX, P.lg * 0.6).multiply(base);
