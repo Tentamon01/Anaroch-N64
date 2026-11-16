@@ -63,6 +63,12 @@ filesystem/ch_%.sprite: assets/ch_%.png
 	@echo "    [SKIN] $@"
 	$(N64_BINDIR)/mksprite -f RGBA16 -o $(dir $@) "$<"
 
+# the gear's textures (tools/build_gear_models.mjs): grey, multiplied by the vertex colours
+filesystem/gear_%.sprite: assets/gear_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [GEAR] $@"
+	$(N64_BINDIR)/mksprite -f I8 -o $(dir $@) "$<"
+
 filesystem/fx_%.sprite: assets/fx_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [FX] $@"

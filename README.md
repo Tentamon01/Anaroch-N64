@@ -85,6 +85,11 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Magic, Rare and Unique pieces drop unidentified: a Scroll of Identify (read, then choose the piece) shows their name and
   properties. A Scroll of Town Portal opens a portal in the field and its twin in town; walking back through the town's one
   returns to the field and closes both. Bows shoot arrows (aimed at the nearest ghoul ahead) to their range.
+- Gear models (`tools/build_gear_models.mjs`): the detailed shapes the pictures are painted from, one model per weapon family /
+  armor slot and tier (120), reduced to about 300 triangles. Metal and gems use tiny3d's reflection mapping (sphere UV-gen)
+  of a studio texture, tinted per vertex by the tier's metal, so blades gleam as they turn; wood and leather have grain
+  textures. Used in the hero's hand (held at `src/gear_grip.h`) and on the ground; loaded when needed (24 at most, the
+  least used freed). Magic, Rare and Unique pieces on the ground sparkle in their colour.
 - Item pictures and the life vial are painted offline by `tools/build_icons.mjs` (detailed models from primitives, rendered
   by `tools/iconlib.mjs`: key, fill and rim light, metals reflecting a studio, wood, leather, glass, gems) into
   `assets/icons/*.png` (RGBA32 sprites, loaded while the bag is open).

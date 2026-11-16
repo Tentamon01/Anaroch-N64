@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import { Mesh, lathe, loft, box, sphere, torus, tube, render, writePNG, rotX, rotY, rotZ, mmul, metal, wood, leather, wrap, cloth, parchment, gem, flask, wax, col, norm } from './iconlib.mjs';
 
 const CELL = 32;
-const FAMILIES = ['dagger', 'sword', 'axe', 'mace', 'flail', 'hammer', 'spear', 'whip', 'bow'];
+export const FAMILIES = ['dagger', 'sword', 'axe', 'mace', 'flail', 'hammer', 'spear', 'whip', 'bow'];
 const GRID = { dagger: [1, 2], sword: [1, 3], axe: [2, 3], mace: [1, 3], flail: [2, 3], hammer: [2, 3], spear: [1, 4], whip: [2, 2], bow: [2, 3] };
-const SLOTS = ['head', 'chest', 'legs', 'shield', 'ring', 'amulet'];
+export const SLOTS = ['head', 'chest', 'legs', 'shield', 'ring', 'amulet'];
 const SLOT_GRID = { head: [2, 2], chest: [2, 3], legs: [2, 2], shield: [2, 3], ring: [1, 1], amulet: [1, 1] };
-const TIERS = ['Wooden', 'Copper', 'Bronze', 'Iron', 'Steel', 'Mithril', 'Adamant', 'Runite'];
+export const TIERS = ['Wooden', 'Copper', 'Bronze', 'Iron', 'Steel', 'Mithril', 'Adamant', 'Runite'];
 
 // the metal of each tier, its trim (guards, rims, pommels), and the stone set in its jewelry
 const TIER_METAL = [
@@ -72,7 +72,7 @@ function swordLike(t, len, width, guardW, gripLen, { curve = false } = {}) {
   if (t >= 5) M.put(sphere(0.009, TIER_GEM[t], 10), undefined, [0, -0.008, 0.018]);
   return M;
 }
-const BUILD = {
+export const BUILD = {
   dagger: t => swordLike(t, 0.3, 0.024, 0.11, 0.1),
   sword: t => swordLike(t, 0.82, 0.03, 0.2, 0.17),
   axe(t) {
@@ -231,14 +231,14 @@ const BUILD = {
   },
 };
 
-function potion(liquid = 0xc0141c) {
+export function potion(liquid = 0xc0141c) {
   const M = new Mesh();
   M.put(lathe([[0.0, 0.0], [0.045, 0.004], [0.07, 0.03], [0.075, 0.07], [0.06, 0.105], [0.03, 0.125], [0.022, 0.14], [0.022, 0.175], [0.027, 0.18]], 22, flask(liquid, 0.095)));
   M.put(lathe([[0.019, 0.17], [0.021, 0.205], [0.017, 0.21]], 14, wood(0x9a7448)));
   M.put(torus(0.024, 0.003, cloth(0x6a4a2a), { segs: 16 }), undefined, [0, 0.165, 0]);
   return M;
 }
-function scroll(sealHex) {
+export function scroll(sealHex) {
   const M = new Mesh();
   const paper = parchment();
   M.put(lathe([[0.022, -0.1], [0.024, -0.095], [0.024, 0.095], [0.022, 0.1]], 18, paper), rotZ(Math.PI / 2), [0, 0.055, 0]);
@@ -275,7 +275,8 @@ function vial(level, liquid = 0xc4101a) {
   for (const y of [0.035, 0.27]) M.put(torus(0.035, 0.0035, GOLD, { segs: 28 }), undefined, [0, y, 0]);
   return M;
 }
-const args = process.argv.slice(2);
+const MAIN = (process.argv[1] || '').includes('build_icons');   // run directly (not imported by build_gear_models.mjs)
+const args = MAIN ? process.argv.slice(2) : ['--only', '-1'];
 const only = args.includes('--only') ? new Set(args[args.indexOf('--only') + 1].split(',').map(Number)) : null;
 fs.mkdirSync('assets/icons', { recursive: true });
 const done = [];

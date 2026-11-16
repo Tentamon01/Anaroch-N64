@@ -15,6 +15,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_ost.mjs
   node tools/build_items.mjs
   node tools/build_icons.mjs
+  node tools/build_gear_models.mjs
   python tools/build_skill_icons.py
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1

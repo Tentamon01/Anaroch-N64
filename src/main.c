@@ -21,6 +21,7 @@
 #include "icons.h"
 #include "skills.h"
 #include "particles.h"
+#include "gear_grip.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
@@ -425,7 +426,7 @@ static void new_game(void) {
 #ifdef LOOT_SHOWCASE
   // test: one piece of every kind on the ground in a ring around the hero (8 weapon families, then 6 other slots)
   for (int k = 0; k < FAMILY_COUNT + 6; k++) {
-    int base = k < FAMILY_COUNT ? 3 * 14 + k : 3 * 14 + 8 + (k - FAMILY_COUNT);
+    int base = 4 * BASES_PER_TIER + (k < FAMILY_COUNT ? k : FAMILY_COUNT + (k - FAMILY_COUNT));   // steel pieces
     Item it = item_make_normal(base); it.rarity = k % 4;
     float a = k * 6.2832f / (FAMILY_COUNT + 6);
     drop_item(&it, hero.x + cosf(a) * 2.2f, hero.z + sinf(a) * 2.2f);
@@ -817,13 +818,40 @@ static bool use_consumable(const Item *it) {
   return false;
 }
 
+// ---------------------------------------------------------------- the gear's 3D models
+// one per weapon family / armor slot and tier (ids as icon_id: family * 8 + tier, then 72 + (slot - 1) * 8 + tier);
+// loaded when first needed (call gear_need() before drawing), at most GEAR_KEEP at once, the least recently used freed
+#define GEAR_MODELS (FAMILY_COUNT * TIER_COUNT + 6 * TIER_COUNT)
+#define GEAR_KEEP 24
+static T3DModel *gearModel[GEAR_MODELS];
+static rspq_block_t *gearBlock[GEAR_MODELS];
+static uint32_t gearUsed[GEAR_MODELS], gearFrame;
+static int gearLoaded;
+static void gear_need(int id) {
+  if (id < 0 || id >= GEAR_MODELS) return;
+  gearUsed[id] = gearFrame;
+  if (gearBlock[id]) return;
+  if (gearLoaded >= GEAR_KEEP) {
+    int lru = -1;
+    for (int i = 0; i < GEAR_MODELS; i++) if (gearBlock[i] && gearUsed[i] + 2 < gearFrame && (lru < 0 || gearUsed[i] < gearUsed[lru])) lru = i;
+    if (lru >= 0) { rspq_wait(); rspq_block_free(gearBlock[lru]); t3d_model_free(gearModel[lru]); gearBlock[lru] = NULL; gearModel[lru] = NULL; gearLoaded--; }
+  }
+  char fn[40];
+  if (id < FAMILY_COUNT * TIER_COUNT) snprintf(fn, sizeof fn, "rom:/gear_w%d_%d.t3dm", id / TIER_COUNT, id % TIER_COUNT);
+  else snprintf(fn, sizeof fn, "rom:/gear_a%d_%d.t3dm", (id - FAMILY_COUNT * TIER_COUNT) / TIER_COUNT, id % TIER_COUNT);
+  gearModel[id] = t3d_model_load(fn);
+  rspq_block_begin(); t3d_model_draw(gearModel[id]); gearBlock[id] = rspq_block_end();
+  gearLoaded++;
+}
+static void gear_draw(int id) { if (id >= 0 && id < GEAR_MODELS && gearBlock[id]) rspq_block_run(gearBlock[id]); }
+
 // ---------------------------------------------------------------- the hero's weapon
 // attack clips in weapon family order (dagger sword axe mace flail hammer spear whip), then bare hands
 static T3DAnim heroAtk[FAMILY_COUNT + 1];
 static const char *const heroAtkClip[FAMILY_COUNT + 1] = {"Atk_dagger", "Atk_sword", "Atk_axe", "Atk_mace", "Atk_mace", "Atk_hammer", "Atk_spear", "Atk_whip", "Atk_bow", "Atk_fist"};
 static const float heroAtkHit[FAMILY_COUNT + 1] = {0.40f, 0.44f, 0.52f, 0.50f, 0.50f, 0.56f, 0.45f, 0.50f, 0.50f, 0.40f};   // when the blow lands / the arrow leaves
 // where each weapon model is held: its grip along the model's x (metres, tools/build_loot_models.mjs)
-static const float weaponGrip[FAMILY_COUNT] = {-0.16f, -0.23f, -0.30f, -0.25f, -0.22f, -0.32f, -0.15f, -0.27f, 0.0f};
+
 static T3DMat4FP *weaponHold;      // per family: weapon model -> right hand bone
 static int heroAtkKind = FAMILY_COUNT;
 
@@ -841,7 +869,7 @@ static void hero_weapon_init(T3DModel *mHero) {
   memcpy(&hand, hero_hand_weapon, sizeof hand);
   for (int f = 0; f < FAMILY_COUNT; f++) {
     t3d_mat4_identity(&grip);
-    grip.m[3][0] = -weaponGrip[f] * U;
+    grip.m[3][0] = -gearGrip[f] * U;
     t3d_mat4_mul(&m, &hand, &grip);
     t3d_mat4_to_fixed(&weaponHold[f], &m);
   }
@@ -1442,6 +1470,18 @@ int main(void) {
     arrows_update(dt);
     portal_update(dt);
     parts_update(dt);
+    gearFrame++;
+    if (P.equip[SLOT_WEAPON].used) gear_need(icon_id(&P.equip[SLOT_WEAPON]));
+    for (int i = 0; i < MAX_DROPS; i++) {
+      Drop *d = &drops[i];
+      if (!d->on || d->type != DROP_ITEM || d->item.kind != KIND_GEAR) continue;
+      gear_need(icon_id(&d->item));
+      if (d->item.rarity >= RAR_MAGIC && frand() < 0.12f) {
+        static const color_t glint[RAR_COUNT] = {{0}, {0}, {120, 150, 255, 255}, {255, 230, 110, 255}, {255, 150, 60, 255}};
+        color_t c = glint[d->item.rarity];
+        parts_emit(d->x + (frand() - 0.5f) * 0.6f, 0.1f + frand() * 0.2f, d->z + (frand() - 0.5f) * 0.6f, 0, 0.5f + frand() * 0.4f, 0, 0.8f, 0, 0.2f, 0.05f, c, RGBA32(c.r / 3, c.g / 3, c.b / 3, 0), 0);
+      }
+    }
 #ifdef FX_SHOWCASE
     {   // test: every effect in turn around the hero, one a second (frost ring, fire burst, lightning, healing, cry)
       static float fxT = 0; fxT += realDt;
@@ -1591,10 +1631,8 @@ int main(void) {
         rspq_block_run(dplItem[M_SCROLL]);
         rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
       } else if (d->type == DROP_ITEM) {
-        static const color_t tint[RAR_COUNT] = {{130, 130, 130, 255}, {235, 232, 225, 255}, {100, 130, 255, 255}, {255, 230, 90, 255}, {230, 140, 50, 255}};
-        int slot = item_slot(&d->item), fam = item_family(&d->item);
-        rdpq_set_prim_color(tint[d->item.rarity]);
-        rspq_block_run(dplItem[slot == SLOT_WEAPON && fam >= 0 ? fam : FAMILY_COUNT + slot - 1]);
+        rdpq_set_prim_color(d->item.rarity == RAR_POOR ? RGBA32(170, 165, 160, 255) : RGBA32(255, 255, 255, 255));
+        gear_draw(icon_id(&d->item));
         rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
       } else if (d->type == DROP_TOME) {
         rdpq_set_prim_color(RGBA32(255, 210, 110, 255));
@@ -1622,12 +1660,11 @@ int main(void) {
     t3d_matrix_push(&hero.mat[fb]);
     rspq_block_run(dplHero);
     if (heroAtkKind < FAMILY_COUNT) {                    // the weapon worn, in the right hand
-      static const color_t tint[RAR_COUNT] = {{150, 150, 150, 255}, {235, 232, 225, 255}, {130, 155, 255, 255}, {255, 230, 110, 255}, {240, 160, 70, 255}};
       const T3DSkeleton *sk = &hero.rig.skel;
       t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + HERO_HAND_BONE]);
       t3d_matrix_push(&weaponHold[heroAtkKind]);
-      rdpq_set_prim_color(tint[P.equip[SLOT_WEAPON].rarity]);
-      rspq_block_run(dplItem[heroAtkKind]);
+      rdpq_set_prim_color(hero.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(255, 255, 255, 255));
+      gear_draw(icon_id(&P.equip[SLOT_WEAPON]));
       t3d_matrix_pop(2);
     }
     t3d_matrix_pop(1);
@@ -1728,14 +1765,14 @@ int main(void) {
     text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
     // the skill on the skill button, by the mana vial
     if (P.activeSkill >= 0) {
-      skill_icon_draw(P.activeSkill, 262, 200, 24, 24);
+      skill_icon_draw(P.activeSkill, 238, 198, 24, 24);
       if (!skill_weapon_ok(P.activeSkill) || P.mana < skill_mana(P.activeSkill, P.skill[P.activeSkill])) {   // can't now: dimmed
         rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
-        hud_rect(262, 200, 24, 24, RGBA32(0, 0, 0, 150)); rdpq_mode_blender(0);
+        hud_rect(238, 198, 24, 24, RGBA32(0, 0, 0, 150)); rdpq_mode_blender(0);
       }
-      text(FS_GREY, 252, 222, "%s", btn_names[S.binds[ACT_SKILL]]);
+      text(FS_GREY, 228, 220, "%s", btn_names[S.binds[ACT_SKILL]]);
     }
-    text(FS_BLUE, 236, 212, "%d", (int)P.mana);
+    { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.mana); text(FS_BLUE, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
     if ((P.points > 0 || P.skillPoints > 0) && gameMode == 1) {
       char pts[48];
       if (P.points && P.skillPoints) snprintf(pts, sizeof pts, "%d STAT + %d SKILL POINTS (%s)", P.points, P.skillPoints, btn_names[S.binds[ACT_BAG]]);

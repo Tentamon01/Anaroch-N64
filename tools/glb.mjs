@@ -88,7 +88,7 @@ export class GLBWriter {
 }
 
 /** fast64-style material extras understood by tiny3d's gltf_to_t3d. Texture * shade, 1-cycle. */
-export function f3dMaterial(name, texFile, texW, texH, { cull = true, filter = 2, cutout = false, fog = true, oneCycle = false } = {}) {
+export function f3dMaterial(name, texFile, texW, texH, { cull = true, filter = 2, cutout = false, fog = true, oneCycle = false, texGen = false } = {}) {
   const log2 = v => Math.round(Math.log2(v));
   if (!texFile) {
     // Vertex colours only: SHADE * PRIM in one cycle (prim colour tints the model at runtime).
@@ -136,7 +136,7 @@ export function f3dMaterial(name, texFile, texW, texH, { cull = true, filter = 2
         set_blend: 0, blend_color: [0, 0, 0, 1],
         rdp_settings: {
           g_mdsft_cycletype: 1, g_cull_back: cull ? 1 : 0, g_cull_front: 0, g_fog: fog ? 1 : 0,
-          g_mdsft_text_filt: filter, g_tex_gen: 0, set_rendermode: 0,
+          g_mdsft_text_filt: filter, g_tex_gen: texGen ? 1 : 0, set_rendermode: 0,   // texGen: reflection (sphere) mapping
         },
         draw_layer: { sm64: cutout ? 4 : 1, oot: 0 },
       },

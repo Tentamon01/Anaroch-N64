@@ -41,7 +41,7 @@ export const fbm = (x, y, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i =
 const srgb = c => Math.pow(c, 2.2);
 export const col = hex => [srgb(((hex >> 16) & 255) / 255), srgb(((hex >> 8) & 255) / 255), srgb((hex & 255) / 255)];
 export function metal(hex, rough, { brushed = true, worn = 0.15 } = {}) {
-  return { albedo: col(hex), metal: 1, rough, tex: p => {
+  return { kind: 'metal', albedo: col(hex), metal: 1, rough, tex: p => {
     const b = brushed ? noise(p[0] * 260, p[1] * 6, p[2] * 260) : noise(p[0] * 60, p[1] * 60, p[2] * 60);
     const scratch = noise(p[0] * 90 + p[1] * 40, p[1] * 90, p[2] * 90) > 0.82 ? 0.85 : 1;
     const grime = 1 - worn * fbm(p[0] * 9, p[1] * 9, p[2] * 9);
@@ -49,14 +49,14 @@ export function metal(hex, rough, { brushed = true, worn = 0.15 } = {}) {
   } };
 }
 export function wood(hex, { grain = 1 } = {}) {
-  return { albedo: col(hex), metal: 0, rough: 0.6, tex: p => {
+  return { kind: 'wood', albedo: col(hex), metal: 0, rough: 0.6, tex: p => {
     const ring = Math.sin((p[0] * 14 + p[2] * 9 + fbm(p[0] * 3, p[1] * 0.7, p[2] * 3) * 6 * grain) * 6.28);
     const streak = fbm(p[0] * 40, p[1] * 2.2, p[2] * 40);
     return { k: 0.72 + 0.16 * ring + 0.32 * (streak - 0.5) + 0.1, r: 0.1 * ring };
   } };
 }
 export function leather(hex) {
-  return { albedo: col(hex), metal: 0, rough: 0.55, tex: p => {
+  return { kind: 'leather', albedo: col(hex), metal: 0, rough: 0.55, tex: p => {
     const n = fbm(p[0] * 60, p[1] * 60, p[2] * 60), c = noise(p[0] * 180, p[1] * 180, p[2] * 180);
     return { k: 0.75 + 0.4 * n + 0.08 * c, r: 0.15 * (0.5 - n) };
   } };
@@ -67,12 +67,12 @@ export function wrap(hex) {
   return { ...l, tex: p => { const b = Math.abs(Math.sin((p[1] * 55 + Math.atan2(p[2], p[0]) * 0.32) * Math.PI)); const t = l.tex(p); return { k: t.k * (0.55 + 0.45 * Math.pow(b, 0.4)), r: t.r }; } };
 }
 export function cloth(hex) {
-  return { albedo: col(hex), metal: 0, rough: 0.85, tex: p => { const w = (Math.sin(p[0] * 600) * Math.sin(p[1] * 600) + 1) * 0.5; return { k: 0.8 + 0.25 * fbm(p[0] * 30, p[1] * 30, p[2] * 30) + 0.08 * w, r: 0 }; } };
+  return { kind: 'cloth', albedo: col(hex), metal: 0, rough: 0.85, tex: p => { const w = (Math.sin(p[0] * 600) * Math.sin(p[1] * 600) + 1) * 0.5; return { k: 0.8 + 0.25 * fbm(p[0] * 30, p[1] * 30, p[2] * 30) + 0.08 * w, r: 0 }; } };
 }
 export function parchment(hex = 0xd9c6a0) {
   return { albedo: col(hex), metal: 0, rough: 0.8, tex: p => { const n = fbm(p[0] * 25, p[1] * 25, p[2] * 25, 5); return { k: 0.8 + 0.35 * n - (n > 0.68 ? 0.25 : 0), r: 0 }; } };
 }
-export function gem(hex) { return { albedo: col(hex), metal: 0, rough: 0.05, gem: true, tex: p => ({ k: 0.7 + 0.6 * noise(p[0] * 80, p[1] * 80, p[2] * 80), r: 0 }) }; }
+export function gem(hex) { return { kind: 'gem', albedo: col(hex), metal: 0, rough: 0.05, gem: true, tex: p => ({ k: 0.7 + 0.6 * noise(p[0] * 80, p[1] * 80, p[2] * 80), r: 0 }) }; }
 // glass with a liquid inside, up to `level` (model y): glossy, the liquid seen through it
 export function flask(liquidHex, level, glassHex = 0x8fa3a8) {
   return { albedo: col(liquidHex), glassAlbedo: col(glassHex), metal: 0, rough: 0.04, glass: true, level, tex: () => ({ k: 1, r: 0 }) };
