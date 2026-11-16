@@ -452,7 +452,10 @@ static float mercPost[2];                  // where he waits in the town to be h
 static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
 static sprite_t *titleBg;           // the title's picture (300 KB): loaded on the title, freed while playing
-static int gameMode = 7; // 0 title, 1 play, 2 dead, 3 sound test, 4 bag, 5 pause, 6 waypoints, 7 the warning at boot
+static int gameMode = 7; // 0 title, 1 play, 2 dead, 3 sound test, 4 bag, 5 pause, 6 waypoints, 7 the warning at boot,
+                          // 8 saves, 9 hirelings, 10 the studio's splash
+static sprite_t *splashLogo;        // TENTA GAMES (loaded for the splash only)
+static float splashT;
 static int kills = 0, gold = 0;
 static int beltSel = 0;            // the belt slot C-left / C-right chose
 static bool hasSave = false;
@@ -2439,7 +2442,13 @@ int main(void) {
     static int titleCur;
     if (gameMode == 7) {                                 // the warning: a few seconds, or A / Start
       warnT += realDt;
-      if (warnT > 9.0f || (warnT > 1.0f && (pressed.a || pressed.start))) { gameMode = 0; warnT = 0; }
+      if (warnT > 9.0f || (warnT > 1.0f && (pressed.a || pressed.start))) { gameMode = 10; warnT = 0; splashT = 0; splashLogo = sprite_load("rom:/title_tenta.sprite"); }
+      in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
+    }
+    if (gameMode == 10) {                                // the studio: fade in, a gleam across, fade out (A / Start skips)
+      float was = splashT; splashT += realDt;
+      if (was < 0.7f && splashT >= 0.7f) sfx_play(SFX_THUNDER1, 0.55f);
+      if (splashT > 4.3f || (splashT > 0.6f && (pressed.a || pressed.start))) { gameMode = 0; rspq_wait(); sprite_free(splashLogo); splashLogo = NULL; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
     if (gameMode == 0) {
@@ -2918,7 +2927,7 @@ int main(void) {
     // bars: life (red) and progress to the next level (gold)
     rdpq_set_mode_standard();
     rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-    if (gameMode != 0 && gameMode != 7) {                // (not on the title)
+    if (gameMode != 0 && gameMode != 7 && gameMode != 10) {   // (not on the title)
       // the vial (painted by tools/build_icons.mjs): the empty flask, then the full one cut at the level of life
       {
         const float vs = 0.5f * hs;                       // 40x128 picture -> 20x64 units
@@ -2944,7 +2953,7 @@ int main(void) {
         if (P.belt[k].used) icon_draw(&P.belt[k], bx, by, 16, 16);
       }
     }
-    if (gameMode != 0 && gameMode != 7) text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
+    if (gameMode != 0 && gameMode != 7 && gameMode != 10) text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
     // the skill on the skill button, by the Stamina vial
     if (P.activeSkill >= 0) {
       skill_icon_draw(P.activeSkill, 238, 198, 24, 24);
@@ -2954,7 +2963,7 @@ int main(void) {
       }
       text(FS_GREY, 228, 220, "%s", btn_names[S.binds[ACT_SKILL]]);
     }
-    if (gameMode != 0 && gameMode != 7) { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_STAMINA, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
+    if (gameMode != 0 && gameMode != 7 && gameMode != 10) { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_STAMINA, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
     if ((P.points > 0 || P.skillPoints > 0) && gameMode == 1) {
       char pts[48];
       if (P.points && P.skillPoints) snprintf(pts, sizeof pts, "%d STAT + %d SKILL POINTS (%s)", P.points, P.skillPoints, btn_names[S.binds[ACT_BAG]]);
@@ -3000,6 +3009,26 @@ int main(void) {
       rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
       static const char *const items[4] = {"NEW GAME", "CONTINUE", "OPTIONS", "SOUND TEST"};
       for (int i = 0; i < 4; i++) text_c(i == 1 && !hasSave ? FS_GREY : i == titleCur ? FS_GOLD : FS_WHITE, 166 + i * 15, i == titleCur ? "-  %s  -" : "%s", items[i]);
+    } else if (gameMode == 10 && splashLogo) {
+      rdpq_set_mode_fill(RGBA32(3, 3, 6, 255)); rdpq_fill_rectangle(0, 0, display_get_width(), display_get_height());
+      float t = splashT, a = t < 0.4f ? 0 : t < 1.4f ? (t - 0.4f) : t < 3.4f ? 1 : t < 4.2f ? (4.2f - t) / 0.8f : 0;
+      float sc = (hs / 2) * (0.94f + 0.06f * clampf((t - 0.4f) / 1.6f, 0, 1));   // (it settles as it comes)
+      int lw = (int)(splashLogo->width * sc), lh = (int)(splashLogo->height * sc), lx = (display_get_width() - lw) / 2, ly = (display_get_height() - lh) / 2;
+      rdpq_set_mode_standard();
+      rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+      rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, 0), (TEX0, 0, PRIM, 0)));
+      rdpq_set_prim_color(RGBA32(255, 255, 255, (uint8_t)(255 * a)));
+      rdpq_sprite_blit(splashLogo, lx, ly, &(rdpq_blitparms_t){ .scale_x = sc, .scale_y = sc });
+      if (t > 1.5f && t < 2.6f) {                        // the gleam: a slanting band of light crossing the letters
+        float g = (t - 1.5f) / 1.1f, gx = lx - 40 * hs + g * (lw + 80 * hs);
+        rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        for (int k = 0; k < 6; k++) {
+          rdpq_set_prim_color(RGBA32(220, 235, 255, (uint8_t)(70 - k * 10)));
+          int y0 = ly + lh * 55 / 100, y1 = ly + lh * 90 / 100, w = (int)((6 - k) * hs);
+          rdpq_fill_rectangle(gx - w + (y1 - y0) * 0.3f, y0, gx + w + (y1 - y0) * 0.3f, y1);
+        }
+      }
+      rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
     } else if (gameMode == 7) {
       rdpq_set_mode_fill(RGBA32(4, 3, 3, 255)); rdpq_fill_rectangle(0, 0, display_get_width(), display_get_height());
       rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
