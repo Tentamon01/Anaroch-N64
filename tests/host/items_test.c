@@ -63,7 +63,7 @@ int main(void) {
   printf("level 1 -> 4 on level-3 monsters: %d kills, %d points\n", kills, P.points);
   assert(P.points == 6);
   for (int l = 1; l <= 10; l++) printf("  level %d needs %d XP; a level-1 monster gives %d, level-3 %d\n", l, xp_to_next(l), xp_for_kill(1, l, false), xp_for_kill(3, l, false));
-  for (int i = 0; i < 6; i++) spend_point(i % 3);
+  for (int i = 0; i < 6; i++) spend_point(i % STAT_COUNT);
   assert(P.points == 0 && !spend_point(0));
   printf("after spending: life %d, str %d, def %d\n", P.maxLife, P.Str, P.Def);
 

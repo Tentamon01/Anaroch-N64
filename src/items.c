@@ -28,7 +28,7 @@ int item_slot(const Item *it) { if (it->kind != KIND_GEAR) return -1; return it-
 int item_family(const Item *it) { if (it->kind != KIND_GEAR) return -1; return it->rarity == RAR_UNIQUE ? uniques[it->base].family : item_bases[it->base].family; }
 int item_req(const Item *it) { if (it->kind != KIND_GEAR) return 0; return it->rarity == RAR_UNIQUE ? uniques[it->base].req : item_bases[it->base].req; }
 const char *item_base_name(const Item *it) {
-  if (it->kind == KIND_POTION) return it->base ? "Mana Potion" : "Healing Potion";
+  if (it->kind == KIND_POTION) return it->base ? "Stamina Potion" : "Healing Potion";
   if (it->kind == KIND_SCROLL) return it->base == SCROLL_PORTAL ? "Scroll of Town Portal" : "Scroll of Identify";
   if (it->rarity == RAR_UNIQUE && !it->ident) {                // its plain base until identified
     const Unique *u = &uniques[it->base];
@@ -83,7 +83,7 @@ const char *item_title(const Item *it, char *buf, int n) {
 
 int item_style(const Item *it) {
   static const int styles[RAR_COUNT] = {FS_GREY, FS_WHITE, FS_BLUE, FS_YELLOW, FS_ORANGE};
-  if (it->kind == KIND_POTION) return it->base ? FS_BLUE : FS_RED;
+  if (it->kind == KIND_POTION) return it->base ? FS_GREEN : FS_RED;
   if (it->kind == KIND_SCROLL) return FS_WHITE;
   return styles[it->rarity];
 }
@@ -284,20 +284,24 @@ void stats_recalc(void) {
   P.Str = str * (100 + P.mod[K_STRENGTH_PERCENT]) / 100;
   P.Def = def * (100 + P.mod[K_DEFENSE_PERCENT]) / 100;
   P.maxLife = hp * (100 + P.mod[K_MAX_LIFE_PERCENT]) / 100;
-  P.maxMana = 15 + 4 * (P.level - 1);
+  P.Dex = P.dex; P.Ene = P.ene;
+  int dx = P.Dex > 10 ? P.Dex - 10 : 0, en = P.Ene > 10 ? P.Ene - 10 : 0;
+  P.speedBonus = dx * DEX_SPEED > 0.5f ? 0.5f : dx * DEX_SPEED;
+  P.critBonus = dx * DEX_CRIT; P.evadeBonus = dx * DEX_EVADE; P.spellBonus = en * ENE_SPELL;
+  P.maxStamina = 100 + 2 * (P.level - 1) + en * ENE_STAMINA;   // the original: 100 + 2 a level
 }
 
 bool spend_point(int stat) {
   if (P.points <= 0) return false;
   P.points--;
-  if (stat == STAT_HP) P.hp++; else if (stat == STAT_STR) P.str++; else P.def++;
+  if (stat == STAT_HP) P.hp++; else if (stat == STAT_STR) P.str++; else if (stat == STAT_DEF) P.def++; else if (stat == STAT_DEX) P.dex++; else P.ene++;
   stats_recalc();
   return true;
 }
 
 void items_new_player(void) {
   memset(&P, 0, sizeof P);
-  P.hp = P.str = P.def = 10;
+  P.hp = P.str = P.def = P.dex = P.ene = 10;
   P.level = 1;
   P.activeSkill = -1;
   P.equip[SLOT_WEAPON] = item_make_normal(1);          // Wooden Sword
@@ -305,7 +309,7 @@ void items_new_player(void) {
   P.belt[0] = item_make_potion(); P.belt[1] = item_make_potion();   // two potions and a way home to start with
   P.belt[2] = item_make_scroll(SCROLL_PORTAL);
   stats_recalc();
-  P.mana = P.maxMana;
+  P.stamina = P.maxStamina;
 }
 
 // ---------------------------------------------------------------- bag and equipment
@@ -314,7 +318,7 @@ Item item_make_potion(void) {
   it.used = 1; it.kind = KIND_POTION; it.rarity = RAR_NORMAL; it.prefix = it.suffix = 0xFF; it.ident = 1;
   return it;
 }
-Item item_make_mana_potion(void) { Item it = item_make_potion(); it.base = 1; return it; }
+Item item_make_stamina_potion(void) { Item it = item_make_potion(); it.base = 1; return it; }
 Item item_make_scroll(int which) {
   Item it = item_make_potion();
   it.kind = KIND_SCROLL; it.base = (uint8_t)which;

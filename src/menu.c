@@ -34,7 +34,10 @@ int menuGold;
 
 static void tabs(void);
 static void say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof note - 1] = 0; noteTime = 2.0f; }
-void menu_open(void) { repeat = 0.25f; noteTime = 0; identifyFrom = -2; tab = 0; }
+#ifndef TEST_TAB
+#define TEST_TAB 0      // (a test build may open the bag on another page)
+#endif
+void menu_open(void) { repeat = 0.25f; noteTime = 0; identifyFrom = -2; tab = TEST_TAB; }
 void menu_open_identify(int b) { menu_open(); identifyFrom = b; say("choose a piece to identify"); }
 
 // puts the carried piece back where it was taken from (or anywhere in the bag); false if there is no room
@@ -160,7 +163,7 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
     return MENU_STAY;
   }
   if (tab == 1) {                                        // CHARACTER: choose a stat, A spends a point on it
-    ccur = (ccur + dy + 3) % 3;
+    ccur = (ccur + dy + STAT_COUNT) % STAT_COUNT;
     if (pressed.a && !spend_point(ccur)) say("no stat points: gain a level");
     return MENU_STAY;
   }
@@ -299,49 +302,54 @@ static void draw_inventory(void) {
 
 static void draw_character(void) {
   panel(8, 24, 146, 206); panel(160, 24, 152, 206);
-  for (int s = 0; s < 3; s++) if (ccur == s) hud_rect(10, 84 + s * 18, 142, 16, SEL);
+  for (int s = 0; s < STAT_COUNT; s++) if (ccur == s) hud_rect(10, 84 + s * 18, 142, 16, SEL);
   hud_bar(16, 50, 128, 4, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
 
   tabs();
   text(FS_WHITE, 16, 40, "Level %d", P.level);
   text(P.points ? FS_GOLD : FS_GREY, 16, 68, "Stat points: %d", P.points);
   // the three stats: what was spent, and what the gear adds
-  int gear[3] = {0, 0, 0};
+  int gear[STAT_COUNT] = {0};
   for (int s = 0; s < SLOT_COUNT; s++) if (P.equip[s].used) {
     int a, b, str, hp, def; item_numbers(&P.equip[s], &a, &b, &str, &hp, &def);
     gear[STAT_HP] += hp; gear[STAT_STR] += str; gear[STAT_DEF] += def;
   }
-  const char *names[3] = {"HP", "STR", "DEF"};
-  int base[3] = {P.hp, P.str, P.def};
-  for (int s = 0; s < 3; s++) {
+  const char *names[STAT_COUNT] = {"HP", "STR", "DEF", "DEX", "ENE"};
+  int base[STAT_COUNT] = {P.hp, P.str, P.def, P.dex, P.ene};
+  for (int s = 0; s < STAT_COUNT; s++) {
     int y = 95 + s * 18;
     text(FS_WHITE, 16, y, "%s", names[s]);
     text(FS_WHITE, 52, y, "%d", base[s]);
     if (gear[s]) text(FS_BLUE, 84, y, "+%d", gear[s]);
   }
-  text(FS_GREY, 16, 158, "A: spend a point");
-  text(FS_GREY, 16, 170, "XP %d / %d", P.xp, xp_to_next(P.level));
+  static const char *const what[STAT_COUNT] = {"life", "melee damage", "less damage taken", "bows, speed, crits, evade", "stamina, spell damage"};
+  text(FS_GREY, 16, 182, "%s", what[ccur]);
+  text(FS_GREY, 16, 202, "A: spend a point");
+  text(FS_GREY, 16, 214, "XP %d / %d", P.xp, xp_to_next(P.level));
 
   // what it all comes to
-  float strScale = 1 + P.Str / 100.0f;
+  int might = P.ranged ? P.Dex : P.Str;                 // a bow's damage grows with Dexterity
+  float strScale = 1 + might / 100.0f;
   int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT];
-  int dmin = (int)(P.wMin * strScale) * (100 + enh) / 100, dmax = (P.Str + (int)(P.wMax * strScale)) * (100 + enh) / 100;
+  int dmin = (int)(P.wMin * strScale) * (100 + enh) / 100, dmax = (might + (int)(P.wMax * strScale)) * (100 + enh) / 100;
   int elem = P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
   float dr = P.Def / (P.Def + DR_BASE); if (dr > DR_CAP) dr = DR_CAP;
-  float swing = P.swing / (1 + P.mod[K_ATTACK_SPEED_PERCENT] / 100.0f);
+  float swing = P.swing / (1 + P.mod[K_ATTACK_SPEED_PERCENT] / 100.0f + P.speedBonus);
   int y = 38, x = 166;
   #define ROW(style, ...) do { text(style, x, y, __VA_ARGS__); y += 10; } while (0)
   ROW(FS_WHITE, "Life %d", P.maxLife);
   ROW(FS_WHITE, "Strength %d   Defense %d", P.Str, P.Def);
+  ROW(FS_WHITE, "Dexterity %d   Energy %d", P.Dex, P.Ene);
+  ROW(FS_WHITE, "Stamina %d   spells +%d%%", P.maxStamina, (int)(P.spellBonus * 100));
   ROW(FS_WHITE, "Damage %d-%d%s", dmin, dmax, elem ? " +elem." : "");
   if (elem) ROW(FS_BLUE, "  +%d elemental", elem);
   ROW(FS_WHITE, "Damage taken -%d%%", (int)(dr * 100));
-  ROW(FS_WHITE, "Critical %d%% (x1.6)", (int)(CRIT_BASE_CHANCE * 100) + P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]);
+  ROW(FS_WHITE, "Critical %d%% (x1.6)", (int)((CRIT_BASE_CHANCE + P.critBonus) * 100) + P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]);
   ROW(FS_WHITE, "Swing %.2f s   %s %.1f", swing, P.ranged ? "range" : "reach", P.reach);
   if (P.mod[K_LIFESTEAL_PERCENT]) ROW(FS_BLUE, "Life stolen %d%%", P.mod[K_LIFESTEAL_PERCENT]);
   if (P.mod[K_LIFE_PER_KILL]) ROW(FS_BLUE, "Life per kill +%d", P.mod[K_LIFE_PER_KILL]);
   if (P.mod[K_LIFE_REGEN_PERCENT]) ROW(FS_BLUE, "Regenerate %d.%d%%/s", P.mod[K_LIFE_REGEN_PERCENT] / 10, P.mod[K_LIFE_REGEN_PERCENT] % 10);
-  if (P.mod[K_EVADE_CHANCE_PERCENT]) ROW(FS_BLUE, "Evade %d%%", P.mod[K_EVADE_CHANCE_PERCENT]);
+  if (P.mod[K_EVADE_CHANCE_PERCENT] || P.evadeBonus > 0) ROW(FS_BLUE, "Evade %d%%", P.mod[K_EVADE_CHANCE_PERCENT] + (int)(P.evadeBonus * 100));
   if (P.mod[K_BLOCK_CHANCE_PERCENT]) ROW(FS_BLUE, "Block %d%%", P.mod[K_BLOCK_CHANCE_PERCENT]);
   if (P.mod[K_DAMAGE_REDUCTION]) ROW(FS_BLUE, "Damage reduced by %d", P.mod[K_DAMAGE_REDUCTION]);
   if (P.mod[K_THORNS]) ROW(FS_BLUE, "Thorns %d", P.mod[K_THORNS]);
@@ -401,7 +409,7 @@ static void draw_skills(void) {
   text(FS_GOLD, 16, y, "%s", k->name);
   text(P.skillPoints ? FS_GOLD : FS_GREY, 200, y, "Skill points: %d", P.skillPoints); y += 10;
   text(FS_WHITE, 16, y, "%s", k->text); y += 10;
-  text(FS_GREY, 16, y, "Rank %d / %d    Mana %.0f    %s", r, SKILL_MAX_RANK, skill_mana(scur, r ? r : 1), k->weapon == W_MELEE ? "needs a melee weapon" : k->weapon == W_BOW ? "needs a bow" : "any weapon"); y += 10;
+  text(FS_GREY, 16, y, "Rank %d / %d    Stamina %.0f    %s", r, SKILL_MAX_RANK, skill_stamina(scur, r ? r : 1), k->weapon == W_MELEE ? "needs a melee weapon" : k->weapon == W_BOW ? "needs a bow" : "any weapon"); y += 10;
   int shown = r ? r : 1;
   if (k->type == SK_HEAL) text(FS_BLUE, 16, y, "Heals %d%% of life over %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
   else if (k->type == SK_CRY) text(FS_BLUE, 16, y, "+%d%% damage for %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");

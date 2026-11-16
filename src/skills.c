@@ -27,7 +27,9 @@ const SkillDef skills[SKILL_COUNT] = {
   {"Teleport",        TREE_SPELLS, 2, 1, S_SECONDWIND,18, W_ANY,   SK_TELEPORT, 20, 0,    8.0f, 0,   2.0f, "Vanish and appear further ahead"},
 };
 
-float skill_mana(int s, int rank) { return skills[s].mana + (rank > 1 ? (rank - 1) * skills[s].mana * 0.06f : 0); }
+// the costs in the table are for a pool of 15; Stamina is 100 and more (the original's), so they are scaled
+#define STAMINA_SCALE 3.0f
+float skill_stamina(int s, int rank) { float c = skills[s].cost * STAMINA_SCALE; return c + (rank > 1 ? (rank - 1) * c * 0.06f : 0); }
 float skill_power(int s, int rank) { return skills[s].mult * (1 + (rank > 1 ? (rank - 1) * 0.12f : 0)); }
 float spell_base(int level) { return 5 + level * 2.5f; }
 

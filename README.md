@@ -97,7 +97,7 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   MELEE (melee weapon): Bash, Cleave, Battle Cry, Whirlwind, Shockwave, Leap Slam. RANGED (bow): Multishot, Power Shot,
   Arrow Volley, Fire Arrow, Strafe, Explosive Arrow. SPELLS (any weapon): Fire Bolt, Frost Nova, Second Wind, Fireball,
   Chain Lightning, Teleport. A skill needs a level and the skill above it; one skill point a level from level 2,
-  up to 20 ranks (+12 % each). Skills cost mana (the blue vial on the right; mana potions drop). On the page, A learns a
+  up to 20 ranks (+12 % each). Skills cost Stamina (as in the original: the green vial on the right; 100 + 2 a level; it comes back slowly, faster out of a fight, and fills up in town; green Stamina potions drop). On the page, A learns a
   rank and Z puts the skill on the skill button; in play Z casts it and L changes to the next learned skill. Melee and bow
   skills act at the blow of the weapon's own swing, spells with a casting gesture (the original's Spell_Simple_Shoot).
   Effects are particles (`src/particles.c` on tiny3d's tpx microcode: soft glow sprites, alpha-blended because the RDP's
@@ -113,8 +113,8 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   `convert_char.mjs --hand`) and attacks with its kind's clip (`--poses`: the original game's keyframed attack poses
   baked over the Sword_Idle stance: sword slash, axe and mace overhead, hammer slam, spear thrust, whip crack, dagger stab).
 - Classic levels: kills give experience (8 + 4 per monster level, x3 for a champion, 20 % less for each level the monster is
-  below the hero, down to 5 %). Level 2 needs 100, then 100 x level^1.5. Each level gives 2 stat points for HP, STR or DEF
-  (CHARACTER page, A); a rare Tome on the ground gives one more. A level up heals.
+  below the hero, down to 5 %). Level 2 needs 100, then 100 x level^1.5. Each level gives 2 stat points for HP, STR, DEF, DEX (a bow's damage; +0.5 % attack speed, +0.1 % crit and evade a point above 10) or ENE (+2 Stamina and +2 % spell damage a point)
+  (CHARACTER page, A); a rare Tome on the ground gives one more. A level up heals; a small LEVEL UP rises from the hero's head with a short, dark brass fanfare (made in tools/build_sfx.mjs).
 - `tests/host/run.sh` checks the item and level code on the PC. Test builds: `-DAUTOPLAY_MENU` (a bag of loot, opens the menu),
   `-DLOOT_SHOWCASE` (one piece of every kind around the hero), `-DTEST_WEAPON=<base>` (start with that weapon, 6 = a spear),
   `-DCAM_DIST=3.2f` (a close camera).

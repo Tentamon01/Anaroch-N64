@@ -12,6 +12,23 @@ const IMPACT = f => `${SFX}/impact-sounds/Audio/${f}`;
 const RPG = f => `${SFX}/rpg-audio/Audio/${f}`;
 const UI = f => `${SFX}/interface-sounds/Audio/${f}`;
 
+// ---- the level-up fanfare, made here: a short, dark brass call in D minor (two quick chords rising to a held D minor
+// with the octave on top), a low drum under the first chord, the brass rounded off and given a stone hall's echo
+function fanfare(dst) {
+  const tmp = n => path.join('out', `_fan${n}.wav`);
+  fs.mkdirSync('out', { recursive: true });
+  const chord = (file, secs, notes, fadeOut) => execFileSync(SOX, ['-r', '22050', '-c', String(notes.length), '-n', '-c', '1', tmp(file), 'synth', String(secs),
+    ...notes.flatMap(f => ['sawtooth', String(f)]), 'remix', '-', 'lowpass', '900', 'fade', 'q', '0.025', String(secs), String(fadeOut)]);
+  chord(1, 0.17, [73.42, 146.83, 220.0], 0.04);                 // D2 D3 A3
+  chord(2, 0.17, [87.31, 174.61, 261.63], 0.04);                // F2 F3 C4
+  chord(3, 0.85, [73.42, 146.83, 220.0, 293.66, 174.61], 0.6);  // D2 D3 A3 D4 F3
+  execFileSync(SOX, ['-n', '-r', '22050', '-c', '1', tmp(4), 'synth', '0.45', 'brownnoise', 'lowpass', '140', 'fade', 'q', '0.005', '0.45', '0.4', 'gain', '6']);   // the drum
+  execFileSync(SOX, [tmp(1), tmp(2), tmp(3), tmp(5), 'pad', '0.03@0.17']);
+  execFileSync(SOX, ['-m', tmp(5), tmp(4), dst, 'overdrive', '4', '20', 'reverb', '45', '50', '70', 'norm', '-1']);
+  for (let n = 1; n <= 5; n++) fs.rmSync(tmp(n), { force: true });
+}
+fanfare(path.join('out', 'fanfare.wav'));
+
 // name -> [source, gain dB, max seconds]. Names ending in a digit are variants picked at random in the game.
 const LIST = {
   swing1: [G('swing/swish_03.wav'), 0, 0.6], swing2: [G('swing/swish_05.wav'), 0, 0.6], swing3: [G('swing/swish_08.wav'), 0, 0.6],
@@ -24,7 +41,7 @@ const LIST = {
   coin: [RPG('handleCoins.ogg'), 0, 1.0],
   potion: [IMPACT('impactGlass_light_002.ogg'), 0, 0.8],
   drink: [RPG('metalPot2.ogg'), -2, 0.8],
-  levelup: [UI('confirmation_002.ogg'), 0, 1.2],
+  levelup: ['out/fanfare.wav', -1, 1.4],      // made by fanfare() above
   step1: [IMPACT('footstep_grass_000.ogg'), -9, 0.4], step2: [IMPACT('footstep_grass_002.ogg'), -9, 0.4], step3: [IMPACT('footstep_grass_004.ogg'), -9, 0.4],
 };
 

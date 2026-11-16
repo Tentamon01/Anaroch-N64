@@ -1,6 +1,6 @@
 // The skill trees (adapted from the original game's skills.js): MELEE, RANGED and SPELLS, six skills each in three tiers.
 // A level gives a skill point; a skill is learned with a point once the hero's level and the skill above it allow, and every
-// further point is a rank (up to 20) that makes it stronger. Skills cost mana; melee skills need a melee weapon, ranged
+// further point is a rank (up to 20) that makes it stronger. Skills cost Stamina (the original's); melee skills need a melee weapon, ranged
 // skills a bow, spells nothing. One learned skill is on the skill button (Z); the next-skill button (L) changes it.
 #pragma once
 #include <stdint.h>
@@ -23,7 +23,7 @@ typedef struct {
   uint8_t level;             // the hero's level it needs
   uint8_t weapon;            // W_*
   uint8_t type;              // SK_*
-  float mana;                // the cost at rank 1 (a little more each rank)
+  float cost;                // Stamina at rank 1, before STAMINA_SCALE (a little more each rank)
   float mult;                // damage: times a blow of the weapon, or of the spell base for spells
   float a, b;                // its own numbers (radius, count, seconds...), see skills.c
   float cooldown;            // seconds between two casts (only Teleport has one)
@@ -31,7 +31,7 @@ typedef struct {
 } SkillDef;
 extern const SkillDef skills[SKILL_COUNT];
 
-float skill_mana(int s, int rank);
+float skill_stamina(int s, int rank);
 float skill_power(int s, int rank);       // the damage multiplier at this rank (or the strength of a heal or a cry)
 float spell_base(int level);              // the damage of a spell before its multiplier
 bool  skill_can_learn(int s, const char **why);   // a point to spend, the level, the skill above

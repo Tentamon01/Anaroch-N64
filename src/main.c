@@ -310,7 +310,7 @@ static int gameMode = 0; // 0 title, 1 play, 2 dead
 static int kills = 0, gold = 0;
 static int beltSel = 0;            // the belt slot C-left / C-right chose
 static bool hasSave = false;
-static sprite_t *vialFull, *vialEmpty, *vialMana;   // the life vial of the HUD       // a saved game is on the cartridge
+static sprite_t *vialFull, *vialEmpty, *vialStamina;   // the life vial of the HUD       // a saved game is on the cartridge
 static float hitstop = 0;   // gameplay freezes for a moment when a blow lands
 static float shake = 0;     // camera shake strength (metres)
 
@@ -402,6 +402,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
   skills_reset();
+  if (id == AREA_TOWN) P.stamina = P.maxStamina;        // a rest in town fills Stamina (the original's rule)
   camSnap = true; areaBanner = 3.0f;
   music_play(A->song);
 }
@@ -448,9 +449,8 @@ static void gain_exp(int amount) {
   float_add(hero.x, 2.3f, hero.z, FS_GREY, b);
   if (gain_xp(amount)) {
     sync_hero(); hero.hp = hero.maxHp;              // a level up heals
-    levelFlash = 3.0f;
-    for (int k = 0; k < 40; k++) { float a = k * 0.4f; parts_emit(hero.x + cosf(a) * 0.5f, 0.1f + k * 0.04f, hero.z + sinf(a) * 0.5f, 0, 1.6f, 0, 1.1f, k * 0.01f, 0.35f, 0.1f, RGBA32(255, 230, 120, 255), RGBA32(200, 120, 20, 0), 0); }
-    sfx_play(SFX_LEVELUP, 0.9f);
+    float_add(hero.x, 2.4f, hero.z, FS_GOLD, "LEVEL UP");     // rises from the head and fades
+    sfx_play(SFX_LEVELUP, 1.0f);                         // a short, dark fanfare (tools/build_sfx.mjs)
   }
 }
 
@@ -462,7 +462,7 @@ static void ghoul_killed(Actor *g) {
   if (g->champion || frand() < GOLD_DROP_CHANCE)
     drop_spawn(DROP_GOLD, (int)(GHOUL_GOLD * lm * k) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, g->x, g->z);
   if (frand() < 0.15f) { Item pot = item_make_potion(); drop_item(&pot, g->x, g->z); }
-  if (frand() < 0.10f) { Item pot = item_make_mana_potion(); drop_item(&pot, g->x, g->z); }
+  if (frand() < 0.10f) { Item pot = item_make_stamina_potion(); drop_item(&pot, g->x, g->z); }
   if (frand() < (g->champion ? 0.25f : 0.05f)) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, g->x, g->z); }
   if (frand() < TOME_CHANCE * (g->champion ? 10 : 1)) drop_spawn(DROP_TOME, 1, g->x, g->z);
   Item it;
@@ -496,7 +496,7 @@ static float cryLeft, cryBonus;     // Battle Cry: seconds left, damage bonus (0
 static bool hero_strike_x(Actor *g, float mult, bool *critOut) {
   float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f;
   int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT] + (int)((mult * (1 + (cryLeft > 0 ? cryBonus : 0)) - 1) * 100);
-  Hit h = calc_damage(P.Str, P.wMin, P.wMax, enh, critChance, g->def, 0, 0);
+  Hit h = calc_damage(P.ranged ? P.Dex : P.Str, P.wMin, P.wMax, enh, critChance + P.critBonus, g->def, 0, 0);   // bows: Dexterity
   int dmg = h.dmg * (100 + P.mod[K_DAMAGE_VS_UNDEAD_PERCENT]) / 100   // ghouls are undead
           + P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
   if (P.mod[K_CULLING_STRIKE_PERCENT] && g->hp - dmg > 0 && (g->hp - dmg) * 100 < g->maxHp * P.mod[K_CULLING_STRIKE_PERCENT]) dmg = g->hp;
@@ -663,7 +663,7 @@ static void skills_reset(void) { parts_clear(); spinLeft = 0; leapT = -1; hero.l
 static void skill_fire(int s) {
   const SkillDef *k = &skills[s];
   int rank = P.skill[s];
-  float pw = skill_power(s, rank), base = spell_base(P.level);
+  float pw = skill_power(s, rank), base = spell_base(P.level) * (1 + P.spellBonus);
   float fx = sinf(hero.rot), fz = cosf(hero.rot);
   switch (k->type) {
     case SK_SLAM: case SK_CONE: {
@@ -780,17 +780,17 @@ static void skill_fire(int s) {
   }
 }
 
-// the skill button: checks the weapon, the mana and the wait, then starts the cast (most play an attack clip and act at its blow)
+// the skill button: checks the weapon, the Stamina and the wait, then starts the cast (most play an attack clip and act at its blow)
 static void skill_start(void) {
   int s = P.activeSkill;
   if (s < 0 || !P.skill[s]) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "NO SKILL CHOSEN"); return; }
   const SkillDef *k = &skills[s];
   if (!skill_weapon_ok(s)) { float_add(hero.x, 1.9f, hero.z, FS_GREY, k->weapon == W_BOW ? "NEEDS A BOW" : "NEEDS A MELEE WEAPON"); return; }
-  float cost = skill_mana(s, P.skill[s]);
-  if (P.mana < cost) { float_add(hero.x, 1.9f, hero.z, FS_BLUE, "NOT ENOUGH MANA"); return; }
+  float cost = skill_stamina(s, P.skill[s]);
+  if (P.stamina < cost) { float_add(hero.x, 1.9f, hero.z, FS_GREEN, "NOT ENOUGH STAMINA"); return; }
   if (k->type == SK_TELEPORT && teleportWait > 0) return;
   if (spinLeft > 0 || leapT >= 0) return;
-  P.mana -= cost;
+  P.stamina -= cost;
   casting = s;
   if (k->tree == TREE_SPELLS) hero.rig.atk = &spellAnim;  // spells: a casting gesture
   actor_set_state(&hero, ST_ATTACK);
@@ -798,10 +798,10 @@ static void skill_start(void) {
 
 // reads or drinks a potion or scroll (from the belt or the bag); false if it was not used up
 static bool use_consumable(const Item *it) {
-  if (it->kind == KIND_POTION && it->base == 1) {      // mana
-    if (P.mana >= P.maxMana) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL MANA"); return false; }
-    P.mana = fminf(P.maxMana, P.mana + P.maxMana * 0.45f * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 100);
-    float_add(hero.x, 1.9f, hero.z, FS_BLUE, "MANA");
+  if (it->kind == KIND_POTION && it->base == 1) {      // Stamina
+    if (P.stamina >= P.maxStamina) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL STAMINA"); return false; }
+    P.stamina = fminf(P.maxStamina, P.stamina + P.maxStamina * 0.45f * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 100);
+    float_add(hero.x, 1.9f, hero.z, FS_GREEN, "STAMINA");
     sfx_play(SFX_DRINK, 0.7f);
     return true;
   }
@@ -897,7 +897,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   float speed = 0;
   // the swing lasts the weapon's swing time, shorter with attack speed
   hero_weapon_update();
-  t3d_anim_set_speed(hero.rig.atk, t3d_anim_get_length(hero.rig.atk) / P.swing * (1 + P.mod[K_ATTACK_SPEED_PERCENT] / 100.0f));
+  t3d_anim_set_speed(hero.rig.atk, t3d_anim_get_length(hero.rig.atk) / P.swing * (1 + P.mod[K_ATTACK_SPEED_PERCENT] / 100.0f + P.speedBonus));
 
   if (hero.state == ST_DEAD) { actor_animate(&hero, dt, 0); return; }
 
@@ -918,8 +918,12 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     int n = skill_next_known(P.activeSkill < 0 ? -1 : P.activeSkill);
     if (n >= 0) { P.activeSkill = (int8_t)n; float_add(hero.x, 2.1f, hero.z, FS_GOLD, skills[n].name); }
   }
-  // mana comes back slowly; the skills that last
-  P.mana = fminf(P.maxMana, P.mana + (0.8f + P.maxMana * 0.015f) * dt);
+  // Stamina comes back slowly; the skills that last
+  {
+    bool fighting = false;
+    for (int i = 0; i < ghoulCount && !fighting; i++) { float dx = ghouls[i].x - hero.x, dz = ghouls[i].z - hero.z; fighting = alive(&ghouls[i]) && dx * dx + dz * dz < 8 * 8; }
+    P.stamina = fminf(P.maxStamina, P.stamina + P.maxStamina * (fighting ? 0.006f : 0.015f) * dt);
+  }
   if (cryLeft > 0) cryLeft -= dt;
   if (teleportWait > 0) teleportWait -= dt;
   if (healLeft > 0) {
@@ -1103,7 +1107,7 @@ static void ghoul_update(Actor *g, float dt) {
         g->dealt = true;
         float fx = sinf(g->rot), fz = cosf(g->rot);
         if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
-          Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
+          Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
           if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
           else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
           else { int dmg = h.dmg - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, g->x, g->z, false); }
@@ -1161,14 +1165,14 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   if (hero.hp < hero.maxHp * 0.35f && fmodf(t, 0.5f) < 0.04f) {
     if (P.belt[beltSel].used) pressed->c_down = 1; else pressed->c_right = 1;
   }
-  while (P.points > 0) { spend_point(rand() % 3); sync_hero(); }  // the test hero spends its points at once
+  while (P.points > 0) { spend_point(rand() % STAT_COUNT); sync_hero(); }  // the test hero spends its points at once
 #ifdef TEST_SKILL
   // the test hero learns the skill it is told to (and what it needs), then uses it on the ghouls
   for (int guard = 0; P.skillPoints > 0 && guard < 8; guard++) {
     int s = TEST_SKILL; while (skills[s].need >= 0 && !P.skill[skills[s].need]) s = skills[s].need;
     if (!skill_learn(s)) { P.level = 20; P.skillPoints += 2; }       // (the test may skip the levels a skill waits for)
   }
-  P.activeSkill = TEST_SKILL; P.mana = P.maxMana;
+  P.activeSkill = TEST_SKILL; P.stamina = P.maxStamina;
 #endif
 #ifdef AUTOPLAY_MENU
   static bool menuShown = false;
@@ -1308,7 +1312,7 @@ int main(void) {
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
-  vialFull = sprite_load("rom:/hud_vial_full.sprite"); vialMana = sprite_load("rom:/hud_vial_mana.sprite"); vialEmpty = sprite_load("rom:/hud_vial_empty.sprite");
+  vialFull = sprite_load("rom:/hud_vial_full.sprite"); vialStamina = sprite_load("rom:/hud_vial_stamina.sprite"); vialEmpty = sprite_load("rom:/hud_vial_empty.sprite");
 
   // the areas are drawn per object (chunk) so off-screen chunks are skipped
   for (int a = 0; a < AREA_COUNT; a++) {
@@ -1432,7 +1436,7 @@ int main(void) {
       static float menuTime = 0; menuTime += realDt;            // the test looks at both pages, then closes
       // inventory: the first bag cell after 1.5 s (its tooltip); the character page from 10 s; closed at 20 s
       if (menuTime > 20.0f) { pressed.b = 1; menuTime = 0; }
-      else if ((int)(menuTime * 10) == 100 || (int)(menuTime * 10) == 140) pressed.r = 1;   // to CHARACTER, then SKILLS
+      else if ((int)(menuTime * 10) == 100 || (int)(menuTime * 10) == 170) pressed.r = 1;   // to CHARACTER, then SKILLS
       else if ((int)(menuTime * 10) == 15) in.stick_x = 80;
 #endif
       int r = menu_input(in, pressed, held, realDt);
@@ -1745,12 +1749,12 @@ int main(void) {
         rdpq_set_mode_standard(); rdpq_mode_alphacompare(1); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_filter(FILTER_BILINEAR);
         rdpq_sprite_blit(vialEmpty, vx * hs, vy * hs, &(rdpq_blitparms_t){ .scale_x = vs, .scale_y = vs });
         if (f > 0) rdpq_sprite_blit(vialFull, vx * hs, vy * hs + cut * vs, &(rdpq_blitparms_t){ .t0 = cut, .height = 128 - cut, .scale_x = vs, .scale_y = vs });
-        // mana: the same vial, blue, on the right
+        // Stamina: the same vial, green, on the right
         const int mx = 290;
-        float fm = P.maxMana > 0 ? clampf(P.mana / P.maxMana, 0, 1) : 0;
+        float fm = P.maxStamina > 0 ? clampf(P.stamina / P.maxStamina, 0, 1) : 0;
         int mcut = top + (int)((1 - fm) * (bot - top));
         rdpq_sprite_blit(vialEmpty, mx * hs, vy * hs, &(rdpq_blitparms_t){ .scale_x = vs, .scale_y = vs });
-        if (fm > 0) rdpq_sprite_blit(vialMana, mx * hs, vy * hs + mcut * vs, &(rdpq_blitparms_t){ .t0 = mcut, .height = 128 - mcut, .scale_x = vs, .scale_y = vs });
+        if (fm > 0) rdpq_sprite_blit(vialStamina, mx * hs, vy * hs + mcut * vs, &(rdpq_blitparms_t){ .t0 = mcut, .height = 128 - mcut, .scale_x = vs, .scale_y = vs });
         rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
       }
       // the belt: four slots, the chosen one framed in gold
@@ -1763,16 +1767,16 @@ int main(void) {
       hud_bar(38, 226, 70, 2, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
     }
     text(FS_GREY, 38, 220, "%d/%d", hero.hp, hero.maxHp);
-    // the skill on the skill button, by the mana vial
+    // the skill on the skill button, by the Stamina vial
     if (P.activeSkill >= 0) {
       skill_icon_draw(P.activeSkill, 238, 198, 24, 24);
-      if (!skill_weapon_ok(P.activeSkill) || P.mana < skill_mana(P.activeSkill, P.skill[P.activeSkill])) {   // can't now: dimmed
+      if (!skill_weapon_ok(P.activeSkill) || P.stamina < skill_stamina(P.activeSkill, P.skill[P.activeSkill])) {   // can't now: dimmed
         rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
         hud_rect(238, 198, 24, 24, RGBA32(0, 0, 0, 150)); rdpq_mode_blender(0);
       }
       text(FS_GREY, 228, 220, "%s", btn_names[S.binds[ACT_SKILL]]);
     }
-    { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.mana); text(FS_BLUE, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
+    { char mb[8]; int ml = snprintf(mb, sizeof mb, "%d", (int)P.stamina); text(FS_GREEN, 286 - ml * 6, 220, "%s", mb); }   // by its vial, as the life numbers are
     if ((P.points > 0 || P.skillPoints > 0) && gameMode == 1) {
       char pts[48];
       if (P.points && P.skillPoints) snprintf(pts, sizeof pts, "%d STAT + %d SKILL POINTS (%s)", P.points, P.skillPoints, btn_names[S.binds[ACT_BAG]]);
@@ -1780,7 +1784,6 @@ int main(void) {
       else snprintf(pts, sizeof pts, "%d SKILL POINT%s (%s)", P.skillPoints, P.skillPoints > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
       text_c(FS_GOLD, 204, "%s", pts);
     }
-    if (levelFlash > 0 && gameMode == 1) text_c(FS_GOLD, 84, "LEVEL UP!  LEVEL %d", P.level);
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 
     if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);

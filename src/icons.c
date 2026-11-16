@@ -9,11 +9,11 @@
 #define ICON_POTION (ICON_ARMOR + 6 * TIER_COUNT)
 #define ICON_SCROLL_PORTAL (ICON_POTION + 1)
 #define ICON_SCROLL_IDENTIFY (ICON_POTION + 2)
-#define ICON_POTION_MANA (ICON_POTION + 3)
+#define ICON_POTION_STAMINA (ICON_POTION + 3)
 #define ICON_COUNT (ICON_POTION + 4)
 
 int icon_id(const Item *it) {
-  if (it->kind == KIND_POTION) return it->base ? ICON_POTION_MANA : ICON_POTION;
+  if (it->kind == KIND_POTION) return it->base ? ICON_POTION_STAMINA : ICON_POTION;
   if (it->kind == KIND_SCROLL) return it->base == SCROLL_PORTAL ? ICON_SCROLL_PORTAL : ICON_SCROLL_IDENTIFY;
   int s = item_slot(it), f = item_family(it), t;
   if (it->rarity == RAR_UNIQUE) { t = 0; while (t + 1 < TIER_COUNT && tier_levels[t + 1] <= uniques[it->base].level) t++; }
