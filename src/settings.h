@@ -25,7 +25,7 @@ void bind_action(int act, int btn);                      // an action already on
 
 // the cartridge's EEPROM (16 kbit): settings in the first 32 bytes, the saved game after them
 #define SAVE_SETTINGS_AT 0
-#define SAVE_GAME_AT     32
+#define SAVE_GAME_AT     32   // (no longer used: the games are on the Controller Pak)
 bool eeprom_ok(void);
 void settings_load(void);                                // defaults when nothing valid is there
 void settings_save(void);

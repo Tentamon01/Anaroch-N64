@@ -1,7 +1,13 @@
 #include <string.h>
+#include <stdio.h>
+#include <libdragon.h>
 #include "save.h"
 #include "settings.h"
 #include "items.h"
+
+// Three saved games on the Controller Pak in controller 1, a note each ("ANAROCH" A, B, C, game code NANR): the hero
+// (stats, level, experience, gear, bag, belt, skills, waypoints, the acts done, the mercenary) and gold. Loading puts
+// the hero back in the town. The settings stay on the cartridge's EEPROM.
 
 // what is kept: only what the player made; everything else is worked out again by stats_recalc
 typedef struct {
@@ -14,36 +20,74 @@ typedef struct {
   uint8_t merc, actDone;
   Item bag[BAG_SIZE], equip[SLOT_COUNT], belt[BELT_SIZE];
 } SaveData;
-_Static_assert(sizeof(SaveData) <= 2048 - SAVE_GAME_AT, "the save does not fit a 16 kbit EEPROM");
+#define SAVE_VERSION 6
 
 static uint8_t sum_of(const SaveData *d) {
   const uint8_t *b = (const uint8_t *)d + 4; uint8_t s = 0xA5;
   for (unsigned i = 0; i < sizeof *d - 4; i++) s = (uint8_t)(s * 31 + b[i]);
   return s;
 }
-static bool read_save(SaveData *d) {
-  if (!eeprom_ok()) return false;
-  eeprom_read_bytes(d, SAVE_GAME_AT, sizeof *d);
-  return d->tag[0] == 'A' && d->tag[1] == 'G' && d->version == 5 && d->sum == sum_of(d);
+
+// ---- the pak
+static bool mounted;
+static int lastError;
+static bool pak_ready(void) {
+  if (joypad_get_accessory_type(JOYPAD_PORT_1) != JOYPAD_ACCESSORY_TYPE_CONTROLLER_PAK) {
+    if (mounted) { cpakfs_unmount(JOYPAD_PORT_1); mounted = false; }
+    lastError = SAVE_NO_PAK; return false;
+  }
+  if (!mounted) {
+    if (cpakfs_mount(JOYPAD_PORT_1, "cpak1:/") < 0) { lastError = SAVE_PAK_BAD; return false; }
+    mounted = true;
+  }
+  return true;
+}
+static void note_name(int slot, char *buf, int n) { snprintf(buf, n, "cpak1:/NANR.AN-ANAROCH.%c", 'A' + slot); }
+static bool read_slot(int slot, SaveData *d) {
+  if (!pak_ready()) return false;
+  char fn[48]; note_name(slot, fn, sizeof fn);
+  FILE *f = fopen(fn, "rb");
+  if (!f) { lastError = SAVE_EMPTY; return false; }
+  int got = fread(d, 1, sizeof *d, f);
+  fclose(f);
+  if (got != (int)sizeof *d || d->tag[0] != 'A' || d->tag[1] != 'G' || d->version != SAVE_VERSION || d->sum != sum_of(d)) { lastError = SAVE_EMPTY; return false; }
+  return true;
 }
 
-bool save_exists(void) { static SaveData d; return read_save(&d); }
+int save_error(void) { return lastError; }
 
-bool save_game(int gold) {
-  if (!eeprom_ok()) return false;
+bool save_slot_info(int slot, SlotInfo *out) {
+  static SaveData d;
+  memset(out, 0, sizeof *out);
+  if (!read_slot(slot, &d)) return false;
+  out->used = true; out->level = d.level; out->gold = d.gold; out->actDone = d.actDone;
+  int n = 0; for (uint32_t w = d.waypoints; w; w >>= 1) n += w & 1;
+  out->waypoints = n;
+  return true;
+}
+
+bool save_any(void) { SlotInfo s; for (int i = 0; i < SAVE_SLOTS; i++) if (save_slot_info(i, &s)) return true; return false; }
+
+bool save_game(int slot, int gold) {
+  if (!pak_ready()) return false;
   static SaveData d; memset(&d, 0, sizeof d);
-  d.tag[0] = 'A'; d.tag[1] = 'G'; d.version = 5;
+  d.tag[0] = 'A'; d.tag[1] = 'G'; d.version = SAVE_VERSION;
   d.gold = gold; d.hp = P.hp; d.str = P.str; d.def = P.def; d.dex = P.dex; d.ene = P.ene; d.level = P.level; d.points = P.points; d.xp = P.xp;
   d.merc = P.merc; d.waypoints = P.waypoints; d.actDone = P.actDone; d.skillPoints = P.skillPoints; memcpy(d.skill, P.skill, sizeof d.skill); d.activeSkill = P.activeSkill;
   memcpy(d.bag, P.bag, sizeof d.bag); memcpy(d.equip, P.equip, sizeof d.equip); memcpy(d.belt, P.belt, sizeof d.belt);
   d.sum = sum_of(&d);
-  eeprom_write_bytes(&d, SAVE_GAME_AT, sizeof d);
+  char fn[48]; note_name(slot, fn, sizeof fn);
+  FILE *f = fopen(fn, "wb");
+  if (!f) { lastError = SAVE_PAK_FULL; return false; }
+  int put = fwrite(&d, 1, sizeof d, f);
+  fclose(f);
+  if (put != (int)sizeof d) { lastError = SAVE_PAK_FULL; return false; }
   return true;
 }
 
-bool load_game(int *gold) {
+bool load_game(int slot, int *gold) {
   static SaveData d;
-  if (!read_save(&d)) return false;
+  if (!read_slot(slot, &d)) return false;
   items_new_player();
   P.hp = d.hp; P.str = d.str; P.def = d.def; P.dex = d.dex; P.ene = d.ene; P.level = d.level; P.points = d.points; P.xp = d.xp;
   P.merc = d.merc; P.waypoints = d.waypoints; P.actDone = d.actDone; P.skillPoints = d.skillPoints; memcpy(P.skill, d.skill, sizeof d.skill); P.activeSkill = d.activeSkill;

@@ -1278,6 +1278,64 @@ static void wp_draw(void) {
   text_c(FS_GREY, 230, "up / down choose    A travel    B close");
 }
 
+// ---------------------------------------------------------------- the saved games: three slots on the Controller Pak
+// One list for saving (from the pause menu: any slot, the old game in it is replaced) and loading (from the pause menu
+// or the title's Continue: a used slot).
+static int slotMode, slotCur, slotBack;          // 0 save, 1 load; the game mode to go back to
+static SlotInfo slotInfo[SAVE_SLOTS];
+static int slotErr;
+static char slotNote[48]; static float slotNoteT;
+static void slots_read(void) {
+  slotErr = SAVE_OK;
+  for (int i = 0; i < SAVE_SLOTS; i++) if (!save_slot_info(i, &slotInfo[i]) && (save_error() == SAVE_NO_PAK || save_error() == SAVE_PAK_BAD)) slotErr = save_error();
+}
+static void slots_open(int mode, int back) {
+  slots_read();
+  slotMode = mode; slotBack = back; slotCur = 0; slotNoteT = 0;
+  if (mode == 1) for (int i = 0; i < SAVE_SLOTS; i++) if (slotInfo[i].used) { slotCur = i; break; }
+  gameMode = 8;
+}
+static void slots_input(joypad_inputs_t in, joypad_buttons_t pressed) {
+  static float stickY;
+  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
+  if (!dy && in.stick_y > 50 && stickY <= 50) dy = -1;
+  if (!dy && in.stick_y < -50 && stickY >= -50) dy = 1;
+  stickY = in.stick_y;
+  slotCur = (slotCur + dy + SAVE_SLOTS) % SAVE_SLOTS;
+  if (slotNoteT > 0) slotNoteT -= 1.0f / FPS_LIMIT;
+  if (pressed.b) { gameMode = slotBack; return; }
+  if (!pressed.a) return;
+  if (slotErr != SAVE_OK) { slots_read(); return; }          // (A tries the pak again: it may have been put in)
+  if (slotMode == 0) {
+    if (save_game(slotCur, gold)) { hasSave = true; slots_read(); snprintf(slotNote, sizeof slotNote, "Saved in slot %d", slotCur + 1); }
+    else snprintf(slotNote, sizeof slotNote, save_error() == SAVE_PAK_FULL ? "The Controller Pak is full" : "No Controller Pak in controller 1");
+    slotNoteT = 2.5f;
+  } else if (slotInfo[slotCur].used) {
+    int g;
+    if (load_game(slotCur, &g)) { new_game(); load_game(slotCur, &gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
+  }
+}
+static void slots_draw(void) {
+  hud_dim(150);
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  hud_rect(49, 49, 222, 112, (color_t){96, 74, 40, 255}); hud_rect(50, 50, 220, 110, (color_t){22, 19, 17, 240});
+  text_c(FS_GOLD, 40, slotMode == 0 ? "SAVE THE GAME" : "LOAD A GAME");
+  if (slotErr != SAVE_OK) {
+    text_c(FS_RED, 92, "%s", slotErr == SAVE_NO_PAK ? "No Controller Pak in controller 1" : "The Controller Pak cannot be read");
+    text_c(FS_GREY, 110, "put one in and press A");
+  } else for (int i = 0; i < SAVE_SLOTS; i++) {
+    int y = 58 + i * 34;
+    if (i == slotCur) hud_rect(54, y, 212, 30, (color_t){70, 54, 30, 255});
+    text(FS_GOLD, 62, y + 12, "SLOT %d", i + 1);
+    if (slotInfo[i].used) {
+      text(FS_WHITE, 120, y + 12, "Level %d", slotInfo[i].level);
+      text(FS_GREY, 120, y + 25, "%s   %d gold   %d waypoints", slotInfo[i].actDone & 1 ? "Act I done" : "Act I", slotInfo[i].gold, slotInfo[i].waypoints);
+    } else text(FS_GREY, 120, y + 12, "empty");
+  }
+  if (slotNoteT > 0) text_c(FS_GOLD, 178, "%s", slotNote);
+  text_c(FS_GREY, 230, slotMode == 0 ? "A save here    B back" : "A load    B back");
+}
+
 // ---------------------------------------------------------------- the Traveler (in the town)
 // He takes the hero on to the next act, once this one is done (its boss fallen).
 static Actor traveler;
@@ -1945,6 +2003,15 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   memset(pressed, 0, sizeof(*pressed));
   in->stick_x = in->stick_y = 0;
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
+#ifdef SLOT_TEST
+  // test (seconds of play): the save list at 3, save in slot 1 at 5, back at 7, the load list at 9
+  { static float pt; if (gameMode == 1 || gameMode == 8) pt += 1.0f / FPS_LIMIT;
+    if (gameMode == 1 && pt > 3.0f && pt < 3.05f) { slots_open(0, 1); return; }
+    if (gameMode == 8 && pt > 5.0f && pt < 5.05f) { pressed->a = 1; return; }
+    if (gameMode == 8 && pt > 7.0f && pt < 7.05f) { pressed->b = 1; return; }
+    if (gameMode == 1 && pt > 9.0f && pt < 9.05f) { slots_open(1, 1); return; }
+    if (gameMode == 8) return; }
+#endif
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.05f && t > 2.0f) pressed->start = 1; return; }
 #ifdef TEST_UNIQUES
   return;                                                    // test: stand still among the uniques
@@ -2104,7 +2171,7 @@ int main(void) {
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
   settings_load();
-  hasSave = save_exists();
+  hasSave = save_any();
   areas_init();
   music_play("title");
   sfx_init();
@@ -2252,7 +2319,7 @@ int main(void) {
       bool go = pressed.a || pressed.start;
       if (pressed.l) { gameMode = 3; stSel = 0; }
       else if (go && titleCur == 0) { new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
-      else if (go && titleCur == 1) { int g; if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; } }
+      else if (go && titleCur == 1) slots_open(1, 0);
       else if (go && titleCur == 2) { gameMode = 5; pause_open_options(); titleBack = true; }
       else if (go && titleCur == 3) { gameMode = 3; stSel = 0; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
@@ -2272,17 +2339,14 @@ int main(void) {
       if (musicOpen) mixer_ch_set_vol(0, S.music / 10.0f, S.music / 10.0f);
 #endif
       if (r == PAUSE_RESUME) { gameMode = titleBack ? 0 : 1; titleBack = false; }
-      else if (r == PAUSE_SAVE) {
-        if (save_game(gold)) { hasSave = true; pause_say("Game saved"); } else pause_say("no save memory on this cartridge");
-      } else if (r == PAUSE_LOAD) {
-        int g;
-        if (load_game(&g)) { new_game(); load_game(&gold); sync_hero(); hero.hp = hero.maxHp; merc_place(); gameMode = 1; areaBanner = 3.0f; }
-        else pause_say("no saved game");
-      } else if (r == PAUSE_QUIT) { new_game(); enter_area(AREA_GRAVEYARD, 0, 0, 0); ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM); gameMode = 0; music_play("title"); }
+      else if (r == PAUSE_SAVE) slots_open(0, 5);
+      else if (r == PAUSE_LOAD) slots_open(1, 5);
+      else if (r == PAUSE_QUIT) { new_game(); enter_area(AREA_GRAVEYARD, 0, 0, 0); ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM); gameMode = 0; music_play("title"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
     if (gameMode == 6) { wp_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
-    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6;
+    if (gameMode == 8) { slots_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
+    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6 || gameMode == 8;
     if (gameMode == 4) {
       joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
 #ifdef AUTOPLAY_MENU
@@ -2779,6 +2843,7 @@ int main(void) {
     if (gameMode == 4) { menuGold = gold; menu_draw(); }
     if (gameMode == 5) pause_draw();
     if (gameMode == 6) wp_draw();
+    if (gameMode == 8) slots_draw();
     if (fade > 0.001f) {   // the black of a change of place
       rdpq_set_mode_standard();
       rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
