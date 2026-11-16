@@ -4,6 +4,7 @@
 #include "items.h"
 #include "settings.h"
 #include "icons.h"
+#include "skills.h"
 
 // ---------------------------------------------------------------- layout (320 x 240 units)
 #define CELL 15                          // a bag cell
@@ -22,7 +23,7 @@ static const int8_t dollNext[SLOT_COUNT][4] = {
   /* amulet */ {SLOT_AMULET, SLOT_SHIELD, SLOT_HEAD, -1}};
 
 enum { Z_DOLL, Z_GRID, Z_BELT };
-static int tab, zone = Z_GRID, dslot, cx, cy, bx, ccur;
+static int tab, zone = Z_GRID, dslot, cx, cy, bx, ccur, scur;   // scur: the skill under the cursor on the SKILLS page
 static Item hand;                        // the piece being carried (hand.used = 0: nothing)
 static int handFrom, handA, handB;       // where it came from (zone, then slot / cell / belt index), to put it back
 static int identifyFrom = -2;            // reading a Scroll of Identify: -1 from the bag (already taken), 0..3 a belt slot; -2 no
@@ -31,6 +32,7 @@ static char note[48];
 Item menu_item;
 int menuGold;
 
+static void tabs(void);
 static void say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof note - 1] = 0; noteTime = 2.0f; }
 void menu_open(void) { repeat = 0.25f; noteTime = 0; identifyFrom = -2; tab = 0; }
 void menu_open_identify(int b) { menu_open(); identifyFrom = b; say("choose a piece to identify"); }
@@ -128,7 +130,7 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
     if (!hand.used) return MENU_CLOSE;
     return MENU_STAY;
   }
-  if ((pressed.l || pressed.r) && !hand.used && identifyFrom == -2) { tab ^= 1; return MENU_STAY; }
+  if ((pressed.l || pressed.r) && !hand.used && identifyFrom == -2) { tab = (tab + (pressed.r ? 1 : 2)) % 3; return MENU_STAY; }
 
   // direction with key repeat (stick or D-pad)
   repeat -= dt;
@@ -138,6 +140,25 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
   if ((up || down || left || right) && repeat <= 0) { dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0; repeat = 0.14f; }
   if (!up && !down && !left && !right) repeat = 0;
 
+  if (tab == 2) {                                        // SKILLS: move over the trees, A learns a rank, Z puts it on the skill button
+    if (dx || dy) {
+      const SkillDef *k = &skills[scur];
+      int col = k->tree * 2 + k->col + dx, tier = k->tier + dy;
+      col = (col + 6) % 6;
+      tier = (tier + 3) % 3;
+      for (int i = 0; i < SKILL_COUNT; i++) if (skills[i].tree * 2 + skills[i].col == col && skills[i].tier == tier) scur = i;
+    }
+    if (pressed.a) {
+      const char *why;
+      if (skill_learn(scur)) { char b[48]; snprintf(b, sizeof b, "%s rank %d", skills[scur].name, P.skill[scur]); say(b); }
+      else if (skill_can_learn(scur, &why), why) say(why);
+    }
+    if (pressed.z) {
+      if (P.skill[scur]) { P.activeSkill = (int8_t)scur; char b[48]; snprintf(b, sizeof b, "%s on the skill button", skills[scur].name); say(b); }
+      else say("learn it first");
+    }
+    return MENU_STAY;
+  }
   if (tab == 1) {                                        // CHARACTER: choose a stat, A spends a point on it
     ccur = (ccur + dy + 3) % 3;
     if (pressed.a && !spend_point(ccur)) say("no stat points: gain a level");
@@ -263,8 +284,7 @@ static void draw_inventory(void) {
 
   // text
   char buf[64];
-  text(tab == 0 ? FS_GOLD : FS_GREY, 70, 16, "INVENTORY");
-  text(tab == 1 ? FS_GOLD : FS_GREY, 190, 16, "CHARACTER");
+  tabs();
   text(FS_GOLD, 158, 124, "GOLD %d", menuGold);
   text(FS_GREY, 158, 107, "BELT");
   const Item *sel = hand.used ? &hand : pointed();
@@ -282,8 +302,7 @@ static void draw_character(void) {
   for (int s = 0; s < 3; s++) if (ccur == s) hud_rect(10, 84 + s * 18, 142, 16, SEL);
   hud_bar(16, 50, 128, 4, (float)P.xp / xp_to_next(P.level), RGBA32(220, 170, 40, 255));
 
-  text(tab == 0 ? FS_GOLD : FS_GREY, 70, 16, "INVENTORY");
-  text(tab == 1 ? FS_GOLD : FS_GREY, 190, 16, "CHARACTER");
+  tabs();
   text(FS_WHITE, 16, 40, "Level %d", P.level);
   text(P.points ? FS_GOLD : FS_GREY, 16, 68, "Stat points: %d", P.points);
   // the three stats: what was spent, and what the gear adds
@@ -336,10 +355,71 @@ static void draw_character(void) {
   text(FS_GREY, 12, 238, "A spend   L/R pages   B close");
 }
 
+
+// ---------------------------------------------------------------- the SKILLS page: three trees side by side
+static void tabs(void) {
+  text(tab == 0 ? FS_GOLD : FS_GREY, 30, 16, "INVENTORY");
+  text(tab == 1 ? FS_GOLD : FS_GREY, 130, 16, "CHARACTER");
+  text(tab == 2 ? FS_GOLD : FS_GREY, 236, 16, "SKILLS");
+}
+#define SK_BOX 30
+static void skill_box_pos(int i, int *x, int *y) { *x = 14 + skills[i].tree * 102 + skills[i].col * 46; *y = 40 + skills[i].tier * 40; }
+
+static void draw_skills(void) {
+  static const char *const treeNames[TREE_COUNT] = {"MELEE", "RANGED", "SPELLS"};
+  for (int t = 0; t < TREE_COUNT; t++) panel(8 + t * 102, 22, 98, 132);
+  panel(8, 158, 304, 74);
+  // the lines from each skill to the one it needs
+  for (int i = 0; i < SKILL_COUNT; i++) {
+    if (skills[i].need < 0) continue;
+    int x0, y0, x1, y1; skill_box_pos(skills[i].need, &x0, &y0); skill_box_pos(i, &x1, &y1);
+    color_t c = P.skill[skills[i].need] ? (color_t){170, 130, 55, 255} : (color_t){70, 56, 36, 255};
+    int ax = x0 + SK_BOX / 2, bx2 = x1 + SK_BOX / 2, my = y0 + SK_BOX + 4;
+    hud_rect(ax - 1, y0 + SK_BOX, 2, my - y0 - SK_BOX + 1, c);
+    hud_rect(ax < bx2 ? ax - 1 : bx2 - 1, my - 1, (ax < bx2 ? bx2 - ax : ax - bx2) + 2, 2, c);
+    hud_rect(bx2 - 1, my, 2, y1 - my, c);
+  }
+  // the boxes: the picture, darkened while not learned; the cursor; the skill on the button framed
+  for (int i = 0; i < SKILL_COUNT; i++) {
+    int x, y; skill_box_pos(i, &x, &y);
+    if (i == scur) hud_rect(x - 2, y - 2, SK_BOX + 4, SK_BOX + 4, SEL);
+    else if (i == P.activeSkill) hud_rect(x - 2, y - 2, SK_BOX + 4, SK_BOX + 4, (color_t){90, 140, 255, 255});
+    skill_icon_draw(i, x, y, SK_BOX, SK_BOX);
+    if (!P.skill[i]) {
+      const char *why; bool can = skill_can_learn(i, &why);
+      rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+      hud_rect(x, y, SK_BOX, SK_BOX, (color_t){0, 0, 0, (uint8_t)(can ? 90 : 170)});
+      rdpq_mode_blender(0);
+    }
+  }
+  tabs();
+  for (int t = 0; t < TREE_COUNT; t++) text(FS_GREY, 14 + t * 102, 34, "%s", treeNames[t]);
+  for (int i = 0; i < SKILL_COUNT; i++) if (P.skill[i]) { int x, y; skill_box_pos(i, &x, &y); text(FS_WHITE, x + SK_BOX - 8, y + SK_BOX - 1, "%d", P.skill[i]); }
+  // the chosen skill, in full
+  const SkillDef *k = &skills[scur];
+  int r = P.skill[scur], y = 168;
+  text(FS_GOLD, 16, y, "%s", k->name);
+  text(P.skillPoints ? FS_GOLD : FS_GREY, 200, y, "Skill points: %d", P.skillPoints); y += 10;
+  text(FS_WHITE, 16, y, "%s", k->text); y += 10;
+  text(FS_GREY, 16, y, "Rank %d / %d    Mana %.0f    %s", r, SKILL_MAX_RANK, skill_mana(scur, r ? r : 1), k->weapon == W_MELEE ? "needs a melee weapon" : k->weapon == W_BOW ? "needs a bow" : "any weapon"); y += 10;
+  int shown = r ? r : 1;
+  if (k->type == SK_HEAL) text(FS_BLUE, 16, y, "Heals %d%% of life over %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
+  else if (k->type == SK_CRY) text(FS_BLUE, 16, y, "+%d%% damage for %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
+  else if (k->type == SK_TELEPORT) text(FS_BLUE, 16, y, "Up to %.0f m ahead, every %.0f s", k->a, k->cooldown);
+  else if (k->tree == TREE_SPELLS) text(FS_BLUE, 16, y, "Damage about %d%s", (int)(spell_base(P.level) * skill_power(scur, shown)), r ? "" : " (rank 1)");
+  else text(FS_BLUE, 16, y, "Damage %d%% of the weapon's%s", (int)(skill_power(scur, shown) * 100), r ? "" : " (rank 1)");
+  y += 10;
+  if (!r) {
+    text(P.level >= k->level ? FS_GREY : FS_RED, 16, y, "Needs level %d", k->level);
+    if (k->need >= 0) text(P.skill[k->need] ? FS_GREY : FS_RED, 110, y, "and %s", skills[k->need].name);
+  } else if (r < SKILL_MAX_RANK) text(FS_GREY, 16, y, "Next rank: %d%%", (int)(skill_power(scur, r + 1) * 100));
+  text(FS_GREY, 12, 238, "A learn   Z put on the skill button   L/R pages   B close");
+}
+
 void menu_draw(void) {
   hud_dim(160);
   rdpq_set_mode_standard();
   rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-  if (tab == 0) draw_inventory(); else draw_character();
+  if (tab == 0) draw_inventory(); else if (tab == 1) draw_character(); else draw_skills();
   if (noteTime > 0) text_c(FS_GOLD, 146, "%s", note);
 }

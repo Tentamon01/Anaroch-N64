@@ -18,7 +18,7 @@ Written 2026-11-13. What the N64 version needs, in order of priority, compared w
 3. **Pause menu and inventory.** Done: equipment, bag, stats. Still to add: options (music and effects volume).
 4. **Items and loot.** Done (the original's tiers, families, affixes and qualities; ground models; B to pick up; classic levels
    with 2 stat points per level and Tomes). Still to add: potions of several strengths, selling, a stash.
-5. **Skills on buttons.** Stamina bar and 6 to 10 skills chosen from the original's types: cone, spin, leap, shockwave (slam), dash, line, nova, bolt, battle cry, heal. Unlocked by level.
+5. **Skills.** Done: three trees (melee, ranged, spells), 18 skills, mana. Later: better effects (glow, particles), more skills.
 6. **More enemies.** Port the NES enemy behaviours: lunging ghoul, archer, spitter (3-way), hound (dash), necromancer (homing orb, nova, blink). Models are recolours and variants of the existing characters.
 
 ### 2. The game around it

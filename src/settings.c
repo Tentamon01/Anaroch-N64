@@ -3,11 +3,11 @@
 
 Settings S;
 
-const char *const act_names[ACT_COUNT] = {"Attack", "Pick up", "Skill", "Bag", "Use belt slot", "Belt slot left", "Belt slot right"};
+const char *const act_names[ACT_COUNT] = {"Attack", "Pick up", "Skill", "Next skill", "Bag", "Use belt slot", "Belt slot left", "Belt slot right"};
 const char *const btn_names[BTN_COUNT] = {"A", "B", "Z", "L", "R", "C-Up", "C-Down", "C-Left", "C-Right", "D-Up", "D-Down", "D-Left", "D-Right"};
 
 void settings_default(void) {
-  static const uint8_t def[ACT_COUNT] = {BTN_B, BTN_A, BTN_Z, BTN_CU, BTN_CD, BTN_CL, BTN_CR};
+  static const uint8_t def[ACT_COUNT] = {BTN_B, BTN_A, BTN_Z, BTN_L, BTN_CU, BTN_CD, BTN_CL, BTN_CR};
   memcpy(S.binds, def, sizeof def);
   S.music = 8; S.sfx = 8;
 }
@@ -41,7 +41,7 @@ void settings_load(void) {
   SettingsBlock b;
   _Static_assert(sizeof(SettingsBlock) <= SAVE_GAME_AT - SAVE_SETTINGS_AT, "settings too big");
   eeprom_read_bytes(&b, SAVE_SETTINGS_AT, sizeof b);
-  if (b.tag[0] != 'A' || b.tag[1] != 'S' || b.version != 1 || b.sum != sum_of(&b.s, sizeof b.s)) return;
+  if (b.tag[0] != 'A' || b.tag[1] != 'S' || b.version != 2 || b.sum != sum_of(&b.s, sizeof b.s)) return;
   for (int a = 0; a < ACT_COUNT; a++) if (b.s.binds[a] >= BTN_COUNT) return;
   S = b.s;
   if (S.music > 10) S.music = 8;
@@ -50,7 +50,7 @@ void settings_load(void) {
 
 void settings_save(void) {
   if (!eeprom_ok()) return;
-  SettingsBlock b = {{'A', 'S'}, 1, S, 0};
+  SettingsBlock b = {{'A', 'S'}, 2, S, 0};
   b.sum = sum_of(&b.s, sizeof b.s);
   eeprom_write_bytes(&b, SAVE_SETTINGS_AT, sizeof b);
 }

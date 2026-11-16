@@ -9,10 +9,11 @@
 #define ICON_POTION (ICON_ARMOR + 6 * TIER_COUNT)
 #define ICON_SCROLL_PORTAL (ICON_POTION + 1)
 #define ICON_SCROLL_IDENTIFY (ICON_POTION + 2)
-#define ICON_COUNT (ICON_POTION + 3)
+#define ICON_POTION_MANA (ICON_POTION + 3)
+#define ICON_COUNT (ICON_POTION + 4)
 
 int icon_id(const Item *it) {
-  if (it->kind == KIND_POTION) return ICON_POTION;
+  if (it->kind == KIND_POTION) return it->base ? ICON_POTION_MANA : ICON_POTION;
   if (it->kind == KIND_SCROLL) return it->base == SCROLL_PORTAL ? ICON_SCROLL_PORTAL : ICON_SCROLL_IDENTIFY;
   int s = item_slot(it), f = item_family(it), t;
   if (it->rarity == RAR_UNIQUE) { t = 0; while (t + 1 < TIER_COUNT && tier_levels[t + 1] <= uniques[it->base].level) t++; }
@@ -22,6 +23,19 @@ int icon_id(const Item *it) {
 }
 
 static sprite_t *cache[ICON_COUNT];
+
+static sprite_t *skillPics[SKILL_COUNT];
+void skill_icon_draw(int s, int x, int y, int w, int h) {
+  if (!skillPics[s]) { char fn[32]; snprintf(fn, sizeof fn, "rom:/skills/s%02d.sprite", s); skillPics[s] = sprite_load(fn); }
+  sprite_t *sp = skillPics[s];
+  rdpq_set_mode_standard();
+  rdpq_mode_alphacompare(1);
+  rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+  rdpq_mode_filter(FILTER_BILINEAR);
+  rdpq_sprite_blit(sp, x * hs, y * hs, &(rdpq_blitparms_t){ .scale_x = w * hs / sp->width, .scale_y = h * hs / sp->height });
+  rdpq_set_mode_standard();
+  rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+}
 
 void icons_release(void) {
   rspq_wait();

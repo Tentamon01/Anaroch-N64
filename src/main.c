@@ -19,6 +19,7 @@
 #include "save.h"
 #include "hero_rig.h"
 #include "icons.h"
+#include "skills.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
@@ -231,6 +232,8 @@ typedef struct {
   float cooldown;
   float flash;         // red flash after being struck
   int side;            // steering memory: which way round obstacles
+  float stun, chill;   // seconds left: stunned (stands still), chilled (half speed, tinted blue)
+  float lift;          // metres off the ground (the hero in a Leap Slam)
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
@@ -289,7 +292,7 @@ static void actor_matrix(Actor *a, int fb, float sink) {
   // rot is the heading as atan2(x, z) (model forward = +Z); tiny3d's Euler Y turns the other way, hence -rot
   float sc = a->champion ? 1.15f : 1.0f;
   t3d_mat4fp_from_srt_euler(&a->mat[fb], (float[3]){sc, sc, sc}, (float[3]){0, -a->rot, 0},
-                            (float[3]){a->x * U, -sink * U, a->z * U});
+                            (float[3]){a->x * U, (a->lift - sink) * U, a->z * U});
   t3d_mat4fp_from_srt_euler(&a->shadowMat[fb], (float[3]){1, 1, 1}, (float[3]){0, 0, 0},
                             (float[3]){a->x * U, 0.03f * U, a->z * U});
 }
@@ -305,7 +308,7 @@ static int gameMode = 0; // 0 title, 1 play, 2 dead
 static int kills = 0, gold = 0;
 static int beltSel = 0;            // the belt slot C-left / C-right chose
 static bool hasSave = false;
-static sprite_t *vialFull, *vialEmpty;   // the life vial of the HUD       // a saved game is on the cartridge
+static sprite_t *vialFull, *vialEmpty, *vialMana;   // the life vial of the HUD       // a saved game is on the cartridge
 static float hitstop = 0;   // gameplay freezes for a moment when a blow lands
 static float shake = 0;     // camera shake strength (metres)
 
@@ -356,8 +359,9 @@ static void drop_item(const Item *it, float x, float z) {
 }
 
 static struct { bool on; int area; float x, z, t; } portal;   // an open Town Portal (see read_portal_scroll)
-#define MAX_ARROWS 6
-typedef struct { bool on; float x, z, dx, dz, left; T3DMat4FP *mat; } Arrow;
+#define MAX_ARROWS 16
+// kind: 0 an arrow, 1 a fire arrow (bursts small), 2 a fire bolt, 3 a fireball (bursts), 4 an explosive arrow
+typedef struct { bool on; float x, z, dx, dz, left; T3DMat4FP *mat; uint8_t kind; bool pierce; float mult, burst, speed; uint32_t hit; } Arrow;
 static Arrow arrows[MAX_ARROWS];
 
 // ---------------------------------------------------------------- spawning
@@ -375,11 +379,12 @@ static void ghoul_spawn(Actor *g) {
   int sp = (int)sp_total[g->level];
   g->maxHp = 10 + (int)(sp * GHOUL_HP_SHARE); g->str = 10 + (int)(sp * GHOUL_STR_SHARE); g->def = 10 + (int)(sp * GHOUL_DEF_SHARE);
   if (g->champion) { g->maxHp *= 3; g->str = g->str * 13 / 10; }
-  g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0;
+  g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0; g->stun = g->chill = 0;
   actor_set_state(g, ST_IDLE);
   t3d_skeleton_reset(&g->rig.skel);
 }
 
+static void skills_reset(void);     // (below) no effect or skill carries over to another place
 static bool camSnap = true;        // the camera jumps to the hero (after a change of place)
 static float areaBanner = 0;       // the name of the place, shown for a few seconds after arriving
 
@@ -394,6 +399,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
   for (int i = 0; i < MAX_FLOATS; i++) floats[i].on = false;
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
+  skills_reset();
   camSnap = true; areaBanner = 3.0f;
   music_play(A->song);
 }
@@ -453,6 +459,7 @@ static void ghoul_killed(Actor *g) {
   if (g->champion || frand() < GOLD_DROP_CHANCE)
     drop_spawn(DROP_GOLD, (int)(GHOUL_GOLD * lm * k) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, g->x, g->z);
   if (frand() < 0.15f) { Item pot = item_make_potion(); drop_item(&pot, g->x, g->z); }
+  if (frand() < 0.10f) { Item pot = item_make_mana_potion(); drop_item(&pot, g->x, g->z); }
   if (frand() < (g->champion ? 0.25f : 0.05f)) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, g->x, g->z); }
   if (frand() < TOME_CHANCE * (g->champion ? 10 : 1)) drop_spawn(DROP_TOME, 1, g->x, g->z);
   Item it;
@@ -482,9 +489,11 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
 }
 
 // ---------------------------------------------------------------- the hero's blows
-static bool hero_strike(Actor *g, bool *critOut) {
+static float cryLeft, cryBonus;     // Battle Cry: seconds left, damage bonus (0.35 = +35 %)
+static bool hero_strike_x(Actor *g, float mult, bool *critOut) {
   float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f;
-  Hit h = calc_damage(P.Str, P.wMin, P.wMax, P.mod[K_ENHANCE_DAMAGE_PERCENT], critChance, g->def, 0, 0);
+  int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT] + (int)((mult * (1 + (cryLeft > 0 ? cryBonus : 0)) - 1) * 100);
+  Hit h = calc_damage(P.Str, P.wMin, P.wMax, enh, critChance, g->def, 0, 0);
   int dmg = h.dmg * (100 + P.mod[K_DAMAGE_VS_UNDEAD_PERCENT]) / 100   // ghouls are undead
           + P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
   if (P.mod[K_CULLING_STRIKE_PERCENT] && g->hp - dmg > 0 && (g->hp - dmg) * 100 < g->maxHp * P.mod[K_CULLING_STRIKE_PERCENT]) dmg = g->hp;
@@ -496,13 +505,62 @@ static bool hero_strike(Actor *g, bool *critOut) {
   *critOut = h.crit;
   return true;
 }
+static bool hero_strike(Actor *g, bool *critOut) { return hero_strike_x(g, 1.0f, critOut); }
+// a spell's damage: no weapon, no defense; frost chills
+static void spell_hit(Actor *g, float dmg, bool frost) {
+  if (!alive(g)) return;
+  int d = (int)(dmg * (0.85f + 0.3f * frand())); if (d < 1) d = 1;
+  hurt(g, d, hero.x, hero.z, false);
+  if (frost) g->chill = fmaxf(g->chill, 3.0f);
+  if (g->state == ST_DEAD) ghoul_killed(g); else sfx_var(SFX_GHURT1, 2, 0.4f);
+}
 static void strike_feedback(bool crit) {
   sfx_play(crit ? SFX_CRIT1 : SFX_HIT1 + rand() % 2, 0.8f);
   hitstop = crit ? 0.09f : 0.05f;
   shake = fmaxf(shake, crit ? 0.10f : 0.05f);
 }
 
+// ---- the look of skills: a ring that grows, an orb, a bolt of lightning (models fx_ring, fx_orb, fx_bolt)
+enum { FX_RING, FX_ORB, FX_BOLT };
+#define MAX_FX 24
+typedef struct { bool on; int type; float x, z, y, x2, z2, t, dur, r0, r1; color_t c; T3DMat4FP *mat; } Fx;
+static Fx fxs[MAX_FX];
+static void fx_add(int type, float x, float z, float r0, float r1, float dur, color_t c, float delay) {
+  for (int i = 0; i < MAX_FX; i++) if (!fxs[i].on) {
+    T3DMat4FP *m = fxs[i].mat;
+    fxs[i] = (Fx){ true, type, x, z, 0.1f, 0, 0, -delay, dur, r0, r1, c, m };
+    return;
+  }
+}
+static void fx_bolt(float x0, float z0, float x1, float z1, color_t c) {
+  for (int i = 0; i < MAX_FX; i++) if (!fxs[i].on) { T3DMat4FP *m = fxs[i].mat; fxs[i] = (Fx){ true, FX_BOLT, x0, z0, 1.0f, x1, z1, 0, 0.25f, 1, 1, c, m }; return; }
+}
+#define C_FIRE  RGBA32(255, 140, 40, 255)
+#define C_FROST RGBA32(140, 200, 255, 255)
+#define C_GOLD  RGBA32(255, 210, 90, 255)
+#define C_LIGHT RGBA32(200, 220, 255, 255)
+#define C_HEAL  RGBA32(120, 255, 140, 255)
+#define C_DUST  RGBA32(200, 180, 150, 255)
+
 // arrows of a bow: fly straight at the weapon's shot speed until they hit a ghoul or reach the bow's range
+static void shot(float dx, float dz, int kind, float mult, float burst, bool pierce, float speed) {
+  for (int i = 0; i < MAX_ARROWS; i++) if (!arrows[i].on) {
+    T3DMat4FP *m = arrows[i].mat;
+    arrows[i] = (Arrow){ true, hero.x + dx * 0.5f, hero.z + dz * 0.5f, dx, dz, kind >= 2 && kind <= 3 ? 10.0f : P.reach, m, (uint8_t)kind, pierce, mult, burst, speed, 0 };
+    return;
+  }
+}
+// the direction to the nearest ghoul ahead (within the cone of cos `minDot` and `range`), else straight ahead
+static void aim(float range, float minDot, float *fx, float *fz) {
+  *fx = sinf(hero.rot); *fz = cosf(hero.rot);
+  float best = 1e9f;
+  for (int i = 0; i < ghoulCount; i++) {
+    Actor *g = &ghouls[i];
+    if (!alive(g)) continue;
+    float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
+    if (d < range && d < best && (dx * sinf(hero.rot) + dz * cosf(hero.rot)) / (d + 1e-3f) > minDot) { best = d; *fx = dx / d; *fz = dz / d; }
+  }
+}
 static void arrow_shoot(void) {
   // aim at the nearest ghoul in front (within 35 degrees), else straight ahead
   float fx = sinf(hero.rot), fz = cosf(hero.rot), best = 1e9f;
@@ -512,26 +570,46 @@ static void arrow_shoot(void) {
     float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
     if (d < P.reach && d < best && (dx * sinf(hero.rot) + dz * cosf(hero.rot)) / (d + 1e-3f) > 0.82f) { best = d; fx = dx / d; fz = dz / d; }
   }
-  for (int i = 0; i < MAX_ARROWS; i++) if (!arrows[i].on) {
-    arrows[i] = (Arrow){ true, hero.x + fx * 0.5f, hero.z + fz * 0.5f, fx, fz, P.reach, arrows[i].mat };
-    return;
+  shot(fx, fz, 0, 1.0f, 0, false, 0);
+}
+static void burst_at(float x, float z, float radius, float mult, bool weapon, color_t c) {
+  for (int k = 0; k < ghoulCount; k++) {
+    Actor *g = &ghouls[k];
+    if (!alive(g)) continue;
+    float dx = g->x - x, dz = g->z - z;
+    if (dx * dx + dz * dz > radius * radius) continue;
+    if (weapon) { bool crit; hero_strike_x(g, mult, &crit); } else spell_hit(g, mult, false);
   }
+  fx_add(FX_RING, x, z, 0.2f, radius, 0.35f, c, 0);
+  fx_add(FX_ORB, x, z, 1.5f, 3.5f, 0.25f, c, 0);
+  shake = fmaxf(shake, 0.08f);
+  sfx_play(SFX_CRIT1, 0.6f);
 }
 static void arrows_update(float dt) {
-  float speed = P.ranged ? families[FAMILY_BOW].proj : 13.0f;
   for (int i = 0; i < MAX_ARROWS; i++) {
     Arrow *a = &arrows[i];
     if (!a->on) continue;
+    float speed = a->speed > 0 ? a->speed : P.ranged ? families[FAMILY_BOW].proj : 13.0f;
     float step = speed * dt;
     a->x += a->dx * step; a->z += a->dz * step; a->left -= step;
-    if (a->left <= 0) { a->on = false; continue; }
+    if (a->left <= 0 || solid_at(a->x, a->z, 0.05f)) {
+      if (a->burst > 0) burst_at(a->x, a->z, a->burst, a->mult, a->kind != 3, a->kind == 3 || a->kind == 1 ? C_FIRE : C_DUST);
+      a->on = false; continue;
+    }
     for (int k = 0; k < ghoulCount; k++) {
       Actor *g = &ghouls[k];
-      if (!alive(g)) continue;
+      if (!alive(g) || (a->hit & (1u << k))) continue;
       float dx = g->x - a->x, dz = g->z - a->z;
-      if (dx * dx + dz * dz < 0.45f * 0.45f) { bool crit; hero_strike(g, &crit); strike_feedback(crit); a->on = false; break; }
+      if (dx * dx + dz * dz > 0.5f * 0.5f) continue;
+      a->hit |= 1u << k;
+      if (a->burst > 0) { burst_at(a->x, a->z, a->burst, a->mult, a->kind != 3, a->kind == 3 || a->kind == 1 ? C_FIRE : C_DUST); a->on = false; break; }
+      if (a->kind == 2) spell_hit(g, a->mult, false);                        // a fire bolt
+      else { bool crit; hero_strike_x(g, a->mult, &crit); strike_feedback(crit); }
+      if (a->kind == 2) fx_add(FX_ORB, a->x, a->z, 1.2f, 2.5f, 0.2f, C_FIRE, 0);
+      if (!a->pierce) { a->on = false; break; }
     }
   }
+  for (int i = 0; i < MAX_FX; i++) if (fxs[i].on) { fxs[i].t += dt; if (fxs[i].t > fxs[i].dur) fxs[i].on = false; }
 }
 
 // ---------------------------------------------------------------- Town Portal
@@ -561,8 +639,161 @@ static void portal_update(float dt) {
   fadeDir = 1;
 }
 
+// ---------------------------------------------------------------- skills
+static int casting = -1;           // the skill of the swing playing now (-1: a plain attack)
+static float spinLeft, spinPulse;  // Whirlwind
+static float leapT = -1, leapX0, leapZ0, leapX1, leapZ1;   // Leap Slam in the air (leapT 0..1)
+static float healLeft, healRate;   // Second Wind
+static float teleportWait;
+static T3DAnim spellAnim;
+static void skills_reset(void) { for (int i = 0; i < MAX_FX; i++) fxs[i].on = false; spinLeft = 0; leapT = -1; hero.lift = 0; casting = -1; }
+
+// what a skill does at the moment of its blow (or its release)
+static void skill_fire(int s) {
+  const SkillDef *k = &skills[s];
+  int rank = P.skill[s];
+  float pw = skill_power(s, rank), base = spell_base(P.level);
+  float fx = sinf(hero.rot), fz = cosf(hero.rot);
+  switch (k->type) {
+    case SK_SLAM: case SK_CONE: {
+      float reach = P.reach + (k->type == SK_CONE ? 0.6f : 0.3f), cosMin = k->type == SK_CONE ? cosf(k->a / 2) : 0.5f;
+      bool landed = false, anyCrit = false;
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        if (!alive(g)) continue;
+        float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
+        if (d > reach || (dx * fx + dz * fz) / (d + 1e-3f) < cosMin) continue;
+        bool crit; hero_strike_x(g, pw, &crit); landed = true; anyCrit |= crit;
+        if (k->type == SK_SLAM) { g->stun = k->b; fx_add(FX_RING, g->x, g->z, 0.2f, 1.0f, 0.3f, C_GOLD, 0); }
+        if (k->type == SK_SLAM) break;                      // Bash: one foe
+      }
+      if (k->type == SK_CONE) fx_add(FX_RING, hero.x + fx * 0.9f, hero.z + fz * 0.9f, 0.3f, 1.4f, 0.25f, C_DUST, 0);
+      if (landed) strike_feedback(anyCrit);
+      break;
+    }
+    case SK_CRY:
+      cryLeft = k->a; cryBonus = pw;
+      fx_add(FX_RING, hero.x, hero.z, 0.3f, 3.5f, 0.5f, C_GOLD, 0); fx_add(FX_RING, hero.x, hero.z, 0.3f, 2.5f, 0.5f, C_GOLD, 0.12f);
+      float_add(hero.x, 2.3f, hero.z, FS_GOLD, "BATTLE CRY");
+      sfx_play(SFX_LEVELUP, 0.6f);
+      break;
+    case SK_SPIN: spinLeft = 1.25f; spinPulse = 0; break;
+    case SK_LINE: {
+      bool landed = false, anyCrit = false;
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        if (!alive(g)) continue;
+        float dx = g->x - hero.x, dz = g->z - hero.z, along = dx * fx + dz * fz, side = fabsf(dx * fz - dz * fx);
+        if (along < 0 || along > k->a || side > k->b / 2) continue;
+        bool crit; hero_strike_x(g, pw, &crit); g->stun = fmaxf(g->stun, 0.6f); landed = true; anyCrit |= crit;
+      }
+      for (int r = 1; r <= (int)k->a; r++) fx_add(FX_RING, hero.x + fx * r, hero.z + fz * r, 0.2f, 0.8f, 0.3f, C_DUST, r * 0.05f);
+      shake = fmaxf(shake, 0.12f);
+      if (landed) strike_feedback(anyCrit); else sfx_play(SFX_HIT1, 0.6f);
+      break;
+    }
+    case SK_LEAP: {
+      float ax, az; aim(k->a, 0.5f, &ax, &az);
+      float dist = k->a * 0.7f;
+      for (int i = 0; i < ghoulCount; i++) { Actor *g = &ghouls[i]; if (!alive(g)) continue; float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz); if (d < k->a && fabsf(dx / (d + 1e-3f) - ax) < 0.05f && fabsf(dz / (d + 1e-3f) - az) < 0.05f) dist = d - 0.6f; }
+      leapX0 = hero.x; leapZ0 = hero.z; leapX1 = hero.x + ax * dist; leapZ1 = hero.z + az * dist; leapT = 0;
+      hero.rot = atan2f(ax, az);
+      break;
+    }
+    case SK_FAN: {
+      int n = (int)k->a;
+      for (int i = 0; i < n; i++) { float a = hero.rot + (n > 1 ? (i / (float)(n - 1) - 0.5f) * k->b : 0); shot(sinf(a), cosf(a), 0, pw, 0, false, 0); }
+      break;
+    }
+    case SK_PIERCE: { float ax, az; aim(P.reach, 0.82f, &ax, &az); shot(ax, az, 0, pw, 0, true, families[FAMILY_BOW].proj * 1.5f); break; }
+    case SK_FIREARROW: { float ax, az; aim(P.reach, 0.82f, &ax, &az); shot(ax, az, 1, pw, k->a, false, 0); break; }
+    case SK_EXPLODE: { float ax, az; aim(P.reach, 0.82f, &ax, &az); shot(ax, az, 4, pw, k->a, false, 0); break; }
+    case SK_STRAFE: {
+      int shots = 0;
+      for (int i = 0; i < ghoulCount && shots < (int)k->a; i++) {
+        Actor *g = &ghouls[i];
+        if (!alive(g)) continue;
+        float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
+        if (d > P.reach) continue;
+        shot(dx / d, dz / d, 0, pw, 0, false, 0); shots++;
+      }
+      if (!shots) shot(fx, fz, 0, pw, 0, false, 0);
+      break;
+    }
+    case SK_FIREBOLT: { float ax, az; aim(10, 0.8f, &ax, &az); shot(ax, az, 2, base * pw, 0, false, 12.0f); break; }
+    case SK_FIREBALL: { float ax, az; aim(10, 0.8f, &ax, &az); shot(ax, az, 3, base * pw, k->a, false, 10.0f); break; }
+    case SK_NOVA:
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        float dx = g->x - hero.x, dz = g->z - hero.z;
+        if (alive(g) && dx * dx + dz * dz < k->a * k->a) { spell_hit(g, base * pw, true); g->chill = k->b; }
+      }
+      fx_add(FX_RING, hero.x, hero.z, 0.3f, k->a, 0.4f, C_FROST, 0);
+      fx_add(FX_RING, hero.x, hero.z, 0.3f, k->a * 0.7f, 0.4f, C_FROST, 0.08f);
+      sfx_play(SFX_CRIT1, 0.5f);
+      break;
+    case SK_HEAL:
+      healLeft = k->a; healRate = hero.maxHp * pw / k->a;
+      fx_add(FX_RING, hero.x, hero.z, 1.4f, 0.2f, 0.6f, C_HEAL, 0);
+      sfx_play(SFX_DRINK, 0.6f);
+      break;
+    case SK_CHAIN: {
+      float lx = hero.x, lz = hero.z; uint32_t hit = 0;
+      for (int j = 0; j < (int)k->a; j++) {
+        int best = -1; float bd = k->b * k->b;
+        for (int i = 0; i < ghoulCount; i++) {
+          Actor *g = &ghouls[i];
+          if (!alive(g) || (hit & (1u << i))) continue;
+          float dx = g->x - lx, dz = g->z - lz, d = dx * dx + dz * dz;
+          if (d < bd) { bd = d; best = i; }
+        }
+        if (best < 0) break;
+        Actor *g = &ghouls[best]; hit |= 1u << best;
+        fx_bolt(lx, lz, g->x, g->z, C_LIGHT);
+        lx = g->x; lz = g->z;
+        spell_hit(g, base * pw, false);
+      }
+      if (!hit) fx_bolt(hero.x, hero.z, hero.x + fx * 3, hero.z + fz * 3, C_LIGHT);
+      sfx_play(SFX_CRIT1, 0.5f);
+      break;
+    }
+    case SK_TELEPORT: {
+      float tx = hero.x, tz = hero.z;
+      for (float d = 0.5f; d <= k->a; d += 0.25f) { float x = hero.x + fx * d, z = hero.z + fz * d; if (!solid_at(x, z, 0.3f)) { tx = x; tz = z; } }
+      fx_add(FX_ORB, hero.x, hero.z, 3, 0.5f, 0.3f, C_LIGHT, 0);
+      hero.x = tx; hero.z = tz; camSnap = false;
+      fx_add(FX_ORB, hero.x, hero.z, 0.5f, 3, 0.3f, C_LIGHT, 0);
+      teleportWait = k->cooldown;
+      break;
+    }
+  }
+}
+
+// the skill button: checks the weapon, the mana and the wait, then starts the cast (most play an attack clip and act at its blow)
+static void skill_start(void) {
+  int s = P.activeSkill;
+  if (s < 0 || !P.skill[s]) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "NO SKILL CHOSEN"); return; }
+  const SkillDef *k = &skills[s];
+  if (!skill_weapon_ok(s)) { float_add(hero.x, 1.9f, hero.z, FS_GREY, k->weapon == W_BOW ? "NEEDS A BOW" : "NEEDS A MELEE WEAPON"); return; }
+  float cost = skill_mana(s, P.skill[s]);
+  if (P.mana < cost) { float_add(hero.x, 1.9f, hero.z, FS_BLUE, "NOT ENOUGH MANA"); return; }
+  if (k->type == SK_TELEPORT && teleportWait > 0) return;
+  if (spinLeft > 0 || leapT >= 0) return;
+  P.mana -= cost;
+  casting = s;
+  if (k->tree == TREE_SPELLS) hero.rig.atk = &spellAnim;  // spells: a casting gesture
+  actor_set_state(&hero, ST_ATTACK);
+}
+
 // reads or drinks a potion or scroll (from the belt or the bag); false if it was not used up
 static bool use_consumable(const Item *it) {
+  if (it->kind == KIND_POTION && it->base == 1) {      // mana
+    if (P.mana >= P.maxMana) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL MANA"); return false; }
+    P.mana = fminf(P.maxMana, P.mana + P.maxMana * 0.45f * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 100);
+    float_add(hero.x, 1.9f, hero.z, FS_BLUE, "MANA");
+    sfx_play(SFX_DRINK, 0.7f);
+    return true;
+  }
   if (it->kind == KIND_POTION) {
     if (hero.hp >= hero.maxHp) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL LIFE"); return false; }
     int heal = hero.maxHp * 45 * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 10000; if (heal < 1) heal = 1;
@@ -587,6 +818,9 @@ static T3DMat4FP *weaponHold;      // per family: weapon model -> right hand bon
 static int heroAtkKind = FAMILY_COUNT;
 
 static void hero_weapon_init(T3DModel *mHero) {
+  spellAnim = t3d_anim_create(mHero, "Spell_Simple_Shoot");
+  t3d_anim_attach(&spellAnim, &hero.rig.skel);
+  t3d_anim_set_looping(&spellAnim, false); t3d_anim_set_playing(&spellAnim, false);
   for (int k = 0; k <= FAMILY_COUNT; k++) {
     heroAtk[k] = t3d_anim_create(mHero, heroAtkClip[k]);
     t3d_anim_attach(&heroAtk[k], &hero.rig.skel);
@@ -606,7 +840,7 @@ static void hero_weapon_init(T3DModel *mHero) {
 static void hero_weapon_update(void) {
   int f = P.equip[SLOT_WEAPON].used ? item_family(&P.equip[SLOT_WEAPON]) : -1;
   int k = f >= 0 ? f : FAMILY_COUNT;
-  if (k != heroAtkKind && hero.state != ST_ATTACK) { heroAtkKind = k; hero.rig.atk = &heroAtk[k]; }
+  if (hero.state != ST_ATTACK) { heroAtkKind = k; hero.rig.atk = &heroAtk[k]; casting = -1; }
 }
 
 // drink from the chosen belt slot
@@ -642,7 +876,41 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   if (act_in(pressed, ACT_BELT_PREV)) beltSel = (beltSel + BELT_SIZE - 1) % BELT_SIZE;
   if (act_in(pressed, ACT_BELT_NEXT)) beltSel = (beltSel + 1) % BELT_SIZE;
   if (act_in(pressed, ACT_BELT_USE)) belt_drink();
-  if (act_in(pressed, ACT_SKILL)) float_add(hero.x, 1.9f, hero.z, FS_GREY, "NO SKILL YET");
+  if (act_in(pressed, ACT_SKILL_NEXT)) {
+    int n = skill_next_known(P.activeSkill < 0 ? -1 : P.activeSkill);
+    if (n >= 0) { P.activeSkill = (int8_t)n; float_add(hero.x, 2.1f, hero.z, FS_GOLD, skills[n].name); }
+  }
+  // mana comes back slowly; the skills that last
+  P.mana = fminf(P.maxMana, P.mana + (0.8f + P.maxMana * 0.015f) * dt);
+  if (cryLeft > 0) cryLeft -= dt;
+  if (teleportWait > 0) teleportWait -= dt;
+  if (healLeft > 0) { healLeft -= dt; hero.hp = (int)fminf(hero.maxHp, hero.hp + healRate * dt + 0.5f); }
+  if (spinLeft > 0) {                                   // Whirlwind: turn fast, strike all around at each pulse
+    spinLeft -= dt; spinPulse -= dt; hero.rot += 16.0f * dt;
+    if (spinPulse <= 0) {
+      spinPulse = 1.25f / skills[S_WHIRLWIND].b;
+      bool landed = false, anyCrit = false;
+      for (int i = 0; i < ghoulCount; i++) { Actor *g = &ghouls[i]; float dx = g->x - hero.x, dz = g->z - hero.z; if (alive(g) && dx * dx + dz * dz < skills[S_WHIRLWIND].a * skills[S_WHIRLWIND].a) { bool c; hero_strike_x(g, skill_power(S_WHIRLWIND, P.skill[S_WHIRLWIND]), &c); landed = true; anyCrit |= c; } }
+      fx_add(FX_RING, hero.x, hero.z, 0.5f, skills[S_WHIRLWIND].a, 0.2f, C_DUST, 0);
+      if (landed) strike_feedback(anyCrit); else sfx_var(SFX_SWING1, 3, 0.5f);
+    }
+  }
+  if (leapT >= 0) {                                     // Leap Slam: in the air, then the crash
+    leapT += dt / 0.48f;
+    float k = fminf(leapT, 1.0f);
+    float nx = leapX0 + (leapX1 - leapX0) * k, nz = leapZ0 + (leapZ1 - leapZ0) * k;
+    move_slide(&hero.x, &hero.z, nx - hero.x, nz - hero.z, 0.28f);
+    hero.lift = sinf(k * T3D_PI) * 1.6f;
+    if (leapT >= 1.0f) {
+      leapT = -1; hero.lift = 0;
+      for (int i = 0; i < ghoulCount; i++) { Actor *g = &ghouls[i]; float dx = g->x - hero.x, dz = g->z - hero.z; if (alive(g) && dx * dx + dz * dz < skills[S_LEAPSLAM].b * skills[S_LEAPSLAM].b) { bool c; hero_strike_x(g, skill_power(S_LEAPSLAM, P.skill[S_LEAPSLAM]), &c); g->stun = 1.0f; } }
+      fx_add(FX_RING, hero.x, hero.z, 0.3f, skills[S_LEAPSLAM].b, 0.35f, C_DUST, 0);
+      shake = fmaxf(shake, 0.15f); sfx_play(SFX_CRIT1, 0.8f);
+    }
+    actor_animate(&hero, dt, 0);
+    return;
+  }
+  if (act_in(pressed, ACT_SKILL) && (hero.state == ST_IDLE || hero.state == ST_MOVE)) skill_start();
 
   if (hero.state == ST_IDLE || hero.state == ST_MOVE) {
     if (attackPressed) {
@@ -659,11 +927,12 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
     } else hero.state = ST_IDLE;
   } else if (hero.state == ST_ATTACK) {
     float t = t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk);   // 0..1 through the swing
-    float hitAt = heroAtkHit[heroAtkKind];
+    float hitAt = hero.rig.atk == &spellAnim ? 0.45f : heroAtkHit[heroAtkKind];
     if (!hero.swung && t > hitAt - 0.15f) { hero.swung = true; sfx_var(SFX_SWING1, 3, 0.6f); }
     if (!hero.dealt && t > hitAt) {
       hero.dealt = true;
-      if (P.ranged) arrow_shoot();
+      if (casting >= 0) { skill_fire(casting); casting = -1; }
+      else if (P.ranged) arrow_shoot();
       else {
         float fx = sinf(hero.rot), fz = cosf(hero.rot);
         bool landed = false, anyCrit = false;
@@ -748,6 +1017,8 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
 }
 
 static void ghoul_update(Actor *g, float dt) {
+  if (g->chill > 0) { g->chill -= dt; dt *= 0.5f; }  // chilled: everything at half speed
+  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; actor_animate(g, 0, 0); return; }
   g->stateTime += dt;
   g->cooldown -= dt;
   g->flash -= dt;
@@ -841,6 +1112,14 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     if (P.belt[beltSel].used) pressed->c_down = 1; else pressed->c_right = 1;
   }
   while (P.points > 0) { spend_point(rand() % 3); sync_hero(); }  // the test hero spends its points at once
+#ifdef TEST_SKILL
+  // the test hero learns the skill it is told to (and what it needs), then uses it on the ghouls
+  for (int guard = 0; P.skillPoints > 0 && guard < 8; guard++) {
+    int s = TEST_SKILL; while (skills[s].need >= 0 && !P.skill[skills[s].need]) s = skills[s].need;
+    if (!skill_learn(s)) { P.level = 20; P.skillPoints += 2; }       // (the test may skip the levels a skill waits for)
+  }
+  P.activeSkill = TEST_SKILL; P.mana = P.maxMana;
+#endif
 #ifdef AUTOPLAY_MENU
   static bool menuShown = false;
   if (!menuShown && t > 12.0f) { menuShown = true; pressed->c_up = 1; return; }
@@ -868,6 +1147,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   dx /= d; dz /= d; d = 1;
   steer(hero.x, hero.z, &dx, &dz, &side);
   if (nearDrop >= 0 && (!best || bd > 2.5f * 2.5f) && fmodf(t, 0.4f) < 0.05f) pressed->a = 1;
+#ifdef TEST_SKILL
+  if (best && bd < 6.0f * 6.0f && P.skill[TEST_SKILL] && hero.state != ST_ATTACK && fmodf(t, 0.7f) < 0.1f) { hero.rot = atan2f(best->x - hero.x, best->z - hero.z); pressed->z = 1; }
+#endif
   if (best && bd < 1.3f * 1.3f) { if (hero.state != ST_ATTACK) pressed->b = 1; }
   else {
     // world direction -> stick (inverse of the camera-relative mapping in hero_update)
@@ -976,7 +1258,7 @@ int main(void) {
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
-  vialFull = sprite_load("rom:/hud_vial_full.sprite"); vialEmpty = sprite_load("rom:/hud_vial_empty.sprite");
+  vialFull = sprite_load("rom:/hud_vial_full.sprite"); vialMana = sprite_load("rom:/hud_vial_mana.sprite"); vialEmpty = sprite_load("rom:/hud_vial_empty.sprite");
 
   // the areas are drawn per object (chunk) so off-screen chunks are skipped
   for (int a = 0; a < AREA_COUNT; a++) {
@@ -1010,15 +1292,21 @@ int main(void) {
   #define M_SCROLL (FAMILY_COUNT + 7)
   #define M_PORTAL (FAMILY_COUNT + 8)
   #define M_ARROW (FAMILY_COUNT + 9)
-  static const char *const lootModels[FAMILY_COUNT + 10] = {
+  #define M_FXRING (FAMILY_COUNT + 10)
+  #define M_FXORB (FAMILY_COUNT + 11)
+  #define M_FXBOLT (FAMILY_COUNT + 12)
+  #define LOOT_MODELS (FAMILY_COUNT + 13)
+  static const char *const lootModels[LOOT_MODELS] = {
     "rom:/loot_dagger.t3dm", "rom:/loot_sword.t3dm", "rom:/loot_axe.t3dm", "rom:/loot_mace.t3dm", "rom:/loot_flail.t3dm",
     "rom:/loot_hammer.t3dm", "rom:/loot_spear.t3dm", "rom:/loot_whip.t3dm", "rom:/loot_bow.t3dm",
     "rom:/loot_helm.t3dm", "rom:/loot_chest.t3dm", "rom:/loot_legs.t3dm", "rom:/loot_shield.t3dm", "rom:/loot_ring.t3dm", "rom:/loot_amulet.t3dm",
-    "rom:/loot_tome.t3dm", "rom:/loot_scroll.t3dm", "rom:/loot_portal.t3dm", "rom:/loot_arrow.t3dm"};
-  rspq_block_t *dplItem[FAMILY_COUNT + 10];
+    "rom:/loot_tome.t3dm", "rom:/loot_scroll.t3dm", "rom:/loot_portal.t3dm", "rom:/loot_arrow.t3dm",
+    "rom:/loot_fx_ring.t3dm", "rom:/loot_fx_orb.t3dm", "rom:/loot_fx_bolt.t3dm"};
+  rspq_block_t *dplItem[LOOT_MODELS];
+  for (int i = 0; i < MAX_FX; i++) fxs[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   T3DMat4FP *portalMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
-  for (int m = 0; m < FAMILY_COUNT + 10; m++) { T3DModel *im = t3d_model_load(lootModels[m]); rspq_block_begin(); t3d_model_draw(im); dplItem[m] = rspq_block_end(); }
+  for (int m = 0; m < LOOT_MODELS; m++) { T3DModel *im = t3d_model_load(lootModels[m]); rspq_block_begin(); t3d_model_draw(im); dplItem[m] = rspq_block_end(); }
 
   T3DMat4FP *areaMat = malloc_uncached(sizeof(T3DMat4FP));
   t3d_mat4fp_identity(areaMat);
@@ -1095,7 +1383,7 @@ int main(void) {
       static float menuTime = 0; menuTime += realDt;            // the test looks at both pages, then closes
       // inventory: the first bag cell after 1.5 s (its tooltip); the character page from 10 s; closed at 20 s
       if (menuTime > 20.0f) { pressed.b = 1; menuTime = 0; }
-      else if ((int)(menuTime * 10) == 100) pressed.r = 1;
+      else if ((int)(menuTime * 10) == 100 || (int)(menuTime * 10) == 140) pressed.r = 1;   // to CHARACTER, then SKILLS
       else if ((int)(menuTime * 10) == 15) in.stick_x = 80;
 #endif
       int r = menu_input(in, pressed, held, realDt);
@@ -1177,6 +1465,20 @@ int main(void) {
 
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on)
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, -atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
+    for (int i = 0; i < MAX_FX; i++) {
+      Fx *f = &fxs[i];
+      if (!f->on || f->t < 0) continue;
+      float k = clampf(f->t / f->dur, 0, 1), r = f->r0 + (f->r1 - f->r0) * k;
+      if (f->type == FX_BOLT) {
+        float dx = f->x2 - f->x, dz = f->z2 - f->z, len = sqrtf(dx * dx + dz * dz);
+        t3d_mat4fp_from_srt_euler(&f->mat[fb], (float[3]){len, 1.5f, 1.5f}, (float[3]){0, -atan2f(dz, dx), 0}, (float[3]){f->x * U, f->y * U, f->z * U});
+      } else {
+        float sy = f->type == FX_ORB ? r : 1.0f;
+        t3d_mat4fp_from_srt_euler(&f->mat[fb], (float[3]){r, sy, r}, (float[3]){0, time * 2.0f, 0}, (float[3]){f->x * U, (f->type == FX_ORB ? 0.9f : f->y) * U, f->z * U});
+      }
+    }
+    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on && (arrows[i].kind == 2 || arrows[i].kind == 3))   // bolts of fire are orbs
+      t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1.2f, 1.2f, 1.2f}, (float[3]){0, time * 6.0f, 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     bool portalHere = portal.on && (areaId == portal.area || areaId == AREA_TOWN);
     if (portalHere) {
       float px = areaId == portal.area ? portal.x : TOWN_PORTAL_X, pz = areaId == portal.area ? portal.z : TOWN_PORTAL_Z;
@@ -1263,7 +1565,20 @@ int main(void) {
       } else rspq_block_run(d->type == DROP_GOLD ? dplGold : dplPotion);
       t3d_matrix_pop(1);
     }
-    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on) { t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[M_ARROW]); t3d_matrix_pop(1); }
+    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on) {
+      bool orb = arrows[i].kind == 2 || arrows[i].kind == 3;
+      rdpq_set_prim_color(orb || arrows[i].kind == 1 ? C_FIRE : arrows[i].kind == 4 ? C_GOLD : RGBA32(255, 255, 255, 255));
+      t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[orb ? M_FXORB : M_ARROW]); t3d_matrix_pop(1);
+    }
+    for (int i = 0; i < MAX_FX; i++) {
+      Fx *f = &fxs[i];
+      if (!f->on || f->t < 0) continue;
+      float k = clampf(f->t / f->dur, 0, 1);
+      color_t c = f->c; c.r = (uint8_t)(c.r * (1 - k * 0.6f)); c.g = (uint8_t)(c.g * (1 - k * 0.6f)); c.b = (uint8_t)(c.b * (1 - k * 0.6f));
+      rdpq_set_prim_color(c);
+      t3d_matrix_push(&f->mat[fb]); rspq_block_run(dplItem[f->type == FX_RING ? M_FXRING : f->type == FX_ORB ? M_FXORB : M_FXBOLT]); t3d_matrix_pop(1);
+    }
+    rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     if (portalHere) {                                    // a blue glow that pulses
       uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));
       rdpq_set_prim_color(RGBA32(90, g, 255, 255));
@@ -1292,7 +1607,7 @@ int main(void) {
       if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
       if (!ON_SCREEN(g->x, g->z)) continue;
       // ghouls: pale, greenish dead skin
-      rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : g->champion ? RGBA32(130, 150, 255, 255) : RGBA32(170, 200, 160, 255));
+      rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : g->chill > 0 ? RGBA32(140, 190, 255, 255) : g->champion ? RGBA32(130, 150, 255, 255) : RGBA32(170, 200, 160, 255));
       t3d_skeleton_use(&g->rig.skel);
       t3d_matrix_push(&g->mat[fb]);
       rspq_block_run(dplGhoul);
@@ -1343,7 +1658,7 @@ int main(void) {
       Drop *d = &drops[nearDrop];
       char buf[48];
       if (d->type == DROP_ITEM) item_title(&d->item, buf, sizeof buf); else snprintf(buf, sizeof buf, d->type == DROP_TOME ? "Tome of Insight" : "Healing Potion");
-      text_c(d->type == DROP_ITEM ? item_style(&d->item) : d->type == DROP_TOME ? FS_GOLD : FS_RED, 196, "%s  pick up %s", btn_names[S.binds[ACT_PICKUP]], buf);
+      text_c(d->type == DROP_ITEM ? item_style(&d->item) : d->type == DROP_TOME ? FS_GOLD : FS_RED, 186, "%s  pick up %s", btn_names[S.binds[ACT_PICKUP]], buf);
     }
 
     // bars: life (red) and progress to the next level (gold)
@@ -1359,6 +1674,12 @@ int main(void) {
         rdpq_set_mode_standard(); rdpq_mode_alphacompare(1); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_mode_filter(FILTER_BILINEAR);
         rdpq_sprite_blit(vialEmpty, vx * hs, vy * hs, &(rdpq_blitparms_t){ .scale_x = vs, .scale_y = vs });
         if (f > 0) rdpq_sprite_blit(vialFull, vx * hs, vy * hs + cut * vs, &(rdpq_blitparms_t){ .t0 = cut, .height = 128 - cut, .scale_x = vs, .scale_y = vs });
+        // mana: the same vial, blue, on the right
+        const int mx = 290;
+        float fm = P.maxMana > 0 ? clampf(P.mana / P.maxMana, 0, 1) : 0;
+        int mcut = top + (int)((1 - fm) * (bot - top));
+        rdpq_sprite_blit(vialEmpty, mx * hs, vy * hs, &(rdpq_blitparms_t){ .scale_x = vs, .scale_y = vs });
+        if (fm > 0) rdpq_sprite_blit(vialMana, mx * hs, vy * hs + mcut * vs, &(rdpq_blitparms_t){ .t0 = mcut, .height = 128 - mcut, .scale_x = vs, .scale_y = vs });
         rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
       }
       // the belt: four slots, the chosen one framed in gold
@@ -1372,7 +1693,23 @@ int main(void) {
     }
     text(FS_WHITE, 38, 212, "LV%d", P.level);
     text(FS_GREY, 38, 222, "%d/%d", hero.hp, hero.maxHp);
-    if (P.points > 0 && gameMode == 1) text(FS_GOLD, 212, 226, "%d POINT%s (%s)", P.points, P.points > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
+    // the skill on the skill button, by the mana vial
+    if (P.activeSkill >= 0) {
+      skill_icon_draw(P.activeSkill, 262, 200, 24, 24);
+      if (!skill_weapon_ok(P.activeSkill) || P.mana < skill_mana(P.activeSkill, P.skill[P.activeSkill])) {   // can't now: dimmed
+        rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        hud_rect(262, 200, 24, 24, RGBA32(0, 0, 0, 150)); rdpq_mode_blender(0);
+      }
+      text(FS_GREY, 252, 222, "%s", btn_names[S.binds[ACT_SKILL]]);
+    }
+    text(FS_BLUE, 236, 212, "%d", (int)P.mana);
+    if ((P.points > 0 || P.skillPoints > 0) && gameMode == 1) {
+      char pts[48];
+      if (P.points && P.skillPoints) snprintf(pts, sizeof pts, "%d STAT + %d SKILL POINTS (%s)", P.points, P.skillPoints, btn_names[S.binds[ACT_BAG]]);
+      else if (P.points) snprintf(pts, sizeof pts, "%d STAT POINT%s (%s)", P.points, P.points > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
+      else snprintf(pts, sizeof pts, "%d SKILL POINT%s (%s)", P.skillPoints, P.skillPoints > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
+      text_c(FS_GOLD, 204, "%s", pts);
+    }
     if (levelFlash > 0 && gameMode == 1) text_c(FS_GOLD, 84, "LEVEL UP!  LEVEL %d", P.level);
     text(FS_GREY, 252, 20, "%.0f FPS", display_get_fps());
 

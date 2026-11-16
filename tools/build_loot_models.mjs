@@ -103,6 +103,10 @@ model('portal', (S, m) => {
   for (let k = 0; k < 18; k++) { const a = k / 18 * Math.PI * 2; B(S, m, Math.cos(a) * 0.55, 1.05 + Math.sin(a) * 0.95, 0, 0.16, 0.2, 0.12, METAL, { rz: a }); }
   S.poly(m, Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return [Math.cos(a) * 0.5, 1.05 + Math.sin(a) * 0.88, 0]; }), GEM, [0, 0, 1]);
 });
+// effects of skills (drawn tinted and scaled by the game): a flat ring of radius 1, an orb, a bolt 1 m long along +x
+model('fx_ring', (S, m) => { for (let k = 0; k < 28; k++) { const a = k / 28 * Math.PI * 2; B(S, m, Math.cos(a), 0.02, Math.sin(a), 0.24, 0.05, 0.1, GEM, { ry: -a + Math.PI / 2, ao: 1 }); } });
+model('fx_orb', (S, m) => { PR(S, m, 0, -0.25, 0, 0.0, 0.25, 0.25, 8, GEM, { ao: 1, cap: false }); PR(S, m, 0, 0, 0, 0.25, 0.0, 0.25, 8, GEM, { ao: 1, cap: false }); });
+model('fx_bolt', (S, m) => { B(S, m, 0.5, -0.03, 0, 1.0, 0.06, 0.06, GEM, { ao: 1 }); });
 model('tome', (S, m) => {
   B(S, m, 0, 0, 0, 0.34, 0.1, 0.44, DARK);                                                                     // the covers
   B(S, m, 0.02, 0.01, 0, 0.31, 0.08, 0.41, METAL);                                                             // the pages

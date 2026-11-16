@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "items_data.h"
+#include "skills.h"
 
 enum { RAR_POOR, RAR_NORMAL, RAR_MAGIC, RAR_RARE, RAR_UNIQUE, RAR_COUNT };
 enum { SRC_NORMAL, SRC_CHAMPION, SRC_BOSS };
@@ -40,11 +41,15 @@ typedef struct {
   int level;               // starts at 1
   int xp;                  // experience gathered towards the next level
   int points;              // stat points not spent yet
+  int skillPoints;         // skill points not spent yet (one a level)
+  uint8_t skill[SKILL_COUNT];   // the rank of each skill (0: not learned)
+  int8_t activeSkill;      // the skill on the skill button (-1: none)
+  float mana;              // spent by skills; refills slowly
   Item bag[BAG_SIZE];      // the pieces in the bag; each has its own place (gx, gy)
   Item equip[SLOT_COUNT];
   Item belt[BELT_SIZE];    // potions and scrolls put there by hand from the bag; the belt button uses the chosen one
   // worked out from the above (stats_recalc)
-  int maxLife, Str, Def, wMin, wMax, mod[K_COUNT];
+  int maxLife, maxMana, Str, Def, wMin, wMax, mod[K_COUNT];
   float swing, reach;      // seconds per swing (before attack speed), reach in metres (a bow: its range)
   bool ranged;             // a bow is worn: attacks shoot arrows
 } Player;
@@ -74,7 +79,8 @@ void mod_text(uint8_t key, int value, char *buf, int n);
 extern const char *const slot_names[SLOT_COUNT];
 extern const char slot_letters[SLOT_COUNT];
 
-Item item_make_potion(void);
+Item item_make_potion(void);            // healing (red)
+Item item_make_mana_potion(void);       // mana (blue)
 Item item_make_scroll(int which);        // SCROLL_*
 void item_size(const Item *it, int *w, int *h);      // cells it covers in the bag
 int  bag_at(int x, int y);                           // the bag index of the piece covering this cell, -1 if none

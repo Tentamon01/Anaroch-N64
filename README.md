@@ -82,6 +82,15 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Item pictures and the life vial are painted offline by `tools/build_icons.mjs` (detailed models from primitives, rendered
   by `tools/iconlib.mjs`: key, fill and rim light, metals reflecting a studio, wood, leather, glass, gems) into
   `assets/icons/*.png` (RGBA32 sprites, loaded while the bag is open).
+- Skills (`src/skills.c`, adapted from the original's skills.js): three trees on the bag's SKILLS page (L/R to it).
+  MELEE (melee weapon): Bash, Cleave, Battle Cry, Whirlwind, Shockwave, Leap Slam. RANGED (bow): Multishot, Power Shot,
+  Arrow Volley, Fire Arrow, Strafe, Explosive Arrow. SPELLS (any weapon): Fire Bolt, Frost Nova, Second Wind, Fireball,
+  Chain Lightning, Teleport. A skill needs a level and the skill above it; one skill point a level (one to begin with),
+  up to 20 ranks (+12 % each). Skills cost mana (the blue vial on the right; mana potions drop). On the page, A learns a
+  rank and Z puts the skill on the skill button; in play Z casts it and L changes to the next learned skill. Melee and bow
+  skills act at the blow of the weapon's own swing, spells with a casting gesture (the original's Spell_Simple_Shoot).
+  Skill pictures: `tools/build_skill_icons.py` (the original's game-icons.net glyphs, engraved in gold on a medallion).
+  Test build: `-DTEST_SKILL=<S_* number>` makes the autoplay hero learn and use that skill.
 - One save slot on a 16 kbit EEPROM (`src/save.c`): stats, level, XP, gear, bag, belt, gold; loading starts in town.
   The title screen offers A continue when a save exists.
 - The HUD: a vial of life (bottom left), level and XP, the belt with the chosen slot framed.

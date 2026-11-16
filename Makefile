@@ -9,10 +9,11 @@ N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
 
 PROJECT_NAME = anaroch64
 
-src = src/main.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c
+src = src/main.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_icons = $(wildcard assets/icons/*.png)   # painted by tools/build_icons.mjs
+assets_skills = $(wildcard assets/skills/*.png) # painted by tools/build_skill_icons.py
 assets_mp3 = $(wildcard assets/music/*.mp3)
 assets_sfx = $(wildcard assets/sfx/*.wav)
 assets_mid = $(wildcard assets/music/*.mid)
@@ -28,6 +29,7 @@ assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
               $(addprefix filesystem/,$(notdir $(assets_sf2:%.sf2=%.sf64))) \
               $(addprefix filesystem/,$(notdir $(assets_ttf:%.ttf=%.font64))) \
               $(addprefix filesystem/icons/,$(notdir $(assets_icons:%.png=%.sprite))) \
+              $(addprefix filesystem/skills/,$(notdir $(assets_skills:%.png=%.sprite))) \
               $(assets_ost)
 
 all: $(PROJECT_NAME).z64
@@ -42,6 +44,11 @@ filesystem/%.t3dm: assets/%.glb
 filesystem/icons/%.sprite: assets/icons/%.png
 	@mkdir -p $(dir $@)
 	@echo "    [ICON] $@"
+	$(N64_BINDIR)/mksprite -f RGBA32 -c 1 -o $(dir $@) "$<"
+
+filesystem/skills/%.sprite: assets/skills/%.png
+	@mkdir -p $(dir $@)
+	@echo "    [SKILL] $@"
 	$(N64_BINDIR)/mksprite -f RGBA32 -c 1 -o $(dir $@) "$<"
 
 filesystem/hud_%.sprite: assets/hud_%.png
