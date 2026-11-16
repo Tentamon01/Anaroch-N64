@@ -41,7 +41,7 @@
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
 #ifndef CAM_DIST
-#define CAM_DIST  10.2f     // (8.5 until the view was widened by a fifth)
+#define CAM_DIST  12.75f    // (sprite version: a quarter farther than the 3D version's 10.2)
 #endif
 #ifndef POINT_LIGHTS
 #define POINT_LIGHTS 1       // nearest braziers lit per frame (each costs RSP time on every vertex)
@@ -227,7 +227,7 @@ static void music_play(const char *name) {
 // place for a moment, thunder a little after). The fog's distances also set how far the world is drawn.
 enum { WX_CLEAR, WX_FOG, WX_RAIN, WX_STORM };
 static int weather = WX_CLEAR;
-static float fogNear = 8.7f, fogFar = 16.7f;     // metres from the camera (the hero stands at CAM_DIST)
+static float fogNear = 11.2f, fogFar = 19.2f;     // metres from the camera (the hero stands at CAM_DIST)
 static color_t fogCol;
 static float boltT = -1, nextBolt = 8, thunderIn = -1;   // seconds since the flash (-1: none), until the next, until its thunder
 #define RAIN_CH (MUSIC_VOICES + SFX_VOICES)
@@ -236,8 +236,8 @@ static struct { float x, y, v, len; } drops2d[RAIN_DROPS];
 static void weather_set(int w) {
   weather = w;
   fogCol = w == WX_FOG ? RGBA32(38, 42, 50, 255) : w >= WX_RAIN ? RGBA32(16, 18, 26, 255) : RGBA32(14, 15, 24, 255);
-  fogNear = w == WX_FOG ? 4.2f : w >= WX_RAIN ? 7.7f : 8.7f;
-  fogFar = w == WX_FOG ? 12.2f : w >= WX_RAIN ? 15.7f : 16.7f;
+  fogNear = w == WX_FOG ? 6.7f : w >= WX_RAIN ? 10.2f : 11.2f;      // (the 3D version's, 2.5 m farther: the camera is)
+  fogFar = w == WX_FOG ? 14.7f : w >= WX_RAIN ? 18.2f : 19.2f;
   boltT = -1; thunderIn = -1; nextBolt = 3 + frand() * 6;
   for (int i = 0; i < RAIN_DROPS; i++) { drops2d[i].x = frand() * 340 - 10; drops2d[i].y = frand() * 240; drops2d[i].v = 260 + frand() * 140; drops2d[i].len = 5 + frand() * 6; }
   if (w >= WX_RAIN) {
