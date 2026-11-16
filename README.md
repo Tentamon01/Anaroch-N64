@@ -7,6 +7,12 @@ game draws each one as a scaled sprite at the depth of its feet, so walls and gr
 
 Measured in ares with the swarm test (`-DAUTOPLAY -DSTART_GY -DSWARM -DPROFILE`): 30 FPS with 10 ghouls and with 20,
 where the 3D characters gave 22 to 25 with 10.
+With a thunderstorm and the mercenary on top: still 30.
+
+- Memory: every animation's frames are cropped to the box they fill; the hero, ghoul and mercenary sheets take 2.2 MB of RAM
+  (3.2 MB uncropped did not fit). The hero's armor looks (`--look leather|mail|plate`, restyled while rendering) are
+  separate sets; only the worn one is loaded.
+- The world is still the 3D one. Next if this version is kept: the world as pre-rendered pictures too, sheets loaded per area.
 
 
 Anaroch on the Nintendo 64: low-poly 3D with a fixed Diablo-style camera, built with
