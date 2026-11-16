@@ -119,6 +119,7 @@ function loadClip(clipName) {
 const PERSON = {
   sword: { ms: 540, kf: [[0, {}], [0.28, { rx: -2.5, rz: -0.35, lx: -0.6, cx: -0.12, cy: 0.38 }], [0.44, { rx: 0.45, rz: 0.35, lx: -0.3, cx: 0.28, cy: -0.42 }], [0.62, { rx: 0.9, rz: 0.25, cx: 0.2, cy: -0.3 }], [1, {}]] },
   fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
+  spear: { ms: 620, kf: [[0, {}], [0.25, { rx: -0.5, rz: -0.25, lx: -0.2, cy: 0.35, cx: -0.1 }], [0.45, { rx: -1.6, rz: 0.1, lx: -0.35, cy: -0.25, cx: 0.2, lg: 0.25 }], [0.62, { rx: -1.5, lx: -0.3, cy: -0.15, cx: 0.14, lg: 0.2 }], [1, {}]] },
 };
 const SWINGS = new Set(['sword', 'axe', 'mace', 'hammer', 'whip']);
 const ease = k => k * k * (3 - 2 * k);
@@ -246,7 +247,7 @@ if (glbPath) {
 let weapon = null;
 if (weaponName) {
   const wg = readGLB(`assets/${weaponName}.glb`);
-  const grip = { gear_w0: -0.06, gear_w1: -0.085 }[weaponName.replace(/_\d+$/, '')] || 0;
+  const grip = { gear_w0: -0.06, gear_w1: -0.085, gear_w6: -0.45 }[weaponName.replace(/_\d+$/, '')] || 0;
   const tris = [];
   for (const p of wg.json.meshes[0].primitives) {
     const P = accessor(wg, p.attributes.POSITION).data, N = accessor(wg, p.attributes.NORMAL).data, C = accessor(wg, p.attributes.COLOR_0).data;

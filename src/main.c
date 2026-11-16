@@ -21,6 +21,7 @@
 #include "spr_hero.h"
 #include "spr_ghoul.h"
 #include "spr_merc.h"
+#include "spr_merc1.h"
 #include "spr_skel.h"
 #include "spr_trav.h"
 #include "merc_rig.h"
@@ -444,6 +445,8 @@ static Actor ghouls[MAX_GHOULS];
 // the mercenary (as Diablo II's hirelings): hired in the town for gold, follows the hero from place to place and fights
 // beside him; the ghouls go for whichever of the two is nearer. Fallen, he is revived (for gold) at his post in the town.
 enum { MERC_ABSENT, MERC_POST, MERC_FOLLOW };
+enum { MA_MIGHT, MA_DEFIANCE, MA_THORNS, MA_BLIGHT };      // Act II: the spearman's auras
+static bool aura(int k); static bool aura_on_hero(int k);   // (below)
 static Actor merc;
 static int mercMode = MERC_ABSENT;
 static float mercPost[2];                  // where he waits in the town to be hired
@@ -641,6 +644,9 @@ static void new_game(void) {
 #endif
 #ifdef MERC_TEST
   P.merc = 1; gold = 500;                               // test: a mercenary from the start
+#ifdef MERC_CLASS
+  P.mercClass = MERC_CLASS; P.mercSkills = 0 | (3 << 2);   // test: that act's kind, its first and last skills
+#endif
 #endif
   respawn();
 #ifdef TEST_WEAPON
@@ -774,7 +780,7 @@ static void blood_hit(const Actor *a, float fromX, float fromZ, bool big, bool d
 static bool merc_has(int k);
 static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   if (!alive(a)) return;
-  if (a == &merc && merc_has(2)) dmg = dmg * 3 / 4;     // Shield Wall
+  if (a == &merc && P.mercClass == 0 && merc_has(2)) dmg = dmg * 3 / 4;     // Shield Wall
   a->hp -= dmg;
   a->flash = 0.15f;
   float dx = a->x - fromX, dz = a->z - fromZ, l = sqrtf(dx * dx + dz * dz) + 0.001f;
@@ -794,7 +800,7 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
 static float cryLeft, cryBonus;     // Battle Cry: seconds left, damage bonus (0.35 = +35 %)
 static bool hero_strike_x(Actor *g, float mult, bool *critOut) {
   float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f;
-  int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT] + (int)((mult * (1 + (cryLeft > 0 ? cryBonus : 0)) - 1) * 100);
+  int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT] + (int)((mult * (1 + (cryLeft > 0 ? cryBonus : 0)) - 1) * 100) + (aura_on_hero(MA_MIGHT) ? 25 : 0);
   Hit h = calc_damage(P.ranged ? P.Dex : P.Str, P.wMin, P.wMax, enh, critChance + P.critBonus, g->def, 0, 0);   // bows: Dexterity
   int dmg = h.dmg * (100 + P.mod[K_DAMAGE_VS_UNDEAD_PERCENT]) / 100   // ghouls are undead
           + P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
@@ -1823,15 +1829,16 @@ static void ghoul_update(Actor *g, float dt) {
         float fx = sinf(g->rot), fz = cosf(g->rot);
         if (tg == &merc) {
           if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
-            Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, merc.def, 0.08f, 0.10f);
-            if (!h.evaded && !h.blocked) hurt(&merc, h.dmg, g->x, g->z, false);
+            Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, aura(MA_DEFIANCE) ? merc.def * 13 / 10 : merc.def, 0.08f, 0.10f);
+            if (!h.evaded && !h.blocked) { hurt(&merc, h.dmg, g->x, g->z, false); if (aura(MA_THORNS)) { hurt(g, h.dmg * 4 / 10 + 1, merc.x, merc.z, false); if (g->state == ST_DEAD) ghoul_killed(g); } }
           }
         } else if (heroAlive && d < 1.6f && (dx * fx + dz * fz) / (d + 0.001f) > 0.3f) {
-          Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
+          Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, aura_on_hero(MA_DEFIANCE) ? P.Def * 13 / 10 : P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
           if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
           else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
           else { int dmg = h.dmg - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, g->x, g->z, false); }
           if (P.mod[K_THORNS] && !h.evaded) { hurt(g, P.mod[K_THORNS], hero.x, hero.z, false); if (g->state == ST_DEAD) ghoul_killed(g); }
+          if (aura_on_hero(MA_THORNS) && !h.evaded && !h.blocked && alive(g)) { hurt(g, h.dmg * 4 / 10 + 1, hero.x, hero.z, false); if (g->state == ST_DEAD) ghoul_killed(g); }   // Thorns
           if (hero.state == ST_DEAD) gameMode = 2;
         }
       }
@@ -1908,12 +1915,37 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
 // Act I's hirelings: guards of Stormreach. A little weaker than the hero (three quarters of his strength), a little
 // tougher (a third more life, a fifth more defense), each a few percent better or worse than the next; they keep up
 // with the hero's level. Each knows two of four skills.
-enum { MS_CLEAVE, MS_BASH, MS_SHIELD, MS_RALLY };
-static const char *const mercSkillNames[4] = {"Cleave", "Bash", "Shield Wall", "Rally"};
-static const char *const mercSkillText[4] = {"strikes all before him", "may stun what he hits", "takes a quarter less harm", "heals you both now and then"};
+// Each act hires its own kind: Act I's guards, Act II's spearmen with their auras, Act III's crossbowmen, Act IV's battle
+// mages, Act V's barbarians (those three are written down for their acts; their pictures and deeds come with them).
+// An aura works on the hero (and the hireling) within AURA_RANGE of him, or on the foes near him.
+enum { MS_CLEAVE, MS_BASH, MS_SHIELD, MS_RALLY };          // Act I: the guard's
+typedef struct { const char *name, *sheet; float reach; const char *skill[4], *text[4]; } MercClass;
+static const MercClass mercClasses[5] = {
+  {"Guard", "merc", 1.15f, {"Cleave", "Bash", "Shield Wall", "Rally"},
+   {"strikes all before him", "may stun what he hits", "takes a quarter less harm", "heals you both now and then"}},
+  {"Spearman", "merc1", 1.9f, {"Might", "Defiance", "Thorns", "Blight"},
+   {"aura: you both strike harder", "aura: you both are harder to hurt", "aura: who strikes you is hurt back", "aura: foes near him slowed, poisoned"}},
+  {"Crossbowman", "merc2", 7.0f, {"Piercing Bolt", "Fire Bolts", "Volley", "Hunter's Mark"},
+   {"a bolt through them all", "bolts that burn", "a spread of bolts", "his mark: they take more harm"}},
+  {"Battle Mage", "merc3", 6.0f, {"Frost Lance", "Ice Armor", "Lightning", "Mana Shield"},
+   {"a lance of ice that chills", "armor of ice on you", "lightning from his hands", "his harm taken from his strength"}},
+  {"Barbarian", "merc4", 1.3f, {"Leap", "War Cry", "Frenzy", "Berserk"},
+   {"leaps onto the foe", "a cry that stuns them", "faster with every blow", "great harm, less care"}},
+};
+#define AURA_RANGE 9.0f
+static int act_now(void) {                               // the act the hero is in (one so far)
+#ifdef MERC_CLASS
+  return MERC_CLASS;                                    // test: another act's hirelings
+#else
+  return 0;
+#endif
+}
 static const char *const mercNames[16] = {"Aldric", "Bertram", "Cedric", "Doran", "Edwin", "Garrick", "Hugh", "Osric",
                                           "Roland", "Wulfric", "Brann", "Godwin", "Leofric", "Merek", "Tobin", "Ulric"};
 static bool merc_has(int k) { return (P.mercSkills & 3) == k || ((P.mercSkills >> 2) & 3) == k; }
+// an aura of the spearman at work on the hero (near him) or, for Blight, round the spearman
+static bool aura(int k) { return P.merc == 1 && P.mercClass == 1 && mercMode == MERC_FOLLOW && alive(&merc) && merc_has(k); }
+static bool aura_on_hero(int k) { if (!aura(k)) return false; float dx = hero.x - merc.x, dz = hero.z - merc.z; return dx * dx + dz * dz < AURA_RANGE * AURA_RANGE; }
 static void merc_stats_of(int var, int *hp, int *str, int *def) {
   float k = 1 + var / 100.0f;
   *hp = (int)(hero.maxHp * 1.3f * k); *str = (int)(P.Str * 0.75f * k); *def = (int)(P.Def * 1.2f * k);
@@ -1923,8 +1955,10 @@ static void merc_stats(void) {
   merc_stats_of(P.mercVar, &merc.maxHp, &merc.str, &merc.def);
 }
 // where he is when the hero arrives somewhere (or a game is loaded)
+static void merc_sheets(void);
 static void merc_place(void) {
   merc_stats();
+  merc_sheets();                                         // (a loaded game's hireling may be of another kind)
   merc.flash = 0; merc.stun = merc.chill = 0; merc.lift = 0;
   if (P.merc == 1) {                                     // with the hero: just behind him
     mercMode = MERC_FOLLOW;
@@ -1937,9 +1971,19 @@ static void merc_place(void) {
   } else mercMode = MERC_ABSENT;                         // (hirelings wait with the Captain, in the town)
   if (mercMode != MERC_ABSENT) { actor_set_state(&merc, ST_IDLE); t3d_skeleton_reset(&merc.rig.skel); }
 }
+// the hireling's pictures: his kind's (one set in memory)
+static int mercSheetsOf = -1;
+static void merc_sheets(void) {
+  int c = P.mercClass > 1 ? 0 : P.mercClass;             // (the kinds of later acts have no pictures yet)
+  if (c == mercSheetsOf) return;
+  if (mercSheetsOf >= 0) { rspq_wait(); for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprMerc.sheet[i][d]); }
+  mercSheetsOf = c;
+  if (c == 1) spr_load(&sprMerc, "merc1", SPR_MERC1_W, SPR_MERC1_H, SPR_MERC1_ANCHOR_Y, spr_merc1_anim, spr_merc1_cell);
+  else spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim, spr_merc_cell);
+}
 // ---- the Captain of the guard (in the town, at the post): his list of hirelings
 static Actor captain;
-typedef struct { uint8_t name, skills; int8_t var; int cost; } MercOffer;
+typedef struct { uint8_t name, skills, cls; int8_t var; int cost; } MercOffer;
 static MercOffer offers[4];
 static int offersLevel = -1, hireCur, hireN;
 static char hireNote[48]; static float hireNoteT;
@@ -1956,7 +2000,7 @@ static void hire_open(void) {
       seed = seed * 1103515245u + 12345u; offers[i].name = (seed >> 16) % 16;
       seed = seed * 1103515245u + 12345u; int a = (seed >> 16) & 3;
       seed = seed * 1103515245u + 12345u; int b = (a + 1 + (seed >> 16) % 3) & 3;
-      offers[i].skills = a | (b << 2);
+      offers[i].skills = a | (b << 2); offers[i].cls = act_now();
       seed = seed * 1103515245u + 12345u; offers[i].var = (int)((seed >> 16) % 21) - 10;
       offers[i].cost = (80 + 40 * P.level) * (100 + offers[i].var * 2) / 100;
     }
@@ -1968,7 +2012,7 @@ static void hire_take(const MercOffer *o, bool revive) {
   int cost = revive ? merc_cost() : o->cost;
   if (gold < cost) { snprintf(hireNote, sizeof hireNote, "Not enough gold (%d)", cost); hireNoteT = 2.5f; return; }
   gold -= cost;
-  if (!revive) { P.mercName = o->name; P.mercSkills = o->skills; P.mercVar = o->var; }
+  if (!revive) { P.mercName = o->name; P.mercSkills = o->skills; P.mercVar = o->var; P.mercClass = o->cls; merc_sheets(); }
   P.merc = 1; merc.hp = 0;
   merc_place();
   merc.x = captain.x + 1.0f; merc.z = captain.z + 0.6f;   // (he steps out from beside the Captain)
@@ -1997,7 +2041,7 @@ static void hire_draw(void) {
     if (P.merc == 2 && r == 0) {
       text(FS_WHITE, 30, y + 11, "Revive %s", mercNames[P.mercName]);
       text(FS_GOLD, 230, y + 11, "%d gold", merc_cost());
-      text(FS_GREY, 30, y + 23, "%s, %s", mercSkillNames[P.mercSkills & 3], mercSkillNames[(P.mercSkills >> 2) & 3]);
+      text(FS_GREY, 30, y + 23, "%s, %s", mercClasses[P.mercClass].skill[P.mercSkills & 3], mercClasses[P.mercClass].skill[(P.mercSkills >> 2) & 3]);
       continue;
     }
     const MercOffer *o = &offers[r - (P.merc == 2 ? 1 : 0)];
@@ -2005,12 +2049,13 @@ static void hire_draw(void) {
     text(FS_WHITE, 30, y + 11, "%s", mercNames[o->name]);
     text(FS_GREY, 90, y + 11, "Lv %d  Life %d  Str %d  Def %d", P.level, hp, str, def);
     text(gold >= o->cost ? FS_GOLD : FS_RED, 246, y + 11, "%d", o->cost);
-    text(FS_BLUE, 30, y + 23, "%s, %s", mercSkillNames[o->skills & 3], mercSkillNames[(o->skills >> 2) & 3]);
+    text(FS_BLUE, 30, y + 23, "%s  -  %s, %s", mercClasses[o->cls].name, mercClasses[o->cls].skill[o->skills & 3], mercClasses[o->cls].skill[(o->skills >> 2) & 3]);
   }
   int cur = P.merc == 2 ? hireCur - 1 : hireCur;
   if (cur >= 0) { const MercOffer *o = &offers[cur];
-    text_c(FS_GREY, top + hireN * rowH + 14, "%s: %s", mercSkillNames[o->skills & 3], mercSkillText[o->skills & 3]);
-    text_c(FS_GREY, top + hireN * rowH + 26, "%s: %s", mercSkillNames[(o->skills >> 2) & 3], mercSkillText[(o->skills >> 2) & 3]); }
+    const MercClass *mc = &mercClasses[o->cls];
+    text_c(FS_GREY, top + hireN * rowH + 14, "%s: %s", mc->skill[o->skills & 3], mc->text[o->skills & 3]);
+    text_c(FS_GREY, top + hireN * rowH + 26, "%s: %s", mc->skill[(o->skills >> 2) & 3], mc->text[(o->skills >> 2) & 3]); }
   if (hireNoteT > 0) text_c(FS_RED, top + hireN * rowH + 40, "%s", hireNote);
   text_c(FS_GREY, 230, P.merc == 1 ? "A hire (he replaces %s)    B back" : "A hire    B back", mercNames[P.mercName]);
 }
@@ -2024,8 +2069,29 @@ static void merc_update(float dt) {
     actor_animate(&merc, dt, 0);
     return;
   }
+  if (P.mercClass == 1) {                                // the spearman's auras: seen, and Blight at work
+    static float pulse, blight;
+    pulse += dt; blight += dt;
+    if (pulse > 0.8f) {
+      pulse = 0;
+      for (int k = 0; k < 4; k++) if (merc_has(k)) {
+        static const color_t col[4] = {{255, 90, 60, 220}, {120, 170, 255, 220}, {255, 170, 60, 220}, {120, 220, 90, 220}};
+        parts_ring(merc.x, merc.z, 0.4f, k == MA_BLIGHT ? 6.0f : 2.2f, 0.7f, 16, 0.16f, col[k], RGBA32(col[k].r / 3, col[k].g / 3, col[k].b / 3, 0), 0);
+      }
+    }
+    if (merc_has(MA_BLIGHT) && blight > 1.0f) {          // Blight: each second, the foes within 6 m poisoned, slowed
+      blight = 0;
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        if (!alive(g) || dist2(g, &merc) > 6.0f * 6.0f) continue;
+        g->chill = fmaxf(g->chill, 1.2f);
+        g->hp -= 2 + merc.level / 2; g->flash = 0.08f; g->alert = true;
+        if (g->hp <= 0) { g->hp = 0; actor_set_state(g, ST_DEAD); ghoul_killed(g); }
+      }
+    }
+  }
   static float rally; rally += dt;
-  if (merc_has(MS_RALLY) && rally > 12.0f && alive(&hero)) {   // Rally: now and then, life for them both
+  if (P.mercClass == 0 && merc_has(MS_RALLY) && rally > 12.0f && alive(&hero)) {   // Rally: now and then, life for them both
     rally = 0;
     hero.hp += hero.maxHp * 8 / 100; if (hero.hp > hero.maxHp) hero.hp = hero.maxHp;
     merc.hp += merc.maxHp / 10; if (merc.hp > merc.maxHp) merc.hp = merc.maxHp;
@@ -2046,7 +2112,7 @@ static void merc_update(float dt) {
   switch (merc.state) {
     case ST_IDLE: case ST_MOVE: {
       float tx, tz, stop;
-      if (foe) { tx = foe->x; tz = foe->z; stop = 1.15f; }
+      if (foe) { tx = foe->x; tz = foe->z; stop = mercClasses[P.mercClass].reach; }
       else { tx = hero.x - sinf(hero.rot) * 1.2f; tz = hero.z - cosf(hero.rot) * 1.2f; stop = hd > 2.6f ? 0.4f : 99; }
       float dx = tx - merc.x, dz = tz - merc.z, d = sqrtf(dx * dx + dz * dz);
       if (d > stop) {
@@ -2074,12 +2140,12 @@ static void merc_update(float dt) {
           Actor *g = &ghouls[i];
           if (!alive(g)) continue;
           float dx = g->x - merc.x, dz = g->z - merc.z, d = sqrtf(dx * dx + dz * dz);
-          if (d > 1.6f || (dx * fx + dz * fz) / (d + 0.001f) < 0.4f) continue;
-          Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, 0, CRIT_BASE_CHANCE, g->def, 0, 0);
+          if (d > mercClasses[P.mercClass].reach + 0.5f || (dx * fx + dz * fz) / (d + 0.001f) < 0.4f) continue;
+          Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, aura(MA_MIGHT) ? 25 : 0, CRIT_BASE_CHANCE, g->def, 0, 0);
           hurt(g, h.dmg, merc.x, merc.z, h.crit);
           if (g->state == ST_DEAD) ghoul_killed(g);
-          else { sfx_var(SFX_GHURT1, 2, 0.4f); if (merc_has(MS_BASH) && frand() < 0.25f) g->stun = 1.2f; }   // Bash
-          if (!merc_has(MS_CLEAVE)) break;                // (Cleave: every one before him)
+          else { sfx_var(SFX_GHURT1, 2, 0.4f); if (P.mercClass == 0 && merc_has(MS_BASH) && frand() < 0.25f) g->stun = 1.2f; }   // Bash
+          if (!(P.mercClass == 0 && merc_has(MS_CLEAVE))) break;   // (Cleave: every one before him)
         }
       }
       if (!t3d_anim_is_playing(merc.rig.atk)) { merc.state = ST_IDLE; merc.cooldown = 0.35f; }
@@ -2340,9 +2406,7 @@ int main(void) {
   spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim, spr_hero_cell);
   spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim, spr_ghoul_cell);
   spr_load(&sprSkel, "skel", SPR_SKEL_W, SPR_SKEL_H, SPR_SKEL_ANCHOR_Y, spr_skel_anim, spr_skel_cell);
-#ifndef NO_MERC_SPR
-  spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim, spr_merc_cell);
-#endif
+  merc_sheets();
   heroModel = mHero;
   for (int i = 0; i < MAX_EARROWS; i++) earrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   goreMat = malloc_uncached(sizeof(T3DMat4FP) * MAX_GORE * FB_COUNT);
