@@ -417,6 +417,8 @@ anims.forEach((a, ai) => {
   for (let y = 0; y < shh; y++) for (let x = 0; x < sw; x++) if (sheet[(y * sw + x) * 4 + 3]) {
     const cx = x % FW, cy = y % FH; x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
   }
+  // a clear texel all round each cell: the game filters the pictures (bilinear), which reads one texel past the edge
+  x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(FW - 1, x1 + 1); y1 = Math.min(FH - 1, y1 + 1);
   x0 &= ~1; const cw = Math.min(FW - x0, (x1 - x0 + 2) & ~1), ch = y1 - y0 + 1;   // (even widths for the texture loads)
   const cs = new Uint8Array(cw * a.n * ch * DIRS * 4);
   for (let d = 0; d < DIRS; d++) for (let f = 0; f < a.n; f++) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {

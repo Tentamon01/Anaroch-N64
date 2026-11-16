@@ -2456,7 +2456,10 @@ int main(void) {
     STAGE(2);
     rdpq_sync_pipe();
     rdpq_set_mode_standard();
-    rdpq_mode_alphacompare(1);
+    // filtered (the pictures are drawn at twice their size at 640x480: smooth, not blocky), cut where the filtered
+    // edge is at least half there
+    rdpq_mode_filter(FILTER_BILINEAR);
+    rdpq_mode_alphacompare(128);
     rdpq_mode_zbuf(true, true);
     rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
     {

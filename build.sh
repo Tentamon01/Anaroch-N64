@@ -13,6 +13,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_area.mjs
   node tools/build_act1.mjs           # (after build_area.mjs: reads the graveyard's gates)
   node tools/build_gore.mjs
+  node tools/build_props.mjs
   node tools/build_town.mjs
   node tools/build_loot_models.mjs
   node tools/build_sfx.mjs
@@ -29,6 +30,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --anims Idle_Loop:4,Walk_Loop:8,Punch_Cross:6,Hit_Head:2,Death01:6
   node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_2
   node tools/build_sprites.mjs skel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 48x60 --weapon gear_w8_1 --anims Idle_Loop:4,Walk_Loop:8,Atk_bow:6,Hit_Chest:2,Death01:6
+  node tools/build_sprites.mjs trav --model hunter --size 48x60 --anims Idle_Loop:4,Walk_Loop:1,Idle_Loop:1,Hit_Chest:1,Death01:1   # the Traveler (stands)
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
 exec /c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain; cd '$(pwd)' && make -j8"
