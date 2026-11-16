@@ -31,7 +31,6 @@
 #endif
 #define MAX_DROPS 12
 #define MAX_FLOATS 16
-#define DRAW_DIST 16.5f      // metres from the camera: farther chunks are not drawn (the fog is whole at 15)
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
 #ifndef CAM_DIST
@@ -215,6 +214,88 @@ static void music_play(const char *name) {
   strncpy(musicCurrent, name, sizeof musicCurrent - 1);
 }
 #endif
+// ---------------------------------------------------------------- weather
+// Each visit to a place rolls its weather: clear, fog (thick, pale, it hides what is far off), rain (streaks over the
+// screen, splashes on the ground, the patter of it) or a thunderstorm (heavier rain, lightning that lights the whole
+// place for a moment, thunder a little after). The fog's distances also set how far the world is drawn.
+enum { WX_CLEAR, WX_FOG, WX_RAIN, WX_STORM };
+static int weather = WX_CLEAR;
+static float fogNear = 7.0f, fogFar = 15.0f;     // metres from the camera
+static color_t fogCol;
+static float boltT = -1, nextBolt = 8, thunderIn = -1;   // seconds since the flash (-1: none), until the next, until its thunder
+#define RAIN_CH (MUSIC_VOICES + SFX_VOICES)
+#define RAIN_DROPS 70
+static struct { float x, y, v, len; } drops2d[RAIN_DROPS];
+static void weather_set(int w) {
+  weather = w;
+  fogCol = w == WX_FOG ? RGBA32(38, 42, 50, 255) : w >= WX_RAIN ? RGBA32(16, 18, 26, 255) : RGBA32(14, 15, 24, 255);
+  fogNear = w == WX_FOG ? 2.5f : w >= WX_RAIN ? 6.0f : 7.0f;
+  fogFar = w == WX_FOG ? 10.5f : w >= WX_RAIN ? 14.0f : 15.0f;
+  boltT = -1; thunderIn = -1; nextBolt = 3 + frand() * 6;
+  for (int i = 0; i < RAIN_DROPS; i++) { drops2d[i].x = frand() * 340 - 10; drops2d[i].y = frand() * 240; drops2d[i].v = 260 + frand() * 140; drops2d[i].len = 5 + frand() * 6; }
+  if (w >= WX_RAIN) {
+    wav64_set_loop(&sfx[SFX_RAIN], true);
+    wav64_play(&sfx[SFX_RAIN], RAIN_CH);
+    float v = (w == WX_STORM ? 0.8f : 0.55f) * SFX_MASTER * S.sfx / 10.0f;
+    mixer_ch_set_vol(RAIN_CH, v, v);
+  } else mixer_ch_stop(RAIN_CH);
+}
+static void weather_roll(int area) {
+#ifdef WEATHER
+  weather_set(WEATHER); (void)area;                      // test: always this weather
+#else
+  float r = frand();
+  if (area == 0) weather_set(r < 0.65f ? WX_CLEAR : r < 0.8f ? WX_FOG : WX_RAIN);   // the town: mostly calm
+  else weather_set(r < 0.35f ? WX_CLEAR : r < 0.6f ? WX_FOG : r < 0.82f ? WX_RAIN : WX_STORM);
+#endif
+}
+// how bright the lightning is now (0..1): a strike, a flicker, a second strike, then it fades
+static float bolt_light(void) {
+  float t = boltT;
+  if (t < 0) return 0;
+  if (t < 0.07f) return 1;
+  if (t < 0.13f) return 0.15f;
+  if (t < 0.2f) return 0.8f;
+  return t < 0.7f ? 0.8f * (0.7f - t) / 0.5f : 0;
+}
+static void weather_update(float dt, float hx, float hz) {
+  if (weather < WX_RAIN) return;
+  float wind = weather == WX_STORM ? 70 : 25;
+  for (int i = 0; i < RAIN_DROPS; i++) {
+    drops2d[i].y += drops2d[i].v * dt; drops2d[i].x += wind * dt;
+    if (drops2d[i].y > 240) { drops2d[i].y -= 250 + frand() * 20; drops2d[i].x = frand() * 360 - 40; }
+  }
+  // splashes on the ground round the hero
+  int n = 1;
+  for (int k = 0; k < n; k++) if (frand() < (weather == WX_STORM ? 0.8f : 0.5f))
+    parts_emit(hx + (frand() - 0.5f) * 14, 0.05f, hz + (frand() - 0.5f) * 11, 0, 1.2f, 0, 0.18f, 3.0f, 0.06f, 0.02f, RGBA32(190, 205, 230, 170), RGBA32(150, 170, 210, 0), 0);
+  if (weather == WX_STORM) {
+    if (boltT >= 0) { boltT += dt; if (boltT > 0.7f) boltT = -1; }
+    nextBolt -= dt;
+    if (nextBolt <= 0) { boltT = 0; nextBolt = 6 + frand() * 10; thunderIn = 0.3f + frand() * 1.4f; }
+    if (thunderIn >= 0) { thunderIn -= dt; if (thunderIn < 0) sfx_play(SFX_THUNDER1 + (rand() & 1), 1.0f); }
+  }
+}
+// the rain's streaks and the lightning's flash, over the 3D (before the HUD)
+static void weather_draw(float hs) {
+  if (weather < WX_RAIN && boltT < 0) return;
+  rdpq_sync_pipe();
+  rdpq_set_mode_standard();
+  rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+  if (weather >= WX_RAIN) {
+    rdpq_set_prim_color(RGBA32(170, 185, 215, weather == WX_STORM ? 120 : 95));
+    int w = hs > 1.5f ? 2 : 1;
+    for (int i = 0; i < RAIN_DROPS; i++) {
+      float x = drops2d[i].x * hs, y = drops2d[i].y * hs, l = drops2d[i].len * hs;
+      if (x < 0 || x >= 320 * hs - w || y + l < 0) continue;
+      rdpq_fill_rectangle(x, y < 0 ? 0 : y, x + w, y + l);
+    }
+  }
+  float b = bolt_light();
+  if (b > 0) { rdpq_set_prim_color(RGBA32(215, 225, 255, (uint8_t)(150 * b))); rdpq_fill_rectangle(0, 0, 320 * hs, 240 * hs); }
+}
+
 // plays one of `count` variants starting at `first`
 static void sfx_var(int first, int count, float vol) { sfx_play(first + rand() % count, vol); }
 
@@ -439,6 +520,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].on = false;
   skills_reset();
   merc_place();
+  weather_roll(id);
   if (id == AREA_TOWN) P.stamina = P.maxStamina;        // a rest in town fills Stamina (the original's rule)
   camSnap = true; areaBanner = 3.0f;
   music_play(A->song);
@@ -1447,7 +1529,7 @@ int main(void) {
   rdpq_init();
   joypad_init();
   audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
-  mixer_init(MUSIC_VOICES + SFX_VOICES);
+  mixer_init(MUSIC_VOICES + SFX_VOICES + 1);   // (the last: the rain's loop)
 #ifndef MUSIC_MIDI
   wav64_init_compression(2);            // ULC: the two game songs (light on the RSP)
   wav64_init_compression(3);            // Opus: the sound test's songs (the 3D game is not running then)
@@ -1558,7 +1640,6 @@ int main(void) {
   uint8_t colMoon[4] = {120, 130, 175, 0xFF};
   T3DVec3 moonDir = {{-0.45f, 0.8f, 0.4f}};
   t3d_vec3_norm(&moonDir);
-  const color_t fogColor = RGBA32(14, 15, 24, 0xFF);
 
   float lastTime = (float)get_ticks_us() / 1e6f;
   float time = 0;
@@ -1712,7 +1793,7 @@ int main(void) {
         else ghoul_update(g, gdt);
       }
     }
-    if (gameMode == 1) merc_update(dt);
+    if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); }
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
@@ -1775,10 +1856,10 @@ int main(void) {
 
     rdpq_mode_antialias(AA_MODE);
     rdpq_mode_fog(RDPQ_FOG_STANDARD);
-    rdpq_set_fog_color(fogColor);
-    t3d_screen_clear_color(fogColor);
+    rdpq_set_fog_color(fogCol);
+    t3d_screen_clear_color(fogCol);
     t3d_screen_clear_depth();
-    t3d_fog_set_range(7.0f * U, 15.0f * U);
+    t3d_fog_set_range(fogNear * U, fogFar * U);
     t3d_fog_set_enabled(true);
 
     // area, culled per chunk. Its lighting is baked into the vertex colours (tools/build_area.mjs),
@@ -1799,7 +1880,7 @@ int main(void) {
         // only what the hero could see: in the view, and nearer the camera than the end of the fog
         const int16_t *mn = iter.object->aabbMin, *mx = iter.object->aabbMax;
         float qx = clampf(camPos.v[0], mn[0], mx[0]) - camPos.v[0], qy = clampf(camPos.v[1], mn[1], mx[1]) - camPos.v[1], qz = clampf(camPos.v[2], mn[2], mx[2]) - camPos.v[2];
-        if (qx * qx + qy * qy + qz * qz > (DRAW_DIST * U) * (DRAW_DIST * U)) continue;
+        if (qx * qx + qy * qy + qz * qz > ((fogFar + 1.5f) * U) * ((fogFar + 1.5f) * U)) continue;   // (past the fog: nothing to see)
         if (nv < 512 && t3d_frustum_vs_aabb_s16(&frustum, mn, mx)) vis[nv++] = iter.object;
       }
       // the ground first, with no depth test or write: it lies under everything, and skipping the depth buffer for the
@@ -1823,7 +1904,11 @@ int main(void) {
     t3d_matrix_pop(1);
 
     // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
-    t3d_light_set_ambient(colAmbient);
+    {
+      float b = bolt_light();
+      uint8_t amb[4] = {colAmbient[0] + (uint8_t)((200 - colAmbient[0]) * b), colAmbient[1] + (uint8_t)((205 - colAmbient[1]) * b), colAmbient[2] + (uint8_t)((230 - colAmbient[2]) * b), 0xFF};
+      t3d_light_set_ambient(amb);
+    }
     t3d_light_set_directional(0, colMoon, &moonDir);
     static int order[64]; static float dist[64];        // (the big fields have many fires)
     for (int i = 0; i < A->nLights; i++) {
@@ -1952,6 +2037,7 @@ int main(void) {
 #endif
     rdpq_mode_zbuf(true, true);
 
+    weather_draw(hs);                                    // rain over the world, the lightning's flash
     STAGE(5);                                            // the 2D: names, numbers, HUD
     // ---- 2D
     rdpq_sync_pipe();
