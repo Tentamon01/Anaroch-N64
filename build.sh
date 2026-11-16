@@ -28,6 +28,7 @@ if [ "$1" = "assets" ]; then
   for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --size 56x60 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
   node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --anims Idle_Loop:4,Walk_Loop:8,Punch_Cross:6,Hit_Head:2,Death01:6
   node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_2
+  node tools/build_sprites.mjs skel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 48x60 --weapon gear_w8_1 --anims Idle_Loop:4,Walk_Loop:8,Atk_bow:6,Hit_Chest:2,Death01:6
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
 exec /c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain; cd '$(pwd)' && make -j8"

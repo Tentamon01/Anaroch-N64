@@ -21,6 +21,7 @@
 #include "spr_hero.h"
 #include "spr_ghoul.h"
 #include "spr_merc.h"
+#include "spr_skel.h"
 #include "merc_rig.h"
 #include "skel_rig.h"
 #include "icons.h"
@@ -375,7 +376,7 @@ static void actor_alloc(Actor *a) {
 
 static void actor_set_state(Actor *a, int st) {
   a->state = st; a->stateTime = 0; a->dealt = false; a->swung = false;
-  if (a != &hero && a != &merc && a->kind != KIND_ARCHER) return;                // (the ghouls have no skeleton: their pictures follow stateTime)
+  if (a != &hero && a != &merc) return;                // (the monsters have no skeleton: their pictures follow stateTime)
   Rig *r = &a->rig;
   T3DAnim *an = st == ST_ATTACK ? r->atk : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
   if (an) { t3d_anim_set_time(an, 0); t3d_anim_set_playing(an, true); }
@@ -527,7 +528,6 @@ static void ghoul_spawn(Actor *g) {
   g->homeX = g->wanderX = g->x; g->homeZ = g->wanderZ = g->z;
   actor_set_state(g, ST_IDLE);
   g->sprT = frand() * 3;
-  if (g->kind == KIND_ARCHER) t3d_skeleton_reset(&g->rig.skel);
 }
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
@@ -1415,7 +1415,7 @@ static void ghoul_update(Actor *g, float dt) {
     g->chill -= dt; dt *= 0.5f;
     if (frand() < 0.25f) parts_emit(g->x + (frand() - 0.5f) * 0.5f, 0.3f + frand() * 1.2f, g->z + (frand() - 0.5f) * 0.5f, 0, 0.5f, 0, 0.6f, 0, 0.18f, 0.05f, RGBA32(200, 235, 255, 230), RGBA32(80, 140, 255, 0), 0);
   }
-  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; if (g->kind == KIND_ARCHER) actor_animate(g, 0, 0); else sprite_tick(g, 0, 0); return; }
+  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; sprite_tick(g, 0, 0); return; }
   g->stateTime += dt;
   g->cooldown -= dt;
   g->flash -= dt;
@@ -1496,10 +1496,10 @@ static void ghoul_update(Actor *g, float dt) {
       }
       break;
     case ST_ATTACK: {
-      float t = archer ? t3d_anim_get_time(&g->rig.attack) : g->stateTime;
+      float t = g->stateTime;
       if (archer) {                                      // draws, looses (half way through the clip), lowers the bow
         g->rot += wrap_angle(atan2f(dx, dz) - g->rot) * clampf(dt * 8.0f, 0, 1);
-        if (!g->dealt && t > t3d_anim_get_length(&g->rig.attack) * 0.5f) {
+        if (!g->dealt && t > spr_skel_anim[2].secs * 0.5f) {
           g->dealt = true;
           for (int i = 0; i < MAX_EARROWS; i++) if (!earrows[i].on) {
             EArrow *e = &earrows[i];
@@ -1509,7 +1509,7 @@ static void ghoul_update(Actor *g, float dt) {
             break;
           }
         }
-        if (!t3d_anim_is_playing(&g->rig.attack)) { g->state = ST_IDLE; g->cooldown = 1.4f + frand() * 1.2f; }
+        if (t >= spr_skel_anim[2].secs) { g->state = ST_IDLE; g->cooldown = 1.4f + frand() * 1.2f; }
         break;
       }
       if (!g->dealt && t > 0.42f) {
@@ -1543,7 +1543,7 @@ static void ghoul_update(Actor *g, float dt) {
       break;
   }
   // ghouls animate at half the frame rate, half of them on each frame (the skeletons are the heaviest work of the CPU)
-  if (g->kind == KIND_ARCHER) actor_animate(g, dt, speed); else sprite_tick(g, dt, speed);
+  sprite_tick(g, dt, speed);
 }
 
 // ---------------------------------------------------------------- the characters' pictures (tools/build_sprites.mjs)
@@ -1551,7 +1551,7 @@ static void ghoul_update(Actor *g, float dt) {
 enum { SA_IDLE, SA_MOVE, SA_ATTACK, SA_HIT, SA_DEATH, SA_COUNT };
 typedef struct { int frames; float secs; int loop, cw, ch, x0, y0; } SprAnim;   // (cells cropped from the full frame)
 typedef struct { sprite_t *sheet[SA_COUNT]; SprAnim anim[SA_COUNT]; int w, h, ay; } SprChar;
-static SprChar sprHero, sprGhoul, sprMerc;
+static SprChar sprHero, sprGhoul, sprMerc, sprSkel;
 static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta) {
   const SprAnim *m = meta;
   c->w = w; c->h = h; c->ay = ay;
@@ -1911,7 +1911,6 @@ int main(void) {
   // ---- models
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
   T3DModel *mMerc = t3d_model_load("rom:/merc.t3dm");
-  T3DModel *mSkel = t3d_model_load("rom:/skel.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
@@ -1925,7 +1924,6 @@ int main(void) {
   for (int i = 0; i < MAX_GHOULS; i++) {
     actor_alloc(&ghouls[i]);
     ghouls[i].kind = monster_kind(i);
-    if (ghouls[i].kind == KIND_ARCHER) rig_init(&ghouls[i].rig, mSkel, "Walk_Loop", NULL, "Atk_bow", "Hit_Chest");   // (the archers stay 3D)
   }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   actor_alloc(&merc);
@@ -1937,19 +1935,11 @@ int main(void) {
 
   spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim);
   spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim);
+  spr_load(&sprSkel, "skel", SPR_SKEL_W, SPR_SKEL_H, SPR_SKEL_ANCHOR_Y, spr_skel_anim);
 #ifndef NO_MERC_SPR
   spr_load(&sprMerc, "merc", SPR_MERC_W, SPR_MERC_H, SPR_MERC_ANCHOR_Y, spr_merc_anim);
 #endif
   heroModel = mHero;
-  rspq_block_t *dplSkel = NULL;
-  for (int i = 0; i < MAX_GHOULS && !dplSkel; i++) if (ghouls[i].kind == KIND_ARCHER) { rspq_block_begin(); t3d_model_draw_skinned(mSkel, &ghouls[i].rig.skel); dplSkel = rspq_block_end(); }
-  T3DMat4FP *skelHold = malloc_uncached(sizeof(T3DMat4FP));    // the bow in the skeleton's right hand
-  {
-    T3DMat4 hand, grip, m;
-    memcpy(&hand, skel_bow_hold, sizeof hand);            // (upright, string toward him: convert_char.mjs --hand)
-    (void)grip; (void)m; (void)skel_hand_weapon;
-    t3d_mat4_to_fixed(skelHold, &hand);
-  }
   for (int i = 0; i < MAX_EARROWS; i++) earrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   goreMat = malloc_uncached(sizeof(T3DMat4FP) * MAX_GORE * FB_COUNT);
   rspq_block_t *dplBlood[3];
@@ -2335,24 +2325,6 @@ int main(void) {
 #ifdef HERO_NOPOINT
     t3d_light_set_count(1);
 #endif
-    t3d_light_set_count(1);                              // the archers (3D here): ambient and moonlight only
-    for (int i = 0; i < ghoulCount; i++) {
-      Actor *g = &ghouls[i];
-      if (g->kind != KIND_ARCHER || !dplSkel) continue;
-      if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
-      if (!ON_SCREEN(g->x, g->z)) continue;
-      rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : g->chill > 0 ? RGBA32(140, 190, 255, 255) : g->champion ? RGBA32(130, 150, 255, 255) : RGBA32(230, 222, 200, 255));
-      t3d_skeleton_use(&g->rig.skel);
-      t3d_matrix_push(&g->mat[fb]);
-      rspq_block_run(dplSkel);
-      const T3DSkeleton *sk = &g->rig.skel;
-      gear_need(SKEL_BOW_GEAR);
-      t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + SKEL_HAND_BONE]);
-      t3d_matrix_push(skelHold);
-      gear_draw(SKEL_BOW_GEAR);
-      t3d_matrix_pop(3);
-    }
-
     t3d_light_set_count(1 + nl);
     STAGE(3);                                            // shadows
     // blob shadows (blended, drawn last)
@@ -2376,7 +2348,6 @@ int main(void) {
       float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
-        if (g->kind == KIND_ARCHER) continue;            // (drawn as models)
         if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
         if (!ON_SCREEN(g->x, g->z)) continue;
 #ifdef NO_GHOUL_DRAW
@@ -2399,7 +2370,8 @@ int main(void) {
           spr_draw(&viewport, &camPos, &sprMerc, &merc, k, 1.0f, merc.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(225, 222, 215, 255));
         } else {
           color_t t = a->flash > 0 ? RGBA32(255, 100, 90, 255) : a->chill > 0 ? RGBA32(150, 195, 255, 255) : a->champion ? RGBA32(150, 165, 255, 255) : RGBA32(205, 215, 200, 255);
-          spr_draw(&viewport, &camPos, &sprGhoul, a, -1, a->champion ? 1.15f : 1.0f, t);
+          if (a->kind == KIND_ARCHER && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(230, 225, 210, 255);   // bone, not dead skin
+          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, a->champion ? 1.15f : 1.0f, t);
         }
       }
     }

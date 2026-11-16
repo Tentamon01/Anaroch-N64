@@ -5,6 +5,8 @@
 //
 // usage: node tools/build_sprites.mjs <name> --model squire --anims Idle_Loop:8,Jog_Fwd_Loop:8,... [--weapon gear_w1_2]
 //        [--size 64x72] [--tint ghoul]
+//        or --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold: a converted model (convert_char.mjs) with its own clips
+//        and vertex colours, the weapon held by that matrix (the skeleton archer)
 // Writes assets/spr_<name>_<anim index>.png and src/spr_<name>.h (frame sizes, counts, durations, the anchor).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +24,7 @@ const anims = opt('anims', 'Idle_Loop:8').split(',').map(s => { const [clip, n] 
 const [FW, FH] = opt('size', '64x72').split('x').map(Number);
 const tint = opt('tint', '');
 const weaponName = opt('weapon', '');
+const glbPath = opt('glb', ''), holdSpec = opt('hold', '');
 // --look leather|mail|plate [--metal rrggbb]: the clothes of the body, arms and legs restyled as that armor (the hero in
 // body armor; the skin, head, hands and boots stay), keeping the clothes' shading
 const look = opt('look', ''), lookCol = parseInt(opt('metal', look === 'leather' ? '7a4e2c' : look === 'mail' ? '8a8b90' : 'a4aab4'), 16);
@@ -151,6 +154,7 @@ function poseClip(kind) {
 }
 // the whole skeleton's world matrices at time t of a clip (held in place: the game moves the character)
 function poseAt(c, t) {
+  if (c.worlds) return c.worlds(t);
   const locals = restLocal.map(m => m.clone());
   const restHipsWorld = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]);
   for (const [role, b] of Object.entries(humanBones)) {
@@ -174,11 +178,11 @@ function decodeImage(bytes, size) {
   fs.unlinkSync(raw);
   return { w: size, h: size, px };
 }
-const skin = J.skins[0];
+let skin = J.skins[0];
 const ibm = accessor(vrm, skin.inverseBindMatrices).data;
-const ibms = skin.joints.map((_, k) => new THREE.Matrix4().fromArray(ibm.subarray(k * 16, k * 16 + 16)));
+let ibms = skin.joints.map((_, k) => new THREE.Matrix4().fromArray(ibm.subarray(k * 16, k * 16 + 16)));
 const texCache = new Map();
-const prims = [];
+let prims = [];
 for (const m of J.meshes) for (const p of m.primitives) {
   const mat = J.materials[p.material] || {};
   const pbr = mat.pbrMetallicRoughness || {};
@@ -203,6 +207,41 @@ for (const m of J.meshes) for (const p of m.primitives) {
     pr.part[i] = /Hand|Thumb|Index|Middle|Ring|Little|head|neck|Eye|jaw/.test(role) ? 0 : /Arm/.test(role) ? 2 : /Foot|Toes/.test(role) ? 4 : /Leg/.test(role) ? 3 : 1;
   }
 }
+// ---------------------------------------------------------------- --glb: a converted model instead of the VRM
+let G = null;
+if (glbPath) {
+  const g = readGLB(glbPath), GJ = g.json;
+  const gParent = new Array(GJ.nodes.length).fill(-1);
+  GJ.nodes.forEach((n, i) => (n.children || []).forEach(c => (gParent[c] = i)));
+  const rest = GJ.nodes.map(n => ({ p: new THREE.Vector3(...(n.translation || [0, 0, 0])), q: new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), s: new THREE.Vector3(...(n.scale || [1, 1, 1])) }));
+  skin = GJ.skins[0];
+  const gi = accessor(g, skin.inverseBindMatrices).data;
+  ibms = skin.joints.map((_, k) => new THREE.Matrix4().fromArray(gi.subarray(k * 16, k * 16 + 16)));
+  prims = GJ.meshes[0].primitives.map(p => ({
+    pos: accessor(g, p.attributes.POSITION).data, nrm: accessor(g, p.attributes.NORMAL).data, uv: null, tex: null, factor: [1, 1, 1, 1],
+    col: accessor(g, p.attributes.COLOR_0).data, joints: accessor(g, p.attributes.JOINTS_0, true).data, weights: accessor(g, p.attributes.WEIGHTS_0).data,
+    idx: accessor(g, p.indices, true).data,
+  }));
+  G = {
+    clip(name) {
+      const a = GJ.animations.find(x => x.name === name);
+      if (!a) throw new Error(`${glbPath}: no clip ${name}`);
+      const ch = a.channels.map(c => { const sm = a.samplers[c.sampler]; return { node: c.target.node, path: c.target.path, times: accessor(g, sm.input).data, vals: accessor(g, sm.output).data }; });
+      const duration = Math.max(...ch.map(c => c.times[c.times.length - 1]));
+      return { duration, worlds: t => {
+        const loc = rest.map(r => ({ p: r.p.clone(), q: r.q.clone(), s: r.s }));
+        for (const c of ch) {
+          if (c.path === 'rotation') loc[c.node].q.fromArray(sampleTrack(c.times, c.vals, 4, t, true));
+          else if (c.path === 'translation') loc[c.node].p.fromArray(sampleTrack(c.times, c.vals, 3, t, false));
+        }
+        const w = [];
+        const get = i => w[i] || (w[i] = (gParent[i] < 0 ? new THREE.Matrix4() : get(gParent[i]).clone()).multiply(new THREE.Matrix4().compose(loc[i].p, loc[i].q, loc[i].s)));
+        for (let i = 0; i < GJ.nodes.length; i++) get(i);
+        return w;
+      } };
+    },
+  };
+}
 // a weapon in the right hand (as tools/convert_char.mjs --hand places it)
 let weapon = null;
 if (weaponName) {
@@ -224,6 +263,14 @@ if (weaponName) {
   const edge = new THREE.Vector3(0, 1, 0), flat = new THREE.Vector3().crossVectors(edge, blade);
   const weaponRest = new THREE.Matrix4().makeBasis(blade, flat, edge).setPosition(palm);
   weapon = { parts: tris, hand, local: restWorld[hand].clone().invert().multiply(weaponRest) };
+  if (G && holdSpec) {                                  // (the converted model's own hold matrix, in model units: x64)
+    const [file, name] = holdSpec.split(':'), hs = fs.readFileSync(file, 'utf8');
+    const e = hs.match(new RegExp(`${name}\\[16\\] = \\{([^}]*)\\}`))[1].split(',').map(v => parseFloat(v));
+    e[12] /= 64; e[13] /= 64; e[14] /= 64;
+    weapon.local = new THREE.Matrix4().fromArray(e);
+    weapon.hand = +hs.match(/_HAND_BONE (\d+)/)[1];
+    for (const pt of weapon.parts) pt.P = pt.P.map((v, i) => i % 3 === 0 ? v + grip : v);   // (the hold matrix includes no grip)
+  }
 }
 
 // ---------------------------------------------------------------- the renderer
@@ -310,11 +357,12 @@ function renderFrame(world, yaw, out, ox, oy, outW) {
       const ia = pr.idx[t], ib = pr.idx[t + 1], ic = pr.idx[t + 2];
       raster([sp[ia], sp[ib], sp[ic]], null, (w0, w1, w2) => {
         let alb;
-        if (pr.tex && pr.uv) alb = sample(pr.tex, pr.uv[ia * 2] * w0 + pr.uv[ib * 2] * w1 + pr.uv[ic * 2] * w2, pr.uv[ia * 2 + 1] * w0 + pr.uv[ib * 2 + 1] * w1 + pr.uv[ic * 2 + 1] * w2).map(srgbToLin);
+        if (pr.col) alb = [0, 1, 2].map(c => pr.col[ia * 4 + c] * w0 + pr.col[ib * 4 + c] * w1 + pr.col[ic * 4 + c] * w2);
+        else if (pr.tex && pr.uv) alb = sample(pr.tex, pr.uv[ia * 2] * w0 + pr.uv[ib * 2] * w1 + pr.uv[ic * 2] * w2, pr.uv[ia * 2 + 1] * w0 + pr.uv[ib * 2 + 1] * w1 + pr.uv[ic * 2 + 1] * w2).map(srgbToLin);
         else alb = [1, 1, 1];
         alb = TINT(alb.map((v, c) => v * pr.factor[c]));
         const n = new THREE.Vector3().addScaledVector(sn[ia], w0).addScaledVector(sn[ib], w1).addScaledVector(sn[ic], w2).normalize();
-        if (look) {
+        if (look && pr.part) {
           const part = pr.part[w0 >= w1 && w0 >= w2 ? ia : w1 >= w2 ? ib : ic];
           const sr = linToSrgb(alb[0]), sg = linToSrgb(alb[1]), sb = linToSrgb(alb[2]);
           const skinCol = sr > 0.6 && sr - sg > 0.12 && sg - sb > -0.03 && sg - sb < 0.2;
@@ -356,7 +404,7 @@ h += `#define SPR_PPM ${PPM}\n#define SPR_DIRS ${DIRS}\n`;
 const meta = [];
 let bytes = 0;
 anims.forEach((a, ai) => {
-  const clip = a.clip.startsWith('Atk_') ? poseClip(a.clip.slice(4)) : loadClip(a.clip);
+  const clip = G ? G.clip(a.clip) : a.clip.startsWith('Atk_') ? poseClip(a.clip.slice(4)) : loadClip(a.clip);
   const loop = /_Loop$/.test(a.clip);
   const sw = FW * a.n, shh = FH * DIRS, sheet = new Uint8Array(sw * shh * 4);
   for (let f = 0; f < a.n; f++) {
