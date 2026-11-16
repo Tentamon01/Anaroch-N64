@@ -114,14 +114,27 @@ function convertPrim(prim, tris, tex) {
     v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(m);
     nv.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).transformDirection(m);
     pos.set([v.x, v.y, v.z], i * 3); nrm.set([nv.x, nv.y, nv.z], i * 3);
-    bone[i] = [...acc.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const ranked = [...acc.entries()].sort((a, b) => b[1] - a[1]);
+    bone[i] = ranked[0][0];
+    const LIMB_ROOT = /UpperArm|Shoulder|UpperLeg/, BODY = /^(hips|spine|chest|upperChest|neck)$/;
+    if (LIMB_ROOT.test(roleOfNode.get(order[bone[i]]) || '') && ranked[0][1] < 0.62) {
+      const body = ranked.find(([b]) => BODY.test(roleOfNode.get(order[b]) || ''));
+      if (body && body[1] > 0.25) bone[i] = body[0];
+    }
+  }
+  // the vertices on a border between two bones stay where they are while simplifying: a triangle that merged across a
+  // border would follow two bones at once and tear when they move (the spikes seen in the run)
+  const lock = new Uint8Array(vc);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    if (bone[a] !== bone[b] || bone[b] !== bone[c]) { lock[a] = lock[b] = lock[c] = 1; }
   }
   // simplify. Bone index is an attribute with a big weight so collapses stay inside one bone where possible.
   const attrs = new Float32Array(vc * 6);
-  for (let i = 0; i < vc; i++) attrs.set([UV[i * 2], UV[i * 2 + 1], nrm[i * 3] * 0.3, nrm[i * 3 + 1] * 0.3, nrm[i * 3 + 2] * 0.3, bone[i]], i * 6);
+  for (let i = 0; i < vc; i++) attrs.set([UV[i * 2], UV[i * 2 + 1], nrm[i * 3] * 0.3, nrm[i * 3 + 1] * 0.3, nrm[i * 3 + 2] * 0.3, 0], i * 6);
   let idx = I, err = 0;
   for (const e of [0.01, 0.03, 0.08, 0.2, 1]) {
-    [idx, err] = MeshoptSimplifier.simplifyWithAttributes(I, pos, 3, attrs, 6, [1, 1, 1, 1, 1, 0.5], null, Math.min(I.length, tris * 3), e, []);
+    [idx, err] = MeshoptSimplifier.simplifyWithAttributes(I, pos, 3, attrs, 6, [1, 1, 1, 1, 1, 0], lock, Math.min(I.length, tris * 3), e, []);
     if (idx.length <= tris * 3 * 1.05) break;
   }
   if (idx.length > tris * 3 * 1.2) {

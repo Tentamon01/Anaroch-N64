@@ -20,6 +20,7 @@
 #include "hero_rig.h"
 #include "icons.h"
 #include "skills.h"
+#include "particles.h"
 
 #define FB_COUNT 3
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
@@ -447,6 +448,7 @@ static void gain_exp(int amount) {
   if (gain_xp(amount)) {
     sync_hero(); hero.hp = hero.maxHp;              // a level up heals
     levelFlash = 3.0f;
+    for (int k = 0; k < 40; k++) { float a = k * 0.4f; parts_emit(hero.x + cosf(a) * 0.5f, 0.1f + k * 0.04f, hero.z + sinf(a) * 0.5f, 0, 1.6f, 0, 1.1f, k * 0.01f, 0.35f, 0.1f, RGBA32(255, 230, 120, 255), RGBA32(200, 120, 20, 0), 0); }
     sfx_play(SFX_LEVELUP, 0.9f);
   }
 }
@@ -500,6 +502,7 @@ static bool hero_strike_x(Actor *g, float mult, bool *critOut) {
   bool knock = P.mod[K_KNOCKBACK_PERCENT] && frand() * 100 < P.mod[K_KNOCKBACK_PERCENT];
   hurt(g, dmg, hero.x, hero.z, h.crit || knock);
   if (P.mod[K_LIFESTEAL_PERCENT] && dmg > 0) { int st = dmg * P.mod[K_LIFESTEAL_PERCENT] / 100; hero.hp += st < 1 ? 1 : st; if (hero.hp > hero.maxHp) hero.hp = hero.maxHp; }
+  if (h.crit) parts_burst(g->x, 1.0f, g->z, 14, 3.5f, 0.6f, 0.35f, 0.25f, RGBA32(255, 245, 200, 255), RGBA32(255, 150, 40, 0), 6.0f);
   if (g->state == ST_DEAD) ghoul_killed(g);
   else sfx_var(SFX_GHURT1, 2, 0.5f);
   *critOut = h.crit;
@@ -520,20 +523,20 @@ static void strike_feedback(bool crit) {
   shake = fmaxf(shake, crit ? 0.10f : 0.05f);
 }
 
-// ---- the look of skills: a ring that grows, an orb, a bolt of lightning (models fx_ring, fx_orb, fx_bolt)
+// ---- the look of skills: particles (src/particles.c). A ring spreads over the ground, an orb bursts, a bolt crackles
 enum { FX_RING, FX_ORB, FX_BOLT };
-#define MAX_FX 24
-typedef struct { bool on; int type; float x, z, y, x2, z2, t, dur, r0, r1; color_t c; T3DMat4FP *mat; } Fx;
-static Fx fxs[MAX_FX];
+static color_t fade_of(color_t c) { return RGBA32(c.r * 2 / 5, c.g * 2 / 5, c.b * 2 / 5, 0); }
 static void fx_add(int type, float x, float z, float r0, float r1, float dur, color_t c, float delay) {
-  for (int i = 0; i < MAX_FX; i++) if (!fxs[i].on) {
-    T3DMat4FP *m = fxs[i].mat;
-    fxs[i] = (Fx){ true, type, x, z, 0.1f, 0, 0, -delay, dur, r0, r1, c, m };
-    return;
-  }
+  if (type == FX_RING) {
+    float r = fmaxf(r0, r1);
+    parts_ring(x, z, r0, r1, dur, 16 + (int)(r * 12), 0.5f, c, fade_of(c), delay);
+    if (r > 1.5f) parts_ring(x, z, r0 * 0.5f, r1 * 0.75f, dur * 1.2f, 8 + (int)(r * 4), 0.6f, c, fade_of(c), delay + 0.04f);
+  } else parts_burst(x, 0.9f, z, 26, fmaxf(r0, r1) * 1.6f, 0.8f, dur * 1.8f, 0.55f, c, fade_of(c), 0);
 }
 static void fx_bolt(float x0, float z0, float x1, float z1, color_t c) {
-  for (int i = 0; i < MAX_FX; i++) if (!fxs[i].on) { T3DMat4FP *m = fxs[i].mat; fxs[i] = (Fx){ true, FX_BOLT, x0, z0, 1.0f, x1, z1, 0, 0.25f, 1, 1, c, m }; return; }
+  float len = sqrtf((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+  parts_line(x0, z0, x1, z1, 1.0f, 4 + (int)(len * 7), 0.32f, RGBA32(255, 255, 255, 255), c, 0.12f, 0.22f);
+  parts_line(x0, z0, x1, z1, 1.0f, 3 + (int)(len * 4), 0.55f, c, fade_of(c), 0.45f, 0.3f);
 }
 #define C_FIRE  RGBA32(255, 140, 40, 255)
 #define C_FROST RGBA32(140, 200, 255, 255)
@@ -581,7 +584,8 @@ static void burst_at(float x, float z, float radius, float mult, bool weapon, co
     if (weapon) { bool crit; hero_strike_x(g, mult, &crit); } else spell_hit(g, mult, false);
   }
   fx_add(FX_RING, x, z, 0.2f, radius, 0.35f, c, 0);
-  fx_add(FX_ORB, x, z, 1.5f, 3.5f, 0.25f, c, 0);
+  parts_burst(x, 0.7f, z, 34, radius * 2.2f, 1.2f, 0.55f, 0.6f, RGBA32(255, 230, 140, 255), c, 2.0f);           // sparks
+  parts_burst(x, 0.5f, z, 10, radius * 0.6f, 1.4f, 1.2f, 0.9f, RGBA32(70, 60, 55, 160), RGBA32(30, 28, 26, 0), -0.6f);   // smoke
   shake = fmaxf(shake, 0.08f);
   sfx_play(SFX_CRIT1, 0.6f);
 }
@@ -592,6 +596,12 @@ static void arrows_update(float dt) {
     float speed = a->speed > 0 ? a->speed : P.ranged ? families[FAMILY_BOW].proj : 13.0f;
     float step = speed * dt;
     a->x += a->dx * step; a->z += a->dz * step; a->left -= step;
+    if (a->kind == 2 || a->kind == 3) {                    // a bolt or ball of fire: a bright core and a trail of flame
+      float big = a->kind == 3 ? 1.0f : 0.7f;
+      parts_emit(a->x, 1.1f, a->z, 0, 0, 0, 0.07f, 0, 0.9f * big, 0.8f * big, RGBA32(255, 245, 200, 255), RGBA32(255, 200, 90, 255), 0);
+      parts_emit(a->x, 1.1f, a->z, (frand() - 0.5f), 0.4f + frand() * 0.4f, (frand() - 0.5f), 0.35f, 0, 0.6f * big, 0.15f, RGBA32(255, 150, 40, 230), RGBA32(160, 30, 10, 0), -1.0f);
+    } else if (a->kind == 1 || a->kind == 4)                // a fire arrow, an explosive arrow: sparks behind
+      parts_emit(a->x, 1.1f, a->z, 0, 0.3f, 0, 0.25f, 0, 0.35f, 0.1f, a->kind == 1 ? RGBA32(255, 160, 50, 230) : RGBA32(255, 220, 120, 230), RGBA32(120, 30, 10, 0), -0.5f);
     if (a->left <= 0 || solid_at(a->x, a->z, 0.05f)) {
       if (a->burst > 0) burst_at(a->x, a->z, a->burst, a->mult, a->kind != 3, a->kind == 3 || a->kind == 1 ? C_FIRE : C_DUST);
       a->on = false; continue;
@@ -605,11 +615,11 @@ static void arrows_update(float dt) {
       if (a->burst > 0) { burst_at(a->x, a->z, a->burst, a->mult, a->kind != 3, a->kind == 3 || a->kind == 1 ? C_FIRE : C_DUST); a->on = false; break; }
       if (a->kind == 2) spell_hit(g, a->mult, false);                        // a fire bolt
       else { bool crit; hero_strike_x(g, a->mult, &crit); strike_feedback(crit); }
-      if (a->kind == 2) fx_add(FX_ORB, a->x, a->z, 1.2f, 2.5f, 0.2f, C_FIRE, 0);
+      if (a->kind == 2) parts_burst(a->x, 1.1f, a->z, 16, 2.0f, 0.6f, 0.35f, 0.45f, RGBA32(255, 220, 120, 255), C_FIRE, 1.0f);
       if (!a->pierce) { a->on = false; break; }
     }
   }
-  for (int i = 0; i < MAX_FX; i++) if (fxs[i].on) { fxs[i].t += dt; if (fxs[i].t > fxs[i].dur) fxs[i].on = false; }
+
 }
 
 // ---------------------------------------------------------------- Town Portal
@@ -646,7 +656,7 @@ static float leapT = -1, leapX0, leapZ0, leapX1, leapZ1;   // Leap Slam in the a
 static float healLeft, healRate;   // Second Wind
 static float teleportWait;
 static T3DAnim spellAnim;
-static void skills_reset(void) { for (int i = 0; i < MAX_FX; i++) fxs[i].on = false; spinLeft = 0; leapT = -1; hero.lift = 0; casting = -1; }
+static void skills_reset(void) { parts_clear(); spinLeft = 0; leapT = -1; hero.lift = 0; casting = -1; }
 
 // what a skill does at the moment of its blow (or its release)
 static void skill_fire(int s) {
@@ -884,9 +894,18 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   P.mana = fminf(P.maxMana, P.mana + (0.8f + P.maxMana * 0.015f) * dt);
   if (cryLeft > 0) cryLeft -= dt;
   if (teleportWait > 0) teleportWait -= dt;
-  if (healLeft > 0) { healLeft -= dt; hero.hp = (int)fminf(hero.maxHp, hero.hp + healRate * dt + 0.5f); }
+  if (healLeft > 0) {
+    healLeft -= dt; hero.hp = (int)fminf(hero.maxHp, hero.hp + healRate * dt + 0.5f);
+    float a = frand() * 6.28f;
+    parts_emit(hero.x + cosf(a) * 0.5f, 0.2f + frand() * 0.6f, hero.z + sinf(a) * 0.5f, 0, 0.9f + frand() * 0.6f, 0, 0.9f, 0, 0.32f, 0.12f, RGBA32(150, 255, 160, 230), RGBA32(40, 160, 60, 0), 0);
+  }
+  if (cryLeft > 0 && frand() < 0.3f) parts_emit(hero.x + (frand() - 0.5f) * 0.6f, 0.3f, hero.z + (frand() - 0.5f) * 0.6f, 0, 1.4f, 0, 0.6f, 0, 0.22f, 0.08f, C_GOLD, RGBA32(160, 90, 20, 0), 0);
   if (spinLeft > 0) {                                   // Whirlwind: turn fast, strike all around at each pulse
     spinLeft -= dt; spinPulse -= dt; hero.rot += 16.0f * dt;
+    for (int k = 0; k < 2; k++) {                        // dust and the gleam of the blade, thrown round
+      float a = hero.rot + k * 3.14f, r = 1.1f;
+      parts_emit(hero.x + sinf(a) * r, 0.5f + frand() * 0.6f, hero.z + cosf(a) * r, cosf(a) * 4, 0.3f, -sinf(a) * 4, 0.35f, 0, 0.4f, 0.15f, k ? RGBA32(230, 235, 255, 220) : C_DUST, RGBA32(80, 70, 60, 0), 0);
+    }
     if (spinPulse <= 0) {
       spinPulse = 1.25f / skills[S_WHIRLWIND].b;
       bool landed = false, anyCrit = false;
@@ -1017,7 +1036,10 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
 }
 
 static void ghoul_update(Actor *g, float dt) {
-  if (g->chill > 0) { g->chill -= dt; dt *= 0.5f; }  // chilled: everything at half speed
+  if (g->chill > 0) {                                  // chilled: everything at half speed, frost rising off it
+    g->chill -= dt; dt *= 0.5f;
+    if (frand() < 0.25f) parts_emit(g->x + (frand() - 0.5f) * 0.5f, 0.3f + frand() * 1.2f, g->z + (frand() - 0.5f) * 0.5f, 0, 0.5f, 0, 0.6f, 0, 0.18f, 0.05f, RGBA32(200, 235, 255, 230), RGBA32(80, 140, 255, 0), 0);
+  }
   if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; actor_animate(g, 0, 0); return; }
   g->stateTime += dt;
   g->cooldown -= dt;
@@ -1272,7 +1294,6 @@ int main(void) {
 
   actor_alloc(&hero);
   rig_init(&hero.rig, mHero, "Walk_Loop", "Jog_Fwd_Loop", "Atk_sword", "Hit_Chest");
-  hero.rig.idle = t3d_anim_create(mHero, "Sword_Idle"); t3d_anim_attach(&hero.rig.idle, &hero.rig.skel);   // a ready stance
   hero_weapon_init(mHero);
   for (int i = 0; i < MAX_GHOULS; i++) {
     actor_alloc(&ghouls[i]);
@@ -1303,7 +1324,7 @@ int main(void) {
     "rom:/loot_tome.t3dm", "rom:/loot_scroll.t3dm", "rom:/loot_portal.t3dm", "rom:/loot_arrow.t3dm",
     "rom:/loot_fx_ring.t3dm", "rom:/loot_fx_orb.t3dm", "rom:/loot_fx_bolt.t3dm"};
   rspq_block_t *dplItem[LOOT_MODELS];
-  for (int i = 0; i < MAX_FX; i++) fxs[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  parts_init(FB_COUNT);
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   T3DMat4FP *portalMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   for (int m = 0; m < LOOT_MODELS; m++) { T3DModel *im = t3d_model_load(lootModels[m]); rspq_block_begin(); t3d_model_draw(im); dplItem[m] = rspq_block_end(); }
@@ -1420,6 +1441,35 @@ int main(void) {
     hero_update(dt, in, pressed);
     arrows_update(dt);
     portal_update(dt);
+    parts_update(dt);
+#ifdef FX_SHOWCASE
+    {   // test: every effect in turn around the hero, one a second (frost ring, fire burst, lightning, healing, cry)
+      static float fxT = 0; fxT += realDt;
+      if (fxT > 1.0f) {
+        fxT = 0; static int fxK = 0; fxK = (fxK + 1) % 5;
+        if (fxK == 0) { fx_add(FX_RING, hero.x, hero.z, 0.3f, 4.2f, 0.4f, C_FROST, 0); fx_add(FX_RING, hero.x, hero.z, 0.3f, 2.9f, 0.4f, C_FROST, 0.08f); }
+        if (fxK == 1) burst_at(hero.x + 2.0f, hero.z, 2.0f, 0, false, C_FIRE);
+        if (fxK == 2) { fx_bolt(hero.x, hero.z, hero.x + 2.5f, hero.z - 1.5f, C_LIGHT); fx_bolt(hero.x + 2.5f, hero.z - 1.5f, hero.x + 1.0f, hero.z - 3.5f, C_LIGHT); }
+        if (fxK == 3) { healLeft = 1.0f; healRate = 0; }
+        if (fxK == 4) { fx_add(FX_RING, hero.x, hero.z, 0.3f, 3.5f, 0.5f, C_GOLD, 0); cryLeft = 0.8f; }
+      }
+      if (healLeft > 0) { healLeft -= realDt; float a = frand() * 6.28f; parts_emit(hero.x + cosf(a) * 0.5f, 0.2f + frand() * 0.6f, hero.z + sinf(a) * 0.5f, 0, 0.9f + frand() * 0.6f, 0, 0.9f, 0, 0.32f, 0.12f, RGBA32(150, 255, 160, 230), RGBA32(40, 160, 60, 0), 0); }
+    }
+#endif
+    // embers over the fires near the hero, and the portal's swirl
+    for (int i = 0; i < A->nLights; i++) {
+      const float *l = A->lights[i];
+      float dx = l[0] - hero.x, dz = l[2] - hero.z;
+      if (dx * dx + dz * dz < 14 * 14 && frand() < 0.35f)
+        parts_emit(l[0] + (frand() - 0.5f) * 0.25f, l[1] - 0.2f, l[2] + (frand() - 0.5f) * 0.25f, (frand() - 0.5f) * 0.3f, 0.9f + frand() * 0.8f, (frand() - 0.5f) * 0.3f, 0.9f, 0, 0.14f, 0.04f, RGBA32(255, 200, 90, 255), RGBA32(200, 60, 20, 0), -0.3f);
+    }
+    if (portal.on && (areaId == portal.area || areaId == AREA_TOWN) && dt > 0) {
+      float px = areaId == portal.area ? portal.x : TOWN_PORTAL_X, pz = areaId == portal.area ? portal.z : TOWN_PORTAL_Z;
+      for (int k = 0; k < 2; k++) {
+        float a = time * 3 + k * 3.14f + frand() * 0.5f;
+        parts_emit(px + cosf(a) * 0.55f * cosf(CAM_YAW), 1.05f + sinf(a) * 0.95f, pz - cosf(a) * 0.55f * sinf(CAM_YAW), 0, 0.2f, 0, 0.5f, 0, 0.3f, 0.1f, RGBA32(150, 200, 255, 230), RGBA32(40, 80, 255, 0), 0);
+      }
+    }
     if (pendingIdentify >= 0) { gameMode = 4; menu_open_identify(pendingIdentify); pendingIdentify = -1; }
     for (int i = 0; i < ghoulCount; i++) ghoul_update(&ghouls[i], gameMode == 0 ? 0 : dt);
     separate();
@@ -1465,18 +1515,6 @@ int main(void) {
 
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on)
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, -atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
-    for (int i = 0; i < MAX_FX; i++) {
-      Fx *f = &fxs[i];
-      if (!f->on || f->t < 0) continue;
-      float k = clampf(f->t / f->dur, 0, 1), r = f->r0 + (f->r1 - f->r0) * k;
-      if (f->type == FX_BOLT) {
-        float dx = f->x2 - f->x, dz = f->z2 - f->z, len = sqrtf(dx * dx + dz * dz);
-        t3d_mat4fp_from_srt_euler(&f->mat[fb], (float[3]){len, 1.5f, 1.5f}, (float[3]){0, -atan2f(dz, dx), 0}, (float[3]){f->x * U, f->y * U, f->z * U});
-      } else {
-        float sy = f->type == FX_ORB ? r : 1.0f;
-        t3d_mat4fp_from_srt_euler(&f->mat[fb], (float[3]){r, sy, r}, (float[3]){0, time * 2.0f, 0}, (float[3]){f->x * U, (f->type == FX_ORB ? 0.9f : f->y) * U, f->z * U});
-      }
-    }
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on && (arrows[i].kind == 2 || arrows[i].kind == 3))   // bolts of fire are orbs
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1.2f, 1.2f, 1.2f}, (float[3]){0, time * 6.0f, 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     bool portalHere = portal.on && (areaId == portal.area || areaId == AREA_TOWN);
@@ -1565,19 +1603,12 @@ int main(void) {
       } else rspq_block_run(d->type == DROP_GOLD ? dplGold : dplPotion);
       t3d_matrix_pop(1);
     }
-    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on) {
-      bool orb = arrows[i].kind == 2 || arrows[i].kind == 3;
+    for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on && arrows[i].kind != 2 && arrows[i].kind != 3) {
+      bool orb = false;
       rdpq_set_prim_color(orb || arrows[i].kind == 1 ? C_FIRE : arrows[i].kind == 4 ? C_GOLD : RGBA32(255, 255, 255, 255));
       t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[orb ? M_FXORB : M_ARROW]); t3d_matrix_pop(1);
     }
-    for (int i = 0; i < MAX_FX; i++) {
-      Fx *f = &fxs[i];
-      if (!f->on || f->t < 0) continue;
-      float k = clampf(f->t / f->dur, 0, 1);
-      color_t c = f->c; c.r = (uint8_t)(c.r * (1 - k * 0.6f)); c.g = (uint8_t)(c.g * (1 - k * 0.6f)); c.b = (uint8_t)(c.b * (1 - k * 0.6f));
-      rdpq_set_prim_color(c);
-      t3d_matrix_push(&f->mat[fb]); rspq_block_run(dplItem[f->type == FX_RING ? M_FXRING : f->type == FX_ORB ? M_FXORB : M_FXBOLT]); t3d_matrix_pop(1);
-    }
+    parts_draw(fb);                                      // the particles of skills, fires and portals
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     if (portalHere) {                                    // a blue glow that pulses
       uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));

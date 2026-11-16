@@ -27,7 +27,8 @@ BizHawk's Mupen64Plus core (the RTCV build) cannot boot libdragon ROMs: it hangs
 for the PI DMA busy flag to clear.
 
 ## Asset pipeline
-- `tools/convert_char.mjs`: engine VRM -> N64 skinned GLB. Simplifies the mesh (meshoptimizer), keeps 20 bones
+- `tools/convert_char.mjs`: engine VRM -> N64 skinned GLB. Simplification never merges across a border between two bones (those vertices are locked), and
+  vertices a limb's root shares with the body stay with the body: one bone per vertex no longer tears the mesh in motion. Simplifies the mesh (meshoptimizer), keeps 20 bones
   (no fingers/toes), one bone per vertex, bakes the texture into vertex colours, retargets `.vrma` clips.
 - `tools/build_area.mjs`: generates the graveyard (chunks for culling, lighting baked into vertex colours) and
   `src/area_graveyard.h` (collision grid, light and spawn positions).
@@ -89,6 +90,10 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   up to 20 ranks (+12 % each). Skills cost mana (the blue vial on the right; mana potions drop). On the page, A learns a
   rank and Z puts the skill on the skill button; in play Z casts it and L changes to the next learned skill. Melee and bow
   skills act at the blow of the weapon's own swing, spells with a casting gesture (the original's Spell_Simple_Shoot).
+  Effects are particles (`src/particles.c` on tiny3d's tpx microcode: soft glow sprites, alpha-blended because the RDP's
+  additive mode overflows): frost rings, fire bursts with sparks and smoke, crackling lightning, healing motes, the
+  whirlwind's dust, frost rising off chilled ghouls, embers over every fire, the Town Portal's swirl, crit sparks, a
+  column of gold on a level up. Test build: `-DFX_SHOWCASE` plays them in turn around the hero.
   Skill pictures: `tools/build_skill_icons.py` (the original's game-icons.net glyphs, engraved in gold on a medallion).
   Test build: `-DTEST_SKILL=<S_* number>` makes the autoplay hero learn and use that skill.
 - One save slot on a 16 kbit EEPROM (`src/save.c`): stats, level, XP, gear, bag, belt, gold; loading starts in town.

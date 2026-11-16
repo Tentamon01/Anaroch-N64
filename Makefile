@@ -9,7 +9,7 @@ N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
 
 PROJECT_NAME = anaroch64
 
-src = src/main.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c
+src = src/main.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c src/particles.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_icons = $(wildcard assets/icons/*.png)   # painted by tools/build_icons.mjs
@@ -56,6 +56,11 @@ filesystem/tex_%.sprite: assets/tex_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [TEXTURE] $@"
 	$(N64_BINDIR)/mksprite -f I8 -c 1 -o $(dir $@) "$<"
+
+filesystem/fx_%.sprite: assets/fx_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [FX] $@"
+	$(N64_BINDIR)/mksprite -f I8 -o $(dir $@) "$<"
 
 filesystem/hud_%.sprite: assets/hud_%.png
 	@mkdir -p $(dir $@)
