@@ -546,7 +546,7 @@ static void ghoul_spawn(Actor *g) {
 }
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
-static bool merc_offer(void); static void merc_hire(void); static void merc_place(void);   // (below)
+static bool merc_offer(void); static void hire_open(void); static void merc_place(void);   // (below)
 static const T3DMaterial *groundKnown[48]; static bool groundIs[48]; static int groundN;
 static void ground_cache_reset(void) { groundN = 0; }
 static bool is_ground(const T3DMaterial *m) {
@@ -760,8 +760,10 @@ static void blood_hit(const Actor *a, float fromX, float fromZ, bool big, bool d
   if (dead) gore_add(a->x, a->z, 1, 0.6f + frand() * 0.35f);
   else if (big || frand() < 0.45f) gore_add(a->x + dx * (0.5f + frand() * 0.6f), a->z + dz * (0.5f + frand() * 0.6f), frand() < 0.6f ? 0 : 2, 0.8f + frand() * 0.6f);
 }
+static bool merc_has(int k);
 static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   if (!alive(a)) return;
+  if (a == &merc && merc_has(2)) dmg = dmg * 3 / 4;     // Shield Wall
   a->hp -= dmg;
   a->flash = 0.15f;
   float dx = a->x - fromX, dz = a->z - fromZ, l = sqrtf(dx * dx + dz * dz) + 0.001f;
@@ -1571,7 +1573,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   }
 
   // gold is picked up by walking over it; gear, potions and Tomes with the pick-up button (the nearest one in reach)
-  if (merc_offer() && act_in(pressed, ACT_PICKUP)) merc_hire();
+  if (merc_offer() && act_in(pressed, ACT_PICKUP)) hire_open();
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && prop_near() >= 0) prop_use(prop_near());
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && wp_near(1.3f) && (P.waypoints & (1u << areaId))) wp_open();
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && trav_near()) trav_talk();
@@ -1849,9 +1851,22 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
 
 // ---------------------------------------------------------------- the mercenary
 // his strength follows the hero's level
+// Act I's hirelings: guards of Stormreach. A little weaker than the hero (three quarters of his strength), a little
+// tougher (a third more life, a fifth more defense), each a few percent better or worse than the next; they keep up
+// with the hero's level. Each knows two of four skills.
+enum { MS_CLEAVE, MS_BASH, MS_SHIELD, MS_RALLY };
+static const char *const mercSkillNames[4] = {"Cleave", "Bash", "Shield Wall", "Rally"};
+static const char *const mercSkillText[4] = {"strikes all before him", "may stun what he hits", "takes a quarter less harm", "heals you both now and then"};
+static const char *const mercNames[16] = {"Aldric", "Bertram", "Cedric", "Doran", "Edwin", "Garrick", "Hugh", "Osric",
+                                          "Roland", "Wulfric", "Brann", "Godwin", "Leofric", "Merek", "Tobin", "Ulric"};
+static bool merc_has(int k) { return (P.mercSkills & 3) == k || ((P.mercSkills >> 2) & 3) == k; }
+static void merc_stats_of(int var, int *hp, int *str, int *def) {
+  float k = 1 + var / 100.0f;
+  *hp = (int)(hero.maxHp * 1.3f * k); *str = (int)(P.Str * 0.75f * k); *def = (int)(P.Def * 1.2f * k);
+}
 static void merc_stats(void) {
-  int L = P.level;
-  merc.level = L; merc.maxHp = 60 + 14 * L; merc.str = 14 + 3 * L; merc.def = 10 + 3 * L;
+  merc.level = P.level;
+  merc_stats_of(P.mercVar, &merc.maxHp, &merc.str, &merc.def);
 }
 // where he is when the hero arrives somewhere (or a game is loaded)
 static void merc_place(void) {
@@ -1865,44 +1880,106 @@ static void merc_place(void) {
     merc.rot = hero.rot;
     if (merc.hp <= 0 || merc.hp > merc.maxHp) merc.hp = merc.maxHp;
     if (areaId == AREA_TOWN) merc.hp = merc.maxHp;      // the town heals him
-  } else if (areaId == AREA_TOWN) {                      // waiting at his post to be hired (or revived)
-    mercMode = MERC_POST;
-    merc.x = mercPost[0]; merc.z = mercPost[1]; merc.rot = 0; merc.hp = merc.maxHp;
-  } else mercMode = MERC_ABSENT;
+  } else mercMode = MERC_ABSENT;                         // (hirelings wait with the Captain, in the town)
   if (mercMode != MERC_ABSENT) { actor_set_state(&merc, ST_IDLE); t3d_skeleton_reset(&merc.rig.skel); }
 }
-// the hire / revive offer: the hero stands by the post with nothing to pick up
-static bool merc_offer(void) {
-  if (mercMode != MERC_POST || gameMode != 1) return false;
-  float dx = merc.x - hero.x, dz = merc.z - hero.z;
+// ---- the Captain of the guard (in the town, at the post): his list of hirelings
+static Actor captain;
+typedef struct { uint8_t name, skills; int8_t var; int cost; } MercOffer;
+static MercOffer offers[4];
+static int offersLevel = -1, hireCur, hireN;
+static float hireStickY;
+static char hireNote[48]; static float hireNoteT;
+static bool merc_offer(void) {                           // the hero stands by the Captain with nothing to pick up
+  if (areaId != AREA_TOWN || gameMode != 1) return false;
+  float dx = captain.x - hero.x, dz = captain.z - hero.z;
   return dx * dx + dz * dz < 1.9f * 1.9f && nearDrop < 0;
 }
-static void merc_hire(void) {
-  int cost = merc_cost();
-  if (gold < cost) { float_add(merc.x, 2.2f, merc.z, FS_RED, "NOT ENOUGH GOLD"); return; }
+static void hire_open(void) {
+  if (offersLevel != P.level) {                          // a new list when the hero has grown
+    offersLevel = P.level;
+    uint32_t seed = P.level * 2654435761u + P.xp;
+    for (int i = 0; i < 4; i++) {
+      seed = seed * 1103515245u + 12345u; offers[i].name = (seed >> 16) % 16;
+      seed = seed * 1103515245u + 12345u; int a = (seed >> 16) & 3;
+      seed = seed * 1103515245u + 12345u; int b = (a + 1 + (seed >> 16) % 3) & 3;
+      offers[i].skills = a | (b << 2);
+      seed = seed * 1103515245u + 12345u; offers[i].var = (int)((seed >> 16) % 21) - 10;
+      offers[i].cost = (80 + 40 * P.level) * (100 + offers[i].var * 2) / 100;
+    }
+  }
+  hireN = 4 + (P.merc == 2 ? 1 : 0); hireCur = 0; hireNoteT = 0;
+  gameMode = 9;
+}
+static void hire_take(const MercOffer *o, bool revive) {
+  int cost = revive ? merc_cost() : o->cost;
+  if (gold < cost) { snprintf(hireNote, sizeof hireNote, "Not enough gold (%d)", cost); hireNoteT = 2.5f; return; }
   gold -= cost;
-  bool revive = P.merc == 2;
+  if (!revive) { P.mercName = o->name; P.mercSkills = o->skills; P.mercVar = o->var; }
   P.merc = 1; merc.hp = 0;
   merc_place();
-  merc.x = mercPost[0]; merc.z = mercPost[1];            // (he walks over from his post)
-  float_add(merc.x, 2.2f, merc.z, FS_GOLD, revive ? "REVIVED" : "HIRED");
+  merc.x = captain.x + 1.0f; merc.z = captain.z + 0.6f;   // (he steps out from beside the Captain)
+  say(revive ? "Back on his feet" : "A new sword at your side", mercNames[P.mercName]);
   sfx_play(SFX_LEVELUP, 0.5f);
+  gameMode = 1;
+}
+static void hire_input(joypad_inputs_t in, joypad_buttons_t pressed) {
+  int dy = (pressed.d_up || pressed.c_up) ? -1 : (pressed.d_down || pressed.c_down) ? 1 : 0;
+  if (!dy && in.stick_y > 50 && hireStickY <= 50) dy = -1;
+  if (!dy && in.stick_y < -50 && hireStickY >= -50) dy = 1;
+  hireStickY = in.stick_y;
+  hireCur = (hireCur + dy + hireN) % hireN;
+  if (hireNoteT > 0) hireNoteT -= 1.0f / FPS_LIMIT;
+  if (pressed.b || pressed.start) { gameMode = 1; return; }
+  if (!pressed.a) return;
+  bool revive = P.merc == 2 && hireCur == 0;
+  hire_take(&offers[hireCur - (P.merc == 2 ? 1 : 0) < 0 ? 0 : hireCur - (P.merc == 2 ? 1 : 0)], revive);
+}
+static void hire_draw(void) {
+  hud_dim(150);
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  int top = 34, rowH = 30;
+  hud_rect(19, top - 1, 282, hireN * rowH + 4, (color_t){96, 74, 40, 255}); hud_rect(20, top, 280, hireN * rowH + 2, (color_t){22, 19, 17, 240});
+  text_c(FS_GOLD, top - 8, "THE CAPTAIN OF THE GUARD");
+  for (int r = 0; r < hireN; r++) {
+    int y = top + 2 + r * rowH;
+    if (r == hireCur) hud_rect(23, y, 274, rowH - 2, (color_t){70, 54, 30, 255});
+    if (P.merc == 2 && r == 0) {
+      text(FS_WHITE, 30, y + 11, "Revive %s", mercNames[P.mercName]);
+      text(FS_GOLD, 230, y + 11, "%d gold", merc_cost());
+      text(FS_GREY, 30, y + 23, "%s, %s", mercSkillNames[P.mercSkills & 3], mercSkillNames[(P.mercSkills >> 2) & 3]);
+      continue;
+    }
+    const MercOffer *o = &offers[r - (P.merc == 2 ? 1 : 0)];
+    int hp, str, def; merc_stats_of(o->var, &hp, &str, &def);
+    text(FS_WHITE, 30, y + 11, "%s", mercNames[o->name]);
+    text(FS_GREY, 90, y + 11, "Lv %d  Life %d  Str %d  Def %d", P.level, hp, str, def);
+    text(gold >= o->cost ? FS_GOLD : FS_RED, 246, y + 11, "%d", o->cost);
+    text(FS_BLUE, 30, y + 23, "%s, %s", mercSkillNames[o->skills & 3], mercSkillNames[(o->skills >> 2) & 3]);
+  }
+  int cur = P.merc == 2 ? hireCur - 1 : hireCur;
+  if (cur >= 0) { const MercOffer *o = &offers[cur];
+    text_c(FS_GREY, top + hireN * rowH + 14, "%s: %s", mercSkillNames[o->skills & 3], mercSkillText[o->skills & 3]);
+    text_c(FS_GREY, top + hireN * rowH + 26, "%s: %s", mercSkillNames[(o->skills >> 2) & 3], mercSkillText[(o->skills >> 2) & 3]); }
+  if (hireNoteT > 0) text_c(FS_RED, top + hireN * rowH + 40, "%s", hireNote);
+  text_c(FS_GREY, 230, P.merc == 1 ? "A hire (he replaces %s)    B back" : "A hire    B back", mercNames[P.mercName]);
 }
 static void merc_update(float dt) {
   if (mercMode == MERC_ABSENT) return;
   merc.stateTime += dt; merc.cooldown -= dt; merc.flash -= dt;
   float speed = 0;
-  if (mercMode == MERC_POST) {                           // stands, and turns to the hero when he comes near
-    float dx = hero.x - merc.x, dz = hero.z - merc.z;
-    if (dx * dx + dz * dz < 4.0f * 4.0f) merc.rot += wrap_angle(atan2f(dx, dz) - merc.rot) * clampf(dt * 4.0f, 0, 1);
-    actor_animate(&merc, dt, 0);
-    return;
-  }
   if (merc.state == ST_DEAD || merc.state == ST_GONE) {
     if (P.merc == 1) { P.merc = 2; float_add(merc.x, 2.2f, merc.z, FS_RED, "YOUR MERCENARY FELL"); }
     if (merc.state == ST_DEAD && merc.stateTime > 3.5f) merc.state = ST_GONE;
     actor_animate(&merc, dt, 0);
     return;
+  }
+  static float rally; rally += dt;
+  if (merc_has(MS_RALLY) && rally > 12.0f && alive(&hero)) {   // Rally: now and then, life for them both
+    rally = 0;
+    hero.hp += hero.maxHp * 8 / 100; if (hero.hp > hero.maxHp) hero.hp = hero.maxHp;
+    merc.hp += merc.maxHp / 10; if (merc.hp > merc.maxHp) merc.hp = merc.maxHp;
+    parts_ring(hero.x, hero.z, 0.2f, 1.2f, 0.5f, 18, 0.18f, RGBA32(255, 225, 140, 255), RGBA32(255, 160, 60, 0), 0);
   }
   static float regen; regen += dt * 2.0f;               // two life a second
   if (regen >= 1) { regen -= 1; if (merc.hp < merc.maxHp) merc.hp++; }
@@ -1950,8 +2027,9 @@ static void merc_update(float dt) {
           if (d > 1.6f || (dx * fx + dz * fz) / (d + 0.001f) < 0.4f) continue;
           Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, 0, CRIT_BASE_CHANCE, g->def, 0, 0);
           hurt(g, h.dmg, merc.x, merc.z, h.crit);
-          if (g->state == ST_DEAD) ghoul_killed(g); else sfx_var(SFX_GHURT1, 2, 0.4f);
-          break;
+          if (g->state == ST_DEAD) ghoul_killed(g);
+          else { sfx_var(SFX_GHURT1, 2, 0.4f); if (merc_has(MS_BASH) && frand() < 0.25f) g->stun = 1.2f; }   // Bash
+          if (!merc_has(MS_CLEAVE)) break;                // (Cleave: every one before him)
         }
       }
       if (!t3d_anim_is_playing(merc.rig.atk)) { merc.state = ST_IDLE; merc.cooldown = 0.35f; }
@@ -2003,6 +2081,11 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   memset(pressed, 0, sizeof(*pressed));
   in->stick_x = in->stick_y = 0;
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
+#ifdef MERC_VIEW
+  static float playT; if (gameMode == 1 || gameMode == 9) playT += 1.0f / FPS_LIMIT;   // (seconds of play)
+  if (gameMode == 9 && playT > 7.0f && playT < 7.05f) { pressed->a = 1; return; }   // test: hire the first on the list
+  if (gameMode == 9) return;
+#endif
 #ifdef SLOT_TEST
   // test (seconds of play): the save list at 3, save in slot 1 at 5, back at 7, the load list at 9
   { static float pt; if (gameMode == 1 || gameMode == 8) pt += 1.0f / FPS_LIMIT;
@@ -2012,14 +2095,14 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     if (gameMode == 1 && pt > 9.0f && pt < 9.05f) { slots_open(1, 1); return; }
     if (gameMode == 8) return; }
 #endif
-  if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.05f && t > 2.0f) pressed->start = 1; return; }
+  if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.1f && t > 2.0f) pressed->start = 1; return; }   // (0.1: a frame can be two steps long)
 #ifdef TEST_UNIQUES
   return;                                                    // test: stand still among the uniques
 #endif
 #ifdef MERC_VIEW
   // test: stand by the mercenary's post (hire him after 4 s)
   { static bool put; if (!put) { put = true; hero.x = mercPost[0] - 1.3f; hero.z = mercPost[1] + 0.6f; hero.rot = 1.2f; gold = 500; } }
-  if (t > 9.0f && t < 9.05f) pressed->a = 1;
+  if (playT > 4.0f && playT < 4.05f) pressed->a = 1;
 #ifdef WP_VIEW
   if (t > 14.0f && t < 14.05f) { P.waypoints = ~0u; wp_open(); }   // test: the list with every waypoint
 #endif
@@ -2197,9 +2280,10 @@ int main(void) {
   actor_alloc(&merc);
   rig_init(&merc.rig, mMerc, "Walk_Loop", "Jog_Fwd_Loop", "Atk_sword", "Hit_Chest");
   // his post: by the town's square, on free ground
-  mercPost[0] = areas[AREA_TOWN].start[0] + 2.5f; mercPost[1] = areas[AREA_TOWN].start[1] - 1.5f;
+  mercPost[0] = areas[AREA_TOWN].start[0] + 2.5f; mercPost[1] = areas[AREA_TOWN].start[1] - 1.5f;   // (the Captain's post)
   areaId = AREA_TOWN; A = &areas[AREA_TOWN];
   for (int k = 0; k < 24 && solid_at(mercPost[0], mercPost[1], 0.4f); k++) { mercPost[0] += 0.5f * ((k & 1) ? 1 : -1) * (k / 2 + 1); }
+  captain.x = mercPost[0]; captain.z = mercPost[1]; captain.rot = 0; captain.state = ST_IDLE; captain.hp = 1;
 
   spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim, spr_hero_cell);
   spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim, spr_ghoul_cell);
@@ -2346,7 +2430,8 @@ int main(void) {
     }
     if (gameMode == 6) { wp_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
     if (gameMode == 8) { slots_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
-    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6 || gameMode == 8;
+    if (gameMode == 9) { hire_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
+    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6 || gameMode == 8 || gameMode == 9;
     if (gameMode == 4) {
       joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
 #ifdef AUTOPLAY_MENU
@@ -2448,9 +2533,11 @@ int main(void) {
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
     if (sayT > 0) sayT -= realDt;
     if (areaId == AREA_TOWN) {                              // the traveler idles, turned to the hero when he comes
-      sprite_tick(&traveler, dt, 0);
+      sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0);
       float dx = hero.x - traveler.x, dz = hero.z - traveler.z;
       if (dx * dx + dz * dz < 25) traveler.rot += wrap_angle(atan2f(dx, dz) - traveler.rot) * clampf(dt * 3, 0, 1);
+      dx = hero.x - captain.x; dz = hero.z - captain.z;
+      if (dx * dx + dz * dz < 25) captain.rot += wrap_angle(atan2f(dx, dz) - captain.rot) * clampf(dt * 3, 0, 1);
     }
     hero_spr_look();                                    // (a change of body armor: his pictures follow)
     separate();
@@ -2680,7 +2767,7 @@ int main(void) {
     rdpq_mode_zbuf(true, true);
     rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
     {
-      Actor *order[MAX_GHOULS + 3]; float key[MAX_GHOULS + 3]; int n = 0;
+      Actor *order[MAX_GHOULS + 4]; float key[MAX_GHOULS + 4]; int n = 0;
       float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
@@ -2694,6 +2781,7 @@ int main(void) {
       }
       if (gameMode != 0 && gameMode != 7) { order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz; }
       if (areaId == AREA_TOWN && ON_SCREEN(traveler.x, traveler.z)) { order[n] = &traveler; key[n++] = traveler.x * fx + traveler.z * fz; }
+      if (areaId == AREA_TOWN && ON_SCREEN(captain.x, captain.z)) { order[n] = &captain; key[n++] = captain.x * fx + captain.z * fz; }
       if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) { order[n] = &merc; key[n++] = merc.x * fx + merc.z * fz; }
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
         float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
@@ -2703,6 +2791,8 @@ int main(void) {
         if (a == &hero) {
           float k = hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1;
           spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
+        } else if (a == &captain) {                     // the Captain: a guard's picture, in his darker colours
+          spr_draw(&viewport, &camPos, &sprMerc, a, -1, 1.05f, RGBA32(190, 160, 150, 255));
         } else if (a == &traveler) {
           spr_draw(&viewport, &camPos, &sprTrav, a, -1, 1.0f, RGBA32(235, 228, 215, 255));
         } else if (a == &merc) {
@@ -2764,10 +2854,10 @@ int main(void) {
       int x = (int)(14 * hs), y = (int)(14 * hs), w = (int)(44 * hs), h = (int)(3 * hs) < 2 ? 2 : (int)(3 * hs);
       rdpq_set_prim_color(RGBA32(20, 16, 14, 200)); rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
       rdpq_set_prim_color(RGBA32(170, 30, 24, 255)); rdpq_fill_rectangle(x, y, x + w * merc.hp / (merc.maxHp ? merc.maxHp : 1), y + h);
-      text_raw(FS_GREY, x, y + h + (int)(9 * hs), "Guard");
+      text_raw(FS_GREY, x, y + h + (int)(9 * hs), "%s", mercNames[P.mercName]);
     }
     if (merc_offer()) {
-      text_c(FS_GOLD, 186, "%s  %s mercenary (%d gold)", btn_names[S.binds[ACT_PICKUP]], P.merc == 2 ? "revive your" : "hire a", merc_cost());
+      text_c(FS_GOLD, 186, "%s  talk to the Captain of the guard", btn_names[S.binds[ACT_PICKUP]]);
     }
     if (gameMode == 1 && nearDrop >= 0 && drops[nearDrop].on) {
       Drop *d = &drops[nearDrop];
@@ -2844,6 +2934,7 @@ int main(void) {
     if (gameMode == 5) pause_draw();
     if (gameMode == 6) wp_draw();
     if (gameMode == 8) slots_draw();
+    if (gameMode == 9) hire_draw();
     if (fade > 0.001f) {   // the black of a change of place
       rdpq_set_mode_standard();
       rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
