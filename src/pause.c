@@ -10,7 +10,7 @@ static char note[48];
 
 static const char *const mainItems[] = {"Resume", "Save", "Load", "Options", "Quit to title"};
 #define MAIN_N 5
-#define OPT_N 4                          // music, effects, controls, back
+#define OPT_N 5                          // music, effects, blood, controls, back
 #define CTRL_N (ACT_COUNT + 2)           // the actions, defaults, back
 
 void pause_open(void) { page = PG_MAIN; cur = 0; waiting = -1; repeat = 0.25f; noteTime = 0; }
@@ -54,14 +54,15 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
       uint8_t *v = cur == 0 ? &S.music : &S.sfx;
       int nv = *v + dx; *v = (uint8_t)(nv < 0 ? 0 : nv > 10 ? 10 : nv);
     }
-    if (pressed.a && cur == 2) { page = PG_CONTROLS; cur = 0; }
-    else if ((pressed.a && cur == 3) || back) { settings_save(); page = PG_MAIN; cur = 3; }
+    if (cur == 2 && (dx || pressed.a)) S.gore ^= 1;
+    if (pressed.a && cur == 3) { page = PG_CONTROLS; cur = 0; }
+    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 3; }
   } else {
     if (pressed.a) {
       if (cur < ACT_COUNT) waiting = cur;
       else if (cur == ACT_COUNT) { uint8_t m = S.music, s = S.sfx; settings_default(); S.music = m; S.sfx = s; settings_save(); pause_say("default controls"); }
-      else { page = PG_OPTIONS; cur = 2; }
-    } else if (back) { page = PG_OPTIONS; cur = 2; }
+      else { page = PG_OPTIONS; cur = 3; }
+    } else if (back) { page = PG_OPTIONS; cur = 3; }
   }
   return PAUSE_STAY;
 }
@@ -79,7 +80,7 @@ void pause_draw(void) {
     text_c(FS_GOLD, 50, "PAUSED");
     for (int i = 0; i < MAIN_N; i++) text_c(FS_WHITE, 84 + i * 18, "%s", mainItems[i]);
   } else if (page == PG_OPTIONS) {
-    panel(70, 60, 180, 86);
+    panel(70, 60, 180, 104);
     hud_rect(74, 72 + cur * 18, 172, 16, SEL);
     // volume bars
     for (int i = 0; i < 2; i++) {
@@ -90,8 +91,10 @@ void pause_draw(void) {
     text_c(FS_GOLD, 50, "OPTIONS");
     text(FS_WHITE, 82, 84, "Music");
     text(FS_WHITE, 82, 102, "Effects");
-    text(FS_WHITE, 82, 120, "Controls");
-    text(FS_WHITE, 82, 138, "Back");
+    text(FS_WHITE, 82, 120, "Blood");
+    text(S.gore ? FS_RED : FS_GREY, 176, 120, "%s", S.gore ? "On" : "Off");
+    text(FS_WHITE, 82, 138, "Controls");
+    text(FS_WHITE, 82, 156, "Back");
     text_c(FS_GREY, 230, "left / right: volume    A choose    B back");
   } else {
     panel(50, 34, 220, 14 + CTRL_N * 16);

@@ -556,6 +556,7 @@ static float areaBanner = 0;       // the name of the place, shown for a few sec
 // drawn per object (chunk) so off-screen chunks are skipped
 static int loadedArea = -1;
 static void ground_cache_reset(void);
+static void gore_clear(void);
 static void area_load(int id) {
   if (loadedArea == id) return;
   rspq_wait();                                         // (the last frames may still draw the old one)
@@ -589,6 +590,7 @@ static void enter_area(int id, float x, float z, float rot) {
   for (int i = 0; i < MAX_EARROWS; i++) earrows[i].on = false;
   skills_reset();
   merc_place();
+  gore_clear();
   weather_roll(id);
   if (id == AREA_TOWN) P.stamina = P.maxStamina;        // a rest in town fills Stamina (the original's rule)
   camSnap = true; areaBanner = 3.0f;
@@ -669,20 +671,54 @@ static void ghoul_killed(Actor *g) {
   float lm = 1 + g->level * 0.06f;                    // rewards grow 6 % a level (hunt.js rewardFor)
   int k = g->champion ? 3 : 1;
   gain_exp(xp_for_kill(g->level + 1, P.level, g->champion));   // ghouls of level 0..2 count as monster levels 1..3
-  if (g->champion || frand() < GOLD_DROP_CHANCE)
+  if (frand() < (g->champion ? 0.6f : 0.15f))          // gold: now and then (the original's 0.35 rained it)
     drop_spawn(DROP_GOLD, (int)(GHOUL_GOLD * lm * k) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, g->x, g->z);
-  if (frand() < 0.15f) { Item pot = item_make_potion(); drop_item(&pot, g->x, g->z); }
-  if (frand() < 0.10f) { Item pot = item_make_stamina_potion(); drop_item(&pot, g->x, g->z); }
-  if (frand() < (g->champion ? 0.25f : 0.05f)) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, g->x, g->z); }
+  if (frand() < 0.05f) { Item pot = item_make_potion(); drop_item(&pot, g->x, g->z); }
+  if (frand() < 0.03f) { Item pot = item_make_stamina_potion(); drop_item(&pot, g->x, g->z); }
+  if (frand() < (g->champion ? 0.12f : 0.02f)) { Item sc = item_make_scroll(frand() < 0.5f ? SCROLL_PORTAL : SCROLL_IDENTIFY); drop_item(&sc, g->x, g->z); }
   if (frand() < TOME_CHANCE * (g->champion ? 10 : 1)) drop_spawn(DROP_TOME, 1, g->x, g->z);
   Item it;
   int src = g->champion ? SRC_CHAMPION : SRC_NORMAL;
   if (item_roll_drop(&it, g->level, src, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x, g->z);
-  if (g->champion && frand() < 0.5f && item_roll_drop(&it, g->level, src, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x, g->z);
+  if (g->champion && frand() < 0.25f && item_roll_drop(&it, g->level, src, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x, g->z);
   if (P.mod[K_LIFE_PER_KILL] && hero.state != ST_DEAD) { hero.hp += P.mod[K_LIFE_PER_KILL]; if (hero.hp > hero.maxHp) hero.hp = hero.maxHp; }
   sfx_var(SFX_GDIE1, 2, 0.8f);
 }
 
+// ---------------------------------------------------------------- blood
+// Flesh bleeds: a spray away from the blow, a splash on the ground now and then, a pool under the fallen. Bones
+// (the skeletons) give chips of bone and dust instead. The splashes stay until the hero leaves the place (the oldest
+// make way for new ones). Off in Options > Blood.
+#define MAX_GORE 40
+typedef struct { bool on; uint8_t kind; float x, z, rot, sc; } Gore;
+static Gore gore[MAX_GORE];
+static T3DMat4FP *goreMat;          // [MAX_GORE * FB_COUNT]
+static int goreNext;
+static bool bleeds(const Actor *a) { return a == &hero || a == &merc || a->kind == KIND_GHOUL; }
+static void gore_add(float x, float z, int kind, float sc) {
+  if (solid_at(x, z, 0.05f)) return;
+  Gore *g = &gore[goreNext]; goreNext = (goreNext + 1) % MAX_GORE;
+  *g = (Gore){ true, (uint8_t)kind, x, z, frand() * 6.2832f, sc };
+  for (int f = 0; f < FB_COUNT; f++)
+    t3d_mat4fp_from_srt_euler(&goreMat[(g - gore) * FB_COUNT + f], (float[3]){sc, 1, sc}, (float[3]){0, g->rot, 0}, (float[3]){x * U, 0.025f * U, z * U});
+}
+static void gore_clear(void) { for (int i = 0; i < MAX_GORE; i++) gore[i].on = false; }
+static void blood_hit(const Actor *a, float fromX, float fromZ, bool big, bool dead) {
+  float dx = a->x - fromX, dz = a->z - fromZ, l = sqrtf(dx * dx + dz * dz) + 0.001f; dx /= l; dz /= l;
+  if (!bleeds(a)) {                                    // bone: chips and dust
+    for (int k = 0; k < (dead ? 16 : 7); k++)
+      parts_emit(a->x, 1.0f + frand() * 0.4f, a->z, dx * (1 + frand() * 2) + (frand() - 0.5f) * 2, 1.0f + frand() * 1.5f, dz * (1 + frand() * 2) + (frand() - 0.5f) * 2, 0.5f, 0, 0.09f, 0.05f, RGBA32(225, 215, 190, 255), RGBA32(150, 140, 120, 0), 9.0f);
+    return;
+  }
+  if (!S.gore) return;
+  int n = dead ? 22 : big ? 14 : 8;
+  for (int k = 0; k < n; k++)                          // the spray: away from the blow, falling
+    parts_emit(a->x + (frand() - 0.5f) * 0.2f, 0.9f + frand() * 0.5f, a->z + (frand() - 0.5f) * 0.2f,
+               dx * (1.2f + frand() * 2.5f) + (frand() - 0.5f) * 1.6f, 0.8f + frand() * 1.8f, dz * (1.2f + frand() * 2.5f) + (frand() - 0.5f) * 1.6f,
+               0.45f + frand() * 0.25f, 0, 0.12f + frand() * 0.08f, 0.05f, RGBA32(150, 8, 8, 255), RGBA32(70, 0, 0, 0), 11.0f);
+  if (dead) gore_add(a->x, a->z, 1, 0.6f + frand() * 0.35f);
+  else if (big || frand() < 0.45f) gore_add(a->x + dx * (0.5f + frand() * 0.6f), a->z + dz * (0.5f + frand() * 0.6f), frand() < 0.6f ? 0 : 2, 0.8f + frand() * 0.6f);
+}
 static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   if (!alive(a)) return;
   a->hp -= dmg;
@@ -695,6 +731,7 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
     shake = fmaxf(shake, 0.07f);
   }
   if (a != &hero && a != &merc) { a->alert = true; a->lostT = 0; }   // a monster struck knows where it came from
+  if (dmg > 0) blood_hit(a, fromX, fromZ, crit, a->hp <= 0);
   if (a->hp <= 0) { a->hp = 0; actor_set_state(a, ST_DEAD); }
   else if (a->state != ST_ATTACK || a != &hero) actor_set_state(a, ST_HIT);
 }
@@ -1914,6 +1951,9 @@ int main(void) {
     t3d_mat4_to_fixed(skelHold, &hand);
   }
   for (int i = 0; i < MAX_EARROWS; i++) earrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  goreMat = malloc_uncached(sizeof(T3DMat4FP) * MAX_GORE * FB_COUNT);
+  rspq_block_t *dplBlood[3];
+  for (int k = 0; k < 3; k++) { char fn[24]; snprintf(fn, sizeof fn, "rom:/blood%d.t3dm", k); T3DModel *bm = t3d_model_load(fn); rspq_block_begin(); t3d_model_draw(bm); dplBlood[k] = rspq_block_end(); }
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mGold); rspq_block_t *dplGold = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
@@ -2278,6 +2318,10 @@ int main(void) {
     }
     rdpq_set_prim_color(RGBA32(200, 190, 170, 255));
     for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on) { t3d_matrix_push(&earrows[i].mat[fb]); rspq_block_run(dplItem[M_ARROW]); t3d_matrix_pop(1); }
+    // blood on the ground (unlit like it, just above it)
+    if (S.gore) for (int i = 0; i < MAX_GORE; i++) if (gore[i].on && ON_SCREEN(gore[i].x, gore[i].z)) {
+      t3d_matrix_push(&goreMat[i * FB_COUNT + fb]); rspq_block_run(dplBlood[gore[i].kind]); t3d_matrix_pop(1);
+    }
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     if (portalHere) {                                    // a blue glow that pulses
       uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));

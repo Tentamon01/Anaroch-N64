@@ -11,6 +11,7 @@ enum { BTN_A, BTN_B, BTN_Z, BTN_L, BTN_R, BTN_CU, BTN_CD, BTN_CL, BTN_CR, BTN_DU
 typedef struct {
   uint8_t binds[ACT_COUNT];   // BTN_* of each action
   uint8_t music, sfx;         // volume 0..10
+  uint8_t gore;               // blood on hits and deaths (1) or none (0)
 } Settings;
 extern Settings S;
 extern const char *const act_names[ACT_COUNT];

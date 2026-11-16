@@ -9,7 +9,7 @@ const char *const btn_names[BTN_COUNT] = {"A", "B", "Z", "L", "R", "C-Up", "C-Do
 void settings_default(void) {
   static const uint8_t def[ACT_COUNT] = {BTN_B, BTN_A, BTN_Z, BTN_L, BTN_CU, BTN_CD, BTN_CL, BTN_CR};
   memcpy(S.binds, def, sizeof def);
-  S.music = 8; S.sfx = 8;
+  S.music = 8; S.sfx = 8; S.gore = 1;
 }
 
 bool btn_in(joypad_buttons_t b, int btn) {
@@ -41,11 +41,12 @@ void settings_load(void) {
   SettingsBlock b;
   _Static_assert(sizeof(SettingsBlock) <= SAVE_GAME_AT - SAVE_SETTINGS_AT, "settings too big");
   eeprom_read_bytes(&b, SAVE_SETTINGS_AT, sizeof b);
-  if (b.tag[0] != 'A' || b.tag[1] != 'S' || b.version != 2 || b.sum != sum_of(&b.s, sizeof b.s)) return;
+  if (b.tag[0] != 'A' || b.tag[1] != 'S' || b.version != 3 || b.sum != sum_of(&b.s, sizeof b.s)) return;
   for (int a = 0; a < ACT_COUNT; a++) if (b.s.binds[a] >= BTN_COUNT) return;
   S = b.s;
   if (S.music > 10) S.music = 8;
   if (S.sfx > 10) S.sfx = 8;
+  if (S.gore > 1) S.gore = 1;
 }
 
 void settings_save(void) {

@@ -12,6 +12,7 @@ if [ "$1" = "assets" ]; then
   python tools/build_textures.py
   node tools/build_area.mjs
   node tools/build_act1.mjs           # (after build_area.mjs: reads the graveyard's gates)
+  node tools/build_gore.mjs
   node tools/build_town.mjs
   node tools/build_loot_models.mjs
   node tools/build_sfx.mjs

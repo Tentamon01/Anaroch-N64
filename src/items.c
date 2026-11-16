@@ -11,7 +11,7 @@ Player P;
 const char *const slot_names[SLOT_COUNT] = {"Weapon", "Head", "Chest", "Legs", "Shield", "Ring", "Amulet"};
 const char slot_letters[SLOT_COUNT] = {'W', 'H', 'C', 'L', 'S', 'R', 'A'};
 
-#define GEAR_CHANCE 0.12f   // a plain monster drops a piece in this share of the kills (the original's 0.07 is for packs of many monsters)
+#define GEAR_CHANCE 0.05f   // a plain monster drops a piece in this share of the kills (loot is a find, not a shower)
 
 static float frand01(void) { return (float)(rand() & 0xFFFF) / 65536.0f; }
 static int clampi(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
