@@ -646,6 +646,13 @@ static void new_game(void) {
 #ifdef TEST_ARMOR
   P.equip[SLOT_CHEST] = item_make_normal(TEST_ARMOR * BASES_PER_TIER + FAMILY_COUNT + 1); stats_recalc(); sync_hero();   // test: body armor of this tier
 #endif
+#ifdef SKILL_PAGE_TEST
+  // test: a level 20 hero with some of every tree learned
+  P.level = 20; P.skillPoints = 60;
+  { static const int learn[] = {S_BASH, S_WEAPONMASTERY, S_WEAPONMASTERY, S_WEAPONMASTERY, S_IRONSKIN, S_IRONSKIN, S_BATTLECRY, S_SHOCKWAVE, S_STOMP, S_MULTISHOT, S_BOWMASTERY, S_FIREBOLT, S_ARCANEMIND, S_ARCANEMIND};
+    for (unsigned i = 0; i < sizeof learn / sizeof *learn; i++) { skill_learn(learn[i]); }
+    stats_recalc(); sync_hero(); }
+#endif
 #ifdef PROP_TEST
   { Item k = item_make_key(); bag_add(&k); bag_add(&k); }   // test: keys for the locked chests
 #endif
@@ -910,7 +917,9 @@ static void arrows_update(float dt) {
       float big = a->kind == 3 ? 1.0f : 0.7f;
       parts_emit(a->x, 1.1f, a->z, 0, 0, 0, 0.07f, 0, 0.9f * big, 0.8f * big, RGBA32(255, 245, 200, 255), RGBA32(255, 200, 90, 255), 0);
       parts_emit(a->x, 1.1f, a->z, (frand() - 0.5f), 0.4f + frand() * 0.4f, (frand() - 0.5f), 0.35f, 0, 0.6f * big, 0.15f, RGBA32(255, 150, 40, 230), RGBA32(160, 30, 10, 0), -1.0f);
-    } else if (a->kind == 1 || a->kind == 4)                // a fire arrow, an explosive arrow: sparks behind
+    } else if (a->kind == 5)                                  // an ice arrow: frost behind
+      parts_emit(a->x, 1.1f, a->z, 0, 0.2f, 0, 0.3f, 0, 0.3f, 0.08f, RGBA32(210, 240, 255, 230), RGBA32(80, 140, 255, 0), 0);
+    else if (a->kind == 1 || a->kind == 4)                // a fire arrow, an explosive arrow: sparks behind
       parts_emit(a->x, 1.1f, a->z, 0, 0.3f, 0, 0.25f, 0, 0.35f, 0.1f, a->kind == 1 ? RGBA32(255, 160, 50, 230) : RGBA32(255, 220, 120, 230), RGBA32(120, 30, 10, 0), -0.5f);
     if (a->left <= 0 || solid_at(a->x, a->z, 0.05f)) {
       if (a->burst > 0) burst_at(a->x, a->z, a->burst, a->mult, a->kind != 3, a->kind == 3 || a->kind == 1 ? C_FIRE : C_DUST);
@@ -923,6 +932,7 @@ static void arrows_update(float dt) {
       if (dx * dx + dz * dz > 0.5f * 0.5f) continue;
       a->hit |= 1u << k;
       if (a->burst > 0) { burst_at(a->x, a->z, a->burst, a->mult, a->kind != 3, a->kind == 3 || a->kind == 1 ? C_FIRE : C_DUST); a->on = false; break; }
+      if (a->kind == 5) g->chill = 3.0f;                                     // an ice arrow chills
       if (a->kind == 2) spell_hit(g, a->mult, false);                        // a fire bolt
       else { bool crit; hero_strike_x(g, a->mult, &crit); strike_feedback(crit); }
       if (a->kind == 2) parts_burst(a->x, 1.1f, a->z, 16, 2.0f, 0.6f, 0.35f, 0.45f, RGBA32(255, 220, 120, 255), C_FIRE, 1.0f);
@@ -966,7 +976,19 @@ static float leapT = -1, leapX0, leapZ0, leapX1, leapZ1;   // Leap Slam in the a
 static float healLeft, healRate;   // Second Wind
 static float teleportWait;
 static T3DAnim spellAnim;
-static void skills_reset(void) { parts_clear(); spinLeft = 0; leapT = -1; hero.lift = 0; casting = -1; }
+static struct { bool on; float x, z, t, radius, dmg; } meteor;
+static void meteor_update(float dt) {
+  if (!meteor.on) return;
+  meteor.t -= dt;
+  float h = meteor.t * 9.0f;                             // falling: a trail of fire from the sky
+  for (int k = 0; k < 3; k++) parts_emit(meteor.x - h * 0.4f + (frand() - 0.5f) * 0.3f, h + 0.3f, meteor.z - h * 0.2f + (frand() - 0.5f) * 0.3f, 0, 0.5f, 0, 0.35f, 0, 0.7f, 0.2f, RGBA32(255, 220, 120, 255), RGBA32(200, 60, 20, 0), -1.0f);
+  if (meteor.t > 0) return;
+  meteor.on = false;
+  burst_at(meteor.x, meteor.z, meteor.radius, meteor.dmg, false, C_FIRE);
+  parts_burst(meteor.x, 0.4f, meteor.z, 30, meteor.radius * 2.5f, 2.0f, 0.8f, 0.9f, RGBA32(255, 200, 90, 255), RGBA32(160, 40, 10, 0), 6.0f);
+  shake = fmaxf(shake, 0.16f);
+}
+static void skills_reset(void) { parts_clear(); spinLeft = 0; leapT = -1; hero.lift = 0; casting = -1; meteor.on = false; }
 
 // what a skill does at the moment of its blow (or its release)
 static void skill_fire(int s) {
@@ -1052,6 +1074,27 @@ static void skill_fire(int s) {
       fx_add(FX_RING, hero.x, hero.z, 0.3f, k->a * 0.7f, 0.4f, C_FROST, 0.08f);
       sfx_play(SFX_CRIT1, 0.5f);
       break;
+    case SK_STOMP:                                         // all around: struck with the weapon, stunned
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        float dx = g->x - hero.x, dz = g->z - hero.z;
+        if (alive(g) && dx * dx + dz * dz < k->a * k->a) { bool c; hero_strike_x(g, pw, &c); if (alive(g)) g->stun = k->b; }
+      }
+      fx_add(FX_RING, hero.x, hero.z, 0.3f, k->a, 0.35f, C_DUST, 0);
+      parts_burst(hero.x, 0.2f, hero.z, 26, k->a * 2.0f, 0.8f, 0.5f, 0.5f, RGBA32(150, 125, 95, 220), RGBA32(70, 60, 50, 0), 4.0f);
+      shake = fmaxf(shake, 0.12f);
+      sfx_play(SFX_CRIT1, 0.7f);
+      break;
+    case SK_ICEARROW: { float ax, az; aim(P.reach, 0.82f, &ax, &az); shot(ax, az, 5, pw, 0, true, families[FAMILY_BOW].proj * 1.3f); break; }
+    case SK_METEOR: {                                      // where the nearest foe in front stands (or ahead), a stone falls
+      float ax, az; aim(10, 0.7f, &ax, &az);
+      float tx = hero.x + ax * 6, tz = hero.z + az * 6, best = 12 * 12;
+      for (int i = 0; i < ghoulCount; i++) { Actor *g = &ghouls[i]; float dx = g->x - hero.x, dz = g->z - hero.z, d = dx * dx + dz * dz; if (alive(g) && d < best && (dx * ax + dz * az) > 0) { best = d; tx = g->x; tz = g->z; } }
+      meteor.on = true; meteor.x = tx; meteor.z = tz; meteor.t = k->b; meteor.radius = k->a; meteor.dmg = base * pw;
+      fx_add(FX_RING, tx, tz, k->a, 0.4f, k->b, C_FIRE, 0);   // (a ring closes on the spot)
+      break;
+    }
+    case SK_PASSIVE: break;
     case SK_HEAL:
       healLeft = k->a; healRate = hero.maxHp * pw / k->a;
       fx_add(FX_RING, hero.x, hero.z, 1.4f, 0.2f, 0.6f, C_HEAL, 0);
@@ -1092,7 +1135,7 @@ static void skill_fire(int s) {
 // the skill button: checks the weapon, the Stamina and the wait, then starts the cast (most play an attack clip and act at its blow)
 static void skill_start(void) {
   int s = P.activeSkill;
-  if (s < 0 || !P.skill[s]) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "NO SKILL CHOSEN"); return; }
+  if (s < 0 || !P.skill[s] || skill_passive(s)) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "NO SKILL CHOSEN"); return; }
   const SkillDef *k = &skills[s];
   if (!skill_weapon_ok(s)) { float_add(hero.x, 1.9f, hero.z, FS_GREY, k->weapon == W_BOW ? "NEEDS A BOW" : "NEEDS A MELEE WEAPON"); return; }
   float cost = skill_stamina(s, P.skill[s]);
@@ -1477,7 +1520,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   {
     bool fighting = false;
     for (int i = 0; i < ghoulCount && !fighting; i++) { float dx = ghouls[i].x - hero.x, dz = ghouls[i].z - hero.z; fighting = alive(&ghouls[i]) && dx * dx + dz * dz < 8 * 8; }
-    P.stamina = fminf(P.maxStamina, P.stamina + P.maxStamina * (fighting ? 0.006f : 0.015f) * dt);
+    P.stamina = fminf(P.maxStamina, P.stamina + P.maxStamina * (fighting ? 0.006f : 0.015f) * (1 + P.staminaRegen) * dt);
   }
   if (cryLeft > 0) cryLeft -= dt;
   if (teleportWait > 0) teleportWait -= dt;
@@ -2478,6 +2521,7 @@ int main(void) {
 
     hero_update(dt, in, pressed);
     arrows_update(dt);
+    meteor_update(dt);
     portal_update(dt);
     parts_update(dt);
     gearFrame++;

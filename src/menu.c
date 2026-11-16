@@ -146,10 +146,10 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
   if (tab == 2) {                                        // SKILLS: move over the trees, A learns a rank, Z puts it on the skill button
     if (dx || dy) {
       const SkillDef *k = &skills[scur];
-      int col = k->tree * 2 + k->col + dx, tier = k->tier + dy;
-      col = (col + 6) % 6;
-      tier = (tier + 3) % 3;
-      for (int i = 0; i < SKILL_COUNT; i++) if (skills[i].tree * 2 + skills[i].col == col && skills[i].tier == tier) scur = i;
+      int col = k->tree * 3 + k->col + dx, tier = k->tier + dy;   // (the trees side by side: columns 0..8)
+      col = (col + 9) % 9;
+      tier = (tier + 4) % 4;
+      for (int i = 0; i < SKILL_COUNT; i++) if (skills[i].tree * 3 + skills[i].col == col && skills[i].tier == tier) scur = i;
     }
     if (pressed.a) {
       const char *why;
@@ -157,7 +157,8 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
       else if (skill_can_learn(scur, &why), why) say(why);
     }
     if (pressed.z) {
-      if (P.skill[scur]) { P.activeSkill = (int8_t)scur; char b[48]; snprintf(b, sizeof b, "%s on the skill button", skills[scur].name); say(b); }
+      if (skill_passive(scur)) say("a passive: always at work");
+      else if (P.skill[scur]) { P.activeSkill = (int8_t)scur; char b[48]; snprintf(b, sizeof b, "%s on the skill button", skills[scur].name); say(b); }
       else say("learn it first");
     }
     return MENU_STAY;
@@ -369,34 +370,47 @@ static void draw_character(void) {
 }
 
 
-// ---------------------------------------------------------------- the SKILLS page: three trees side by side
+// ---------------------------------------------------------------- the SKILLS page: one tree at a time
 static void tabs(void) {
   text(tab == 0 ? FS_GOLD : FS_GREY, 30, 16, "INVENTORY");
   text(tab == 1 ? FS_GOLD : FS_GREY, 130, 16, "CHARACTER");
   text(tab == 2 ? FS_GOLD : FS_GREY, 236, 16, "SKILLS");
 }
-#define SK_BOX 30
-static void skill_box_pos(int i, int *x, int *y) { *x = 14 + skills[i].tree * 102 + skills[i].col * 46; *y = 40 + skills[i].tier * 40; }
+#define SK_BOX 26
+static void skill_box_pos(int i, int *x, int *y) { *x = 64 + skills[i].col * 84; *y = 46 + skills[i].tier * 28; }
+// what a passive gives at a rank, in words
+static void passive_text(int s, int rank, char *buf, int n) {
+  int v = (int)(rank * skills[s].mult);
+  static const char *const what[] = {"melee damage", "defense", "life stolen", "melee speed", "life", "bow damage", "critical chance",
+                                     "chance to evade", "bow speed", "speed on foot", "spell damage", "Stamina coming back", "chance to block", "fire damage", "life a second"};
+  int kind = (int)skills[s].a;
+  if (kind == PV_FIRE) snprintf(buf, n, "+%d %s to every blow", v, what[kind]);
+  else if (kind == PV_REGEN) snprintf(buf, n, "+%d.%d%% %s", v / 10, v % 10, what[kind]);
+  else snprintf(buf, n, "+%d%% %s", v, what[kind]);
+}
 
 static void draw_skills(void) {
   static const char *const treeNames[TREE_COUNT] = {"MELEE", "RANGED", "SPELLS"};
-  for (int t = 0; t < TREE_COUNT; t++) panel(8 + t * 102, 22, 98, 132);
-  panel(8, 158, 304, 74);
-  // the lines from each skill to the one it needs
+  int tree = skills[scur].tree;
+  panel(8, 22, 304, 136);
+  panel(8, 162, 304, 70);
+  // the lines from each skill of the tree to the one it needs
   for (int i = 0; i < SKILL_COUNT; i++) {
-    if (skills[i].need < 0) continue;
+    if (skills[i].tree != tree || skills[i].need < 0) continue;
     int x0, y0, x1, y1; skill_box_pos(skills[i].need, &x0, &y0); skill_box_pos(i, &x1, &y1);
     color_t c = P.skill[skills[i].need] ? (color_t){170, 130, 55, 255} : (color_t){70, 56, 36, 255};
-    int ax = x0 + SK_BOX / 2, bx2 = x1 + SK_BOX / 2, my = y0 + SK_BOX + 4;
+    int ax = x0 + SK_BOX / 2, bx2 = x1 + SK_BOX / 2, my = y0 + SK_BOX + 1;
     hud_rect(ax - 1, y0 + SK_BOX, 2, my - y0 - SK_BOX + 1, c);
     hud_rect(ax < bx2 ? ax - 1 : bx2 - 1, my - 1, (ax < bx2 ? bx2 - ax : ax - bx2) + 2, 2, c);
     hud_rect(bx2 - 1, my, 2, y1 - my, c);
   }
-  // the boxes: the picture, darkened while not learned; the cursor; the skill on the button framed
+  // the boxes: the picture, darkened while not learned; the cursor; the skill on the button framed; passives' frames green
   for (int i = 0; i < SKILL_COUNT; i++) {
+    if (skills[i].tree != tree) continue;
     int x, y; skill_box_pos(i, &x, &y);
     if (i == scur) hud_rect(x - 2, y - 2, SK_BOX + 4, SK_BOX + 4, SEL);
     else if (i == P.activeSkill) hud_rect(x - 2, y - 2, SK_BOX + 4, SK_BOX + 4, (color_t){90, 140, 255, 255});
+    else if (skill_passive(i)) hud_rect(x - 1, y - 1, SK_BOX + 2, SK_BOX + 2, (color_t){60, 110, 60, 255});
     skill_icon_draw(i, x, y, SK_BOX, SK_BOX);
     if (!P.skill[i]) {
       const char *why; bool can = skill_can_learn(i, &why);
@@ -406,27 +420,36 @@ static void draw_skills(void) {
     }
   }
   tabs();
-  for (int t = 0; t < TREE_COUNT; t++) text(FS_GREY, 14 + t * 102, 34, "%s", treeNames[t]);
-  for (int i = 0; i < SKILL_COUNT; i++) if (P.skill[i]) { int x, y; skill_box_pos(i, &x, &y); text(FS_WHITE, x + SK_BOX - 8, y + SK_BOX - 1, "%d", P.skill[i]); }
+  for (int t = 0; t < TREE_COUNT; t++) text(t == tree ? FS_GOLD : FS_GREY, 40 + t * 100, 34, t == tree ? "- %s -" : "%s", treeNames[t]);
+  for (int i = 0; i < SKILL_COUNT; i++) if (P.skill[i] && skills[i].tree == tree) { int x, y; skill_box_pos(i, &x, &y); text(FS_WHITE, x + SK_BOX + 3, y + SK_BOX - 1, "%d", P.skill[i]); }
   // the chosen skill, in full
   const SkillDef *k = &skills[scur];
-  int r = P.skill[scur], y = 168;
-  text(FS_GOLD, 16, y, "%s", k->name);
+  int r = P.skill[scur], y = 172;
+  text(FS_GOLD, 16, y, "%s%s", k->name, skill_passive(scur) ? "  (passive)" : "");
   text(P.skillPoints ? FS_GOLD : FS_GREY, 200, y, "Skill points: %d", P.skillPoints); y += 10;
   text(FS_WHITE, 16, y, "%s", k->text); y += 10;
-  text(FS_GREY, 16, y, "Rank %d / %d    Stamina %.0f    %s", r, SKILL_MAX_RANK, skill_stamina(scur, r ? r : 1), k->weapon == W_MELEE ? "needs a melee weapon" : k->weapon == W_BOW ? "needs a bow" : "any weapon"); y += 10;
   int shown = r ? r : 1;
-  if (k->type == SK_HEAL) text(FS_BLUE, 16, y, "Heals %d%% of life over %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
-  else if (k->type == SK_CRY) text(FS_BLUE, 16, y, "+%d%% damage for %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
-  else if (k->type == SK_TELEPORT) text(FS_BLUE, 16, y, "Up to %.0f m ahead, every %.0f s", k->a, k->cooldown);
-  else if (k->tree == TREE_SPELLS) text(FS_BLUE, 16, y, "Damage about %d%s", (int)(spell_base(P.level) * skill_power(scur, shown)), r ? "" : " (rank 1)");
-  else text(FS_BLUE, 16, y, "Damage %d%% of the weapon's%s", (int)(skill_power(scur, shown) * 100), r ? "" : " (rank 1)");
+  if (skill_passive(scur)) {
+    char b[48]; passive_text(scur, shown, b, sizeof b);
+    text(FS_GREY, 16, y, "Rank %d / %d    always at work", r, SKILL_MAX_RANK); y += 10;
+    text(FS_BLUE, 16, y, "%s%s", b, r ? "" : " (rank 1)");
+  } else {
+    text(FS_GREY, 16, y, "Rank %d / %d    Stamina %.0f    %s", r, SKILL_MAX_RANK, skill_stamina(scur, shown), k->weapon == W_MELEE ? "needs a melee weapon" : k->weapon == W_BOW ? "needs a bow" : "any weapon"); y += 10;
+    if (k->type == SK_HEAL) text(FS_BLUE, 16, y, "Heals %d%% of life over %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
+    else if (k->type == SK_CRY) text(FS_BLUE, 16, y, "+%d%% damage for %.0f s%s", (int)(skill_power(scur, shown) * 100), k->a, r ? "" : " (rank 1)");
+    else if (k->type == SK_TELEPORT) text(FS_BLUE, 16, y, "Up to %.0f m ahead, every %.0f s", k->a, k->cooldown);
+    else if (k->tree == TREE_SPELLS) text(FS_BLUE, 16, y, "Damage about %d%s", (int)(spell_base(P.level) * skill_power(scur, shown)), r ? "" : " (rank 1)");
+    else text(FS_BLUE, 16, y, "Damage %d%% of the weapon's%s", (int)(skill_power(scur, shown) * 100), r ? "" : " (rank 1)");
+  }
   y += 10;
   if (!r) {
     text(P.level >= k->level ? FS_GREY : FS_RED, 16, y, "Needs level %d", k->level);
     if (k->need >= 0) text(P.skill[k->need] ? FS_GREY : FS_RED, 110, y, "and %s", skills[k->need].name);
-  } else if (r < SKILL_MAX_RANK) text(FS_GREY, 16, y, "Next rank: %d%%", (int)(skill_power(scur, r + 1) * 100));
-  text(FS_GREY, 12, 238, "A learn   Z put on the skill button   L/R pages   B close");
+  } else if (r < SKILL_MAX_RANK) {
+    if (skill_passive(scur)) { char b[48]; passive_text(scur, r + 1, b, sizeof b); text(FS_GREY, 16, y, "Next rank: %s", b); }
+    else text(FS_GREY, 16, y, "Next rank: %d%%", (int)(skill_power(scur, r + 1) * 100));
+  }
+  text(FS_GREY, 12, 238, "A learn   Z skill button   left/right trees   L/R pages");
 }
 
 void menu_draw(void) {

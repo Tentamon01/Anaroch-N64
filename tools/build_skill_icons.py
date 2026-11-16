@@ -1,4 +1,4 @@
-# Paints the pictures of the 18 skills: each skill's glyph from the original game's icon set (game-icons.net, CC BY 3.0,
+# Paints the pictures of the 36 skills: each skill's glyph from the original game's icon set (game-icons.net, CC BY 3.0,
 # the SVGs in Anaroch_Engine/public/img/anaroch_icons, rasterised by ImageMagick) engraved in gold on a dark medallion
 # tinted by its tree (melee: ember red, ranged: forest green, spells: deep blue), with a bevelled bronze frame.
 # Writes assets/skills/s<id>.png (40 x 40). Order = the S_* enum of src/skills.h.
@@ -10,7 +10,11 @@ from PIL import Image, ImageFilter, ImageChops, ImageDraw
 ICONS = 'G:/GitHub/Anaroch_Engine/public/img/anaroch_icons'
 GLYPHS = ['weapons/flanged-mace', 'weapons/crossed-swords', 'medieval/barbarian', 'weapons/sword-spin', 'medieval/hammer-drop', 'weapons/blade-fall',
           'weapons/bow-arrow', 'weapons/heavy-arrow', 'weapons/arrowhead', 'misc/flaming-arrow', 'weapons/spiral-thrust', 'misc/fire-bomb',
-          'medieval/fireball', 'materials/snowflake-1', 'potions/heart-drop', 'medieval/fire-ring', 'medieval/lightning-arc', 'medieval/magic-swirl']
+          'medieval/fireball', 'materials/snowflake-1', 'potions/heart-drop', 'medieval/fire-ring', 'medieval/lightning-arc', 'medieval/magic-swirl',
+          # the second eighteen (src/skills.h order): melee passives and Ground Stomp, ranged, spells
+          'weapons/broadsword', 'medieval/brutal-helm', 'weapons/dripping-sword', 'weapons/battle-axe', 'misc/crowned-heart', 'medieval/golem-head',
+          'weapons/bow-string', 'misc/crystal-eye', 'medieval/angel-wings', 'weapons/crossbow', 'medieval/paw-print', 'medieval/ice-bolt',
+          'materials/crystal-ball', 'potions/bottle-vapors', 'medieval/pentagram-rose', 'misc/flame', 'potions/holy-water', 'misc/eruption']
 TREE_TINT = [(120, 34, 22), (34, 84, 40), (30, 50, 120)]
 S, OUT = 160, 40                      # painted at 4x, then reduced
 
@@ -54,9 +58,9 @@ def medallion(tree, mask):
     d.line([(10, S - 11), (S - 11, S - 11), (S - 11, 10)], fill=(40, 26, 14, 255), width=2)
     return base.resize((OUT, OUT), Image.LANCZOS)
 
-TREE_OF = [0] * 6 + [1] * 6 + [2] * 6
+TREE_OF = [i // 6 for i in range(18)] + [i // 6 for i in range(18)]   # (six of each tree, twice over)
 os.makedirs('assets/skills', exist_ok=True)
-sheet = Image.new('RGBA', (OUT * 6 + 25, OUT * 3 + 10), (24, 20, 18, 255))
+sheet = Image.new("RGBA", (OUT * 6 + 25, OUT * 6 + 25), (24, 20, 18, 255))
 for i, name in enumerate(GLYPHS):
     im = medallion(TREE_OF[i], glyph(name))
     im.save(f'assets/skills/s{i:02d}.png')

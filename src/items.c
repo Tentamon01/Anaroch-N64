@@ -4,6 +4,7 @@
 #include <math.h>
 #include <ctype.h>
 #include "items.h"
+#include "skills.h"
 #include "hud.h"
 
 Player P;
@@ -283,13 +284,37 @@ void stats_recalc(void) {
     }
     for (int m = 0; m < it->nmods; m++) if (it->mods[m].key != K_HP && it->mods[m].key != K_STR && it->mods[m].key != K_DEF) P.mod[it->mods[m].key] += it->mods[m].value;
   }
+  // the passive skills
+  P.staminaRegen = 0;
+  float spellPassive = 0;
+  for (int k = 0; k < SKILL_COUNT; k++) {
+    if (!P.skill[k] || skills[k].type != SK_PASSIVE) continue;
+    int v = (int)(P.skill[k] * skills[k].mult);
+    switch ((int)skills[k].a) {
+      case PV_MELEE_DAMAGE: if (!P.ranged) P.mod[K_ENHANCE_DAMAGE_PERCENT] += v; break;
+      case PV_BOW_DAMAGE:   if (P.ranged) P.mod[K_ENHANCE_DAMAGE_PERCENT] += v; break;
+      case PV_DEFENSE:      P.mod[K_DEFENSE_PERCENT] += v; break;
+      case PV_LIFESTEAL:    P.mod[K_LIFESTEAL_PERCENT] += v > 15 ? 15 : v; break;
+      case PV_MELEE_SPEED:  if (!P.ranged) P.mod[K_ATTACK_SPEED_PERCENT] += v; break;
+      case PV_BOW_SPEED:    if (P.ranged) P.mod[K_ATTACK_SPEED_PERCENT] += v; break;
+      case PV_LIFE:         P.mod[K_MAX_LIFE_PERCENT] += v; break;
+      case PV_CRIT:         P.mod[K_CRIT_CHANCE_PERCENT] += v; break;
+      case PV_EVADE:        P.mod[K_EVADE_CHANCE_PERCENT] += v; break;
+      case PV_MOVE:         P.mod[K_MOVE_SPEED_PERCENT] += v; break;
+      case PV_BLOCK:        P.mod[K_BLOCK_CHANCE_PERCENT] += v; break;
+      case PV_FIRE:         P.mod[K_FIRE_DAMAGE] += v; break;
+      case PV_REGEN:        P.mod[K_LIFE_REGEN_PERCENT] += v; break;
+      case PV_SPELL:        spellPassive += v / 100.0f; break;
+      case PV_STAMINA_REGEN: P.staminaRegen += v / 100.0f; break;
+    }
+  }
   P.Str = str * (100 + P.mod[K_STRENGTH_PERCENT]) / 100;
   P.Def = def * (100 + P.mod[K_DEFENSE_PERCENT]) / 100;
   P.maxLife = hp * (100 + P.mod[K_MAX_LIFE_PERCENT]) / 100;
   P.Dex = P.dex; P.Ene = P.ene;
   int dx = P.Dex > 10 ? P.Dex - 10 : 0, en = P.Ene > 10 ? P.Ene - 10 : 0;
   P.speedBonus = dx * DEX_SPEED > 0.5f ? 0.5f : dx * DEX_SPEED;
-  P.critBonus = dx * DEX_CRIT; P.evadeBonus = dx * DEX_EVADE; P.spellBonus = en * ENE_SPELL;
+  P.critBonus = dx * DEX_CRIT; P.evadeBonus = dx * DEX_EVADE; P.spellBonus = en * ENE_SPELL + spellPassive;
   P.maxStamina = 100 + 2 * (P.level - 1) + en * ENE_STAMINA;   // the original: 100 + 2 a level
 }
 

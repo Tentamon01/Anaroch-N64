@@ -63,6 +63,7 @@ typedef struct {
   // worked out from the above (stats_recalc)
   int maxLife, maxStamina, Str, Def, Dex, Ene, wMin, wMax, mod[K_COUNT];
   float speedBonus, critBonus, evadeBonus, spellBonus;   // from Dexterity and Energy (fractions)
+  float staminaRegen;      // more Stamina coming back (a fraction: the Deep Breath passive)
   float swing, reach;      // seconds per swing (before attack speed), reach in metres (a bow: its range)
   bool ranged;             // a bow is worn: attacks shoot arrows
 } Player;

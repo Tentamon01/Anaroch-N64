@@ -20,7 +20,7 @@ typedef struct {
   uint8_t merc, actDone, mercName, mercSkills; int8_t mercVar;
   Item bag[BAG_SIZE], equip[SLOT_COUNT], belt[BELT_SIZE];
 } SaveData;
-#define SAVE_VERSION 7
+#define SAVE_VERSION 8
 
 static uint8_t sum_of(const SaveData *d) {
   const uint8_t *b = (const uint8_t *)d + 4; uint8_t s = 0xA5;
