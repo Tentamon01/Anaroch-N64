@@ -1,4 +1,13 @@
-# Anaroch 64
+# Anaroch 64 (sprite version)
+
+A test branch of Anaroch 64: the world stays 3D, but the characters are pre-rendered pictures, the way the
+PlayStation's Diablo drew them. `tools/build_sprites.mjs` poses the engine's full-detail characters with the same clips
+as the 3D version and renders them from the game's camera angle in 8 directions (CI8 sheets, one per animation). The
+game draws each one as a scaled sprite at the depth of its feet, so walls and graves still hide it.
+
+Measured in ares with the swarm test (`-DAUTOPLAY -DSTART_GY -DSWARM -DPROFILE`): 30 FPS with 10 ghouls and with 20,
+where the 3D characters gave 22 to 25 with 10.
+
 
 Anaroch on the Nintendo 64: low-poly 3D with a fixed Diablo-style camera, built with
 [libdragon](https://github.com/DragonMinded/libdragon) (preview branch) and [tiny3d](https://github.com/HailToDodongo/tiny3d).

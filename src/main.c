@@ -18,12 +18,17 @@
 #include "settings.h"
 #include "save.h"
 #include "hero_rig.h"
+#include "spr_hero.h"
+#include "spr_ghoul.h"
 #include "icons.h"
 #include "skills.h"
 #include "particles.h"
 #include "gear_grip.h"
 
 #define FB_COUNT 3
+#ifndef SPR_Z_BIAS
+#define SPR_Z_BIAS 0.002f
+#endif
 #define U 64.0f              // model units per metre (gltf_to_t3d --base-scale)
 #ifndef MAX_GHOULS
 #define MAX_GHOULS 10        // monsters in play at once (the game must hold 24 FPS or more with all of them on screen)
@@ -240,9 +245,11 @@ typedef struct {
   float stun, chill;   // seconds left: stunned (stands still), chilled (half speed, tinted blue)
   float lift;          // metres off the ground (the hero in a Leap Slam)
   float animDebt;      // time not yet given to the animation (ghouls animate every other frame)
+  float sprT, spd;     // the sprite's loop clock (seconds of clip), the ground speed of the last frame
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
+static Actor hero;     // (defined below)
 
 static void rig_init(Rig *r, T3DModel *m, const char *walk, const char *run, const char *attack, const char *hit) {
   r->skel = t3d_skeleton_create_buffered(m, FB_COUNT);
@@ -266,6 +273,7 @@ static void actor_alloc(Actor *a) {
 
 static void actor_set_state(Actor *a, int st) {
   a->state = st; a->stateTime = 0; a->dealt = false; a->swung = false;
+  if (a != &hero) return;                              // (the ghouls have no skeleton: their pictures follow stateTime)
   Rig *r = &a->rig;
   T3DAnim *an = st == ST_ATTACK ? r->atk : st == ST_HIT ? &r->hit : st == ST_DEAD ? &r->death : NULL;
   if (an) { t3d_anim_set_time(an, 0); t3d_anim_set_playing(an, true); }
@@ -273,7 +281,13 @@ static void actor_set_state(Actor *a, int st) {
 
 // Advances the animations and poses the skeleton. speed = ground speed in m/s (0 = standing).
 // Returns the locomotion clip that played (for footsteps), or NULL.
+static void sprite_tick(Actor *a, float dt, float speed) {
+  a->spd = speed;
+  a->sprT += dt * (speed > 0.05f ? (a == &hero && speed > 1.7f ? speed / JOG_CLIP_SPEED : clampf(speed / WALK_CLIP_SPEED, 0.5f, 1.6f)) : 1.0f);
+  if (a->sprT > 1000) a->sprT -= 1000;
+}
 static T3DAnim *actor_animate(Actor *a, float dt, float speed) {
+  sprite_tick(a, dt, speed);
   Rig *r = &a->rig;
   T3DAnim *loco = NULL;
   switch (a->state) {
@@ -394,7 +408,7 @@ static void ghoul_spawn(Actor *g) {
   if (g->champion) { g->maxHp *= 3; g->str = g->str * 13 / 10; }
   g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0; g->stun = g->chill = 0;
   actor_set_state(g, ST_IDLE);
-  t3d_skeleton_reset(&g->rig.skel);
+  g->sprT = frand() * 3;
 }
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
@@ -1093,7 +1107,7 @@ static void ghoul_update(Actor *g, float dt) {
     g->chill -= dt; dt *= 0.5f;
     if (frand() < 0.25f) parts_emit(g->x + (frand() - 0.5f) * 0.5f, 0.3f + frand() * 1.2f, g->z + (frand() - 0.5f) * 0.5f, 0, 0.5f, 0, 0.6f, 0, 0.18f, 0.05f, RGBA32(200, 235, 255, 230), RGBA32(80, 140, 255, 0), 0);
   }
-  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; actor_animate(g, 0, 0); return; }
+  if (g->stun > 0 && alive(g)) { g->stun -= dt; g->flash -= dt; sprite_tick(g, 0, 0); return; }
   g->stateTime += dt;
   g->cooldown -= dt;
   g->flash -= dt;
@@ -1123,7 +1137,7 @@ static void ghoul_update(Actor *g, float dt) {
       } else g->state = ST_IDLE;
       break;
     case ST_ATTACK: {
-      float t = t3d_anim_get_time(&g->rig.attack);
+      float t = g->stateTime;
       if (!g->dealt && t > 0.42f) {
         g->dealt = true;
         float fx = sinf(g->rot), fz = cosf(g->rot);
@@ -1136,11 +1150,11 @@ static void ghoul_update(Actor *g, float dt) {
           if (hero.state == ST_DEAD) gameMode = 2;
         }
       }
-      if (!t3d_anim_is_playing(&g->rig.attack)) { g->state = ST_IDLE; g->cooldown = 0.8f + frand() * 0.8f; }
+      if (g->stateTime >= spr_ghoul_anim[2].secs) { g->state = ST_IDLE; g->cooldown = 0.8f + frand() * 0.8f; }
       break;
     }
     case ST_HIT:
-      if (!t3d_anim_is_playing(&g->rig.hit)) { g->state = ST_IDLE; g->cooldown = 0.5f; }
+      if (g->stateTime >= spr_ghoul_anim[3].secs) { g->state = ST_IDLE; g->cooldown = 0.5f; }
       break;
     case ST_DEAD:
       if (g->stateTime > 3.5f) g->state = ST_GONE;
@@ -1150,8 +1164,51 @@ static void ghoul_update(Actor *g, float dt) {
       break;
   }
   // ghouls animate at half the frame rate, half of them on each frame (the skeletons are the heaviest work of the CPU)
-  g->animDebt += dt;
-  if (((g - ghouls) & 1) == animParity) { actor_animate(g, g->animDebt, speed); g->animDebt = 0; }
+  sprite_tick(g, dt, speed);
+}
+
+// ---------------------------------------------------------------- the characters' pictures (tools/build_sprites.mjs)
+// one sheet per animation: a row per direction (0 = facing the camera), a column per frame
+enum { SA_IDLE, SA_MOVE, SA_ATTACK, SA_HIT, SA_DEATH, SA_COUNT };
+typedef struct { int frames; float secs; int loop; } SprAnim;
+typedef struct { sprite_t *sheet[SA_COUNT]; SprAnim anim[SA_COUNT]; int w, h, ay; } SprChar;
+static SprChar sprHero, sprGhoul;
+static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta) {
+  const SprAnim *m = meta;
+  c->w = w; c->h = h; c->ay = ay;
+  for (int i = 0; i < SA_COUNT; i++) { char f[48]; snprintf(f, sizeof f, "rom:/spr_%s_%d.sprite", name, i); c->sheet[i] = sprite_load(f); c->anim[i] = m[i]; }
+}
+// which picture an actor shows now
+static void spr_pick(const SprChar *c, const Actor *a, float atkFrac, int *anim, int *frame) {
+  int an; float k;
+  switch (a->state) {
+    case ST_ATTACK: an = SA_ATTACK; k = atkFrac >= 0 ? atkFrac : a->stateTime / c->anim[SA_ATTACK].secs; break;
+    case ST_HIT: an = SA_HIT; k = a->stateTime / c->anim[SA_HIT].secs; break;
+    case ST_DEAD: case ST_GONE: an = SA_DEATH; k = a->stateTime / c->anim[SA_DEATH].secs; break;
+    default: an = a->spd > 0.05f ? SA_MOVE : SA_IDLE; k = fmodf(a->sprT / c->anim[an].secs, 1.0f);
+  }
+  int n = c->anim[an].frames, f = (int)(k * n);
+  *anim = an; *frame = f < 0 ? 0 : f >= n ? n - 1 : f;
+}
+static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, const Actor *a, float atkFrac, float scaleMul, color_t tint) {
+  T3DVec3 p0, p1;
+  float y = a->lift - (a->state == ST_GONE ? clampf(a->stateTime * 0.4f, 0, 2.0f) * 0.3f : 0);
+  t3d_viewport_calc_viewspace_pos(vp, &p0, &(T3DVec3){{a->x * U, y * U, a->z * U}});
+  t3d_viewport_calc_viewspace_pos(vp, &p1, &(T3DVec3){{a->x * U, (y + 1) * U, a->z * U}});
+  float sc = (p0.v[1] - p1.v[1]) / (SPR_PPM * cosf(CAM_PITCH)) * scaleMul;   // the picture's pixels per metre -> the screen's here
+  if (sc <= 0.05f) return;
+  int anim, frame; spr_pick(c, a, atkFrac, &anim, &frame);
+  int dir = ((int)lroundf(wrap_angle(a->rot - CAM_YAW) / (T3D_PI / 4)) + 8) & 7;
+  // fog as the 3D gets it: by the distance from the camera
+  float dx = a->x * U - cam->v[0], dy = y * U - cam->v[1], dz = a->z * U - cam->v[2];
+  float fog = clampf((sqrtf(dx * dx + dy * dy + dz * dz) / U - 7.0f) / 8.0f, 0, 1);
+  rdpq_set_prim_color(RGBA32(tint.r * (1 - fog), tint.g * (1 - fog), tint.b * (1 - fog), 255));
+  rdpq_set_env_color(RGBA32(14 * fog, 15 * fog, 24 * fog, 255));
+  // in front of or behind the world: the whole picture at the depth of its feet, a little toward the camera
+  float z = (p0.v[2] + 1) * 0.5f - SPR_Z_BIAS;
+  rdpq_mode_zoverride(true, clampf(z, 0, 1), 0);
+  rdpq_sprite_blit(c->sheet[anim], p0.v[0] - c->w * 0.5f * sc, p0.v[1] - c->ay * sc, &(rdpq_blitparms_t){
+    .s0 = frame * c->w, .t0 = dir * c->h, .width = c->w, .height = c->h, .scale_x = sc, .scale_y = sc });
 }
 
 // keep everybody from standing inside each other
@@ -1332,7 +1389,6 @@ int main(void) {
   areas[AREA_TOWN].model = t3d_model_load("rom:/town.t3dm");
   areas[AREA_GRAVEYARD].model = t3d_model_load("rom:/graveyard.t3dm");
   T3DModel *mHero = t3d_model_load("rom:/hero.t3dm");
-  T3DModel *mGhoul = t3d_model_load("rom:/ghoul.t3dm");
   T3DModel *mShadow = t3d_model_load("rom:/shadow.t3dm");
   T3DModel *mGold = t3d_model_load("rom:/gold.t3dm");
   T3DModel *mPotion = t3d_model_load("rom:/potion.t3dm");
@@ -1353,12 +1409,11 @@ int main(void) {
   hero_weapon_init(mHero);
   for (int i = 0; i < MAX_GHOULS; i++) {
     actor_alloc(&ghouls[i]);
-    rig_init(&ghouls[i].rig, mGhoul, "Walk_Loop", NULL, "Punch_Cross", "Hit_Head");
   }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
 
-  rspq_block_begin(); t3d_model_draw_skinned(mHero, &hero.rig.skel); rspq_block_t *dplHero = rspq_block_end();
-  rspq_block_begin(); t3d_model_draw_skinned(mGhoul, &ghouls[0].rig.skel); rspq_block_t *dplGhoul = rspq_block_end();
+  spr_load(&sprHero, "hero", SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim);
+  spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim);
   rspq_block_begin(); t3d_model_draw(mShadow); rspq_block_t *dplShadow = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mGold); rspq_block_t *dplGold = rspq_block_end();
   rspq_block_begin(); t3d_model_draw(mPotion); rspq_block_t *dplPotion = rspq_block_end();
@@ -1718,41 +1773,6 @@ int main(void) {
 #ifdef HERO_NOPOINT
     t3d_light_set_count(1);
 #endif
-    rdpq_set_prim_color(hero.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(255, 255, 255, 255));
-    t3d_skeleton_use(&hero.rig.skel);
-    t3d_matrix_push(&hero.mat[fb]);
-    rspq_block_run(dplHero);
-#ifdef NO_WEAPON
-    if (0) {
-#else
-    if (heroAtkKind < FAMILY_COUNT) {                    // the weapon worn, in the right hand
-#endif
-      const T3DSkeleton *sk = &hero.rig.skel;
-      t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + HERO_HAND_BONE]);
-      t3d_matrix_push(&weaponHold[heroAtkKind]);
-      rdpq_set_prim_color(hero.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(255, 255, 255, 255));
-      gear_draw(icon_id(&P.equip[SLOT_WEAPON]));
-      t3d_matrix_pop(2);
-    }
-    t3d_matrix_pop(1);
-
-    t3d_light_set_count(1);                              // ghouls: ambient and moonlight only
-    STAGE(2);                                            // the ghouls
-    for (int i = 0; i < ghoulCount; i++) {
-      Actor *g = &ghouls[i];
-      if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
-      if (!ON_SCREEN(g->x, g->z)) continue;
-#ifdef NO_GHOUL_DRAW
-      continue;   // test: the cost of drawing the ghouls
-#endif
-      // ghouls: pale, greenish dead skin
-      rdpq_set_prim_color(g->flash > 0 ? RGBA32(255, 90, 80, 255) : g->chill > 0 ? RGBA32(140, 190, 255, 255) : g->champion ? RGBA32(130, 150, 255, 255) : RGBA32(170, 200, 160, 255));
-      t3d_skeleton_use(&g->rig.skel);
-      t3d_matrix_push(&g->mat[fb]);
-      rspq_block_run(dplGhoul);
-      t3d_matrix_pop(1);
-    }
-
     t3d_light_set_count(1 + nl);
     STAGE(3);                                            // shadows
     // blob shadows (blended, drawn last)
@@ -1762,6 +1782,42 @@ int main(void) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
     }
+
+    // the characters: pictures standing in the 3D, nearest last
+    STAGE(2);
+    rdpq_sync_pipe();
+    rdpq_set_mode_standard();
+    rdpq_mode_alphacompare(1);
+    rdpq_mode_zbuf(true, true);
+    rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
+    {
+      Actor *order[MAX_GHOULS + 1]; float key[MAX_GHOULS + 1]; int n = 0;
+      float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        if (g->state == ST_GONE && g->stateTime > 5.0f) continue;
+        if (!ON_SCREEN(g->x, g->z)) continue;
+#ifdef NO_GHOUL_DRAW
+        continue;
+#endif
+        order[n] = g; key[n++] = g->x * fx + g->z * fz;
+      }
+      order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz;
+      for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
+        float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
+      }
+      for (int i = 0; i < n; i++) {
+        Actor *a = order[i];
+        if (a == &hero) {
+          float k = hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1;
+          spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
+        } else {
+          color_t t = a->flash > 0 ? RGBA32(255, 100, 90, 255) : a->chill > 0 ? RGBA32(150, 195, 255, 255) : a->champion ? RGBA32(150, 165, 255, 255) : RGBA32(205, 215, 200, 255);
+          spr_draw(&viewport, &camPos, &sprGhoul, a, -1, a->champion ? 1.15f : 1.0f, t);
+        }
+      }
+    }
+    rdpq_mode_zoverride(false, 0, 0);
 
     // the particles of skills, fires and portals: last of the 3D, since they do not write depth (then depth back on)
     STAGE(4);                                            // particles

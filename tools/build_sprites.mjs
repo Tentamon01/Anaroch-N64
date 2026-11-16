@@ -1,0 +1,336 @@
+// Pre-rendered characters (the PlayStation Diablo way): the engine's full-detail VRM characters, posed by the same
+// clips as the 3D version (tools/convert_char.mjs) and drawn by a small software renderer from the game's camera angle
+// in 8 directions. One sheet per character and animation: a row per direction (0 = facing the camera, then turning
+// the way the heading grows), a column per frame. 256 colours (CI8).
+//
+// usage: node tools/build_sprites.mjs <name> --model squire --anims Idle_Loop:8,Jog_Fwd_Loop:8,... [--weapon gear_w1_2]
+//        [--size 64x72] [--tint ghoul]
+// Writes assets/spr_<name>_<anim index>.png and src/spr_<name>.h (frame sizes, counts, durations, the anchor).
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import * as THREE from 'three';
+import { readGLB, accessor, imageBytes } from './glb.mjs';
+import { writePNG } from './iconlib.mjs';
+
+const ENGINE = 'G:/GitHub/Anaroch_Engine/Models';
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
+const outName = args[0];
+const modelName = opt('model', outName);
+const anims = opt('anims', 'Idle_Loop:8').split(',').map(s => { const [clip, n] = s.split(':'); return { clip, n: +n || 8 }; });
+const [FW, FH] = opt('size', '64x72').split('x').map(Number);
+const tint = opt('tint', '');
+const weaponName = opt('weapon', '');
+const DIRS = 8, SS = 4;
+const PPM = 36;                 // pixels per metre: the game's camera at its usual distance (8.5 m, 44 degrees, 240 lines)
+const ANCHOR_Y = FH - 14;       // the feet's pixel row (the frame's centre column)
+const CAM_PITCH = 0.90;         // as the game's camera
+
+const vrm = readGLB(`${ENGINE}/VRM/${modelName}.vrm`);
+const J = vrm.json;
+const humanBones = J.extensions.VRMC_vrm.humanoid.humanBones;
+
+// ---------------------------------------------------------------- rest skeleton
+const parentOf = new Array(J.nodes.length).fill(-1);
+J.nodes.forEach((n, i) => (n.children || []).forEach(c => (parentOf[c] = i)));
+const restLocal = J.nodes.map(n => {
+  const m = new THREE.Matrix4();
+  if (n.matrix) m.fromArray(n.matrix);
+  else m.compose(new THREE.Vector3(...(n.translation || [0, 0, 0])), new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(n.scale || [1, 1, 1])));
+  return m;
+});
+const restT = restLocal.map(m => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return { p, q, s }; });
+function worlds(locals) {
+  const w = new Array(J.nodes.length);
+  const get = i => w[i] || (w[i] = parentOf[i] < 0 ? locals[i].clone() : get(parentOf[i]).clone().multiply(locals[i]));
+  for (let i = 0; i < J.nodes.length; i++) get(i);
+  return w;
+}
+const restWorld = worlds(restLocal);
+const rotOf = m => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return q; };
+const hipsNode = humanBones.hips.node;
+const modelHipsY = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]).y;
+
+// ---------------------------------------------------------------- clips (as tools/convert_char.mjs)
+const VRM_PARENT = {
+  hips: null, spine: 'hips', chest: 'spine', upperChest: 'chest', neck: 'upperChest', head: 'neck',
+  leftUpperLeg: 'hips', leftLowerLeg: 'leftUpperLeg', leftFoot: 'leftLowerLeg', leftToes: 'leftFoot',
+  rightUpperLeg: 'hips', rightLowerLeg: 'rightUpperLeg', rightFoot: 'rightLowerLeg', rightToes: 'rightFoot',
+  leftShoulder: 'upperChest', leftUpperArm: 'leftShoulder', leftLowerArm: 'leftUpperArm', leftHand: 'leftLowerArm',
+  rightShoulder: 'upperChest', rightUpperArm: 'rightShoulder', rightLowerArm: 'rightUpperArm', rightHand: 'rightLowerArm',
+  leftEye: 'head', rightEye: 'head', jaw: 'head',
+};
+function sampleTrack(times, values, n, t, quat) {
+  if (t <= times[0]) return values.slice(0, n);
+  const last = times.length - 1;
+  if (t >= times[last]) return values.slice(last * n, last * n + n);
+  let k = 0; while (times[k + 1] < t) k++;
+  const f = (t - times[k]) / (times[k + 1] - times[k]);
+  if (quat) return new THREE.Quaternion().fromArray(values, k * 4).slerp(new THREE.Quaternion().fromArray(values, (k + 1) * 4), f).toArray();
+  return Array.from({ length: n }, (_, c) => values[k * n + c] * (1 - f) + values[(k + 1) * n + c] * f);
+}
+function loadClip(clipName) {
+  const va = readGLB(`${ENGINE}/animations/${clipName}.vrma`);
+  const VJ = va.json;
+  const vh = VJ.extensions.VRMC_vrm_animation.humanoid.humanBones;
+  const vParent = new Array(VJ.nodes.length).fill(-1);
+  VJ.nodes.forEach((n, i) => (n.children || []).forEach(c => (vParent[c] = i)));
+  const vLocal = VJ.nodes.map(n => new THREE.Matrix4().compose(new THREE.Vector3(...(n.translation || [0, 0, 0])), new THREE.Quaternion(...(n.rotation || [0, 0, 0, 1])), new THREE.Vector3(...(n.scale || [1, 1, 1]))));
+  const vWorld = []; const vw = i => vWorld[i] || (vWorld[i] = vParent[i] < 0 ? vLocal[i].clone() : vw(vParent[i]).clone().multiply(vLocal[i]));
+  const vNodeRole = new Map(Object.entries(vh).map(([r, b]) => [b.node, r]));
+  const vHipsParentWorld = vParent[vh.hips.node] < 0 ? new THREE.Matrix4() : vw(vParent[vh.hips.node]);
+  const vHipsY = new THREE.Vector3().setFromMatrixPosition(vw(vh.hips.node)).y;
+  const anim = VJ.animations[0];
+  const tracks = { rot: new Map(), pos: null };
+  let duration = 0;
+  for (const ch of anim.channels) {
+    const role = vNodeRole.get(ch.target.node); if (!role) continue;
+    const s = anim.samplers[ch.sampler];
+    const times = accessor(va, s.input).data, vals = accessor(va, s.output).data;
+    duration = Math.max(duration, times[times.length - 1]);
+    if (ch.target.path === 'rotation') {
+      let pr = VRM_PARENT[role]; while (pr && !vh[pr]) pr = VRM_PARENT[pr];
+      const pw = pr ? rotOf(vw(vh[pr].node)) : rotOf(vHipsParentWorld);
+      const invW = rotOf(vw(ch.target.node)).invert();
+      const out = new Float32Array(vals.length);
+      for (let k = 0; k < vals.length / 4; k++) out.set(new THREE.Quaternion().fromArray(vals, k * 4).premultiply(pw).multiply(invW).toArray(), k * 4);
+      tracks.rot.set(role, { times, vals: out });
+    } else if (ch.target.path === 'translation' && role === 'hips') {
+      const out = new Float32Array(vals.length), sc = modelHipsY / vHipsY;
+      for (let k = 0; k < vals.length / 3; k++) { const p = new THREE.Vector3().fromArray(vals, k * 3).applyMatrix4(vHipsParentWorld).multiplyScalar(sc); out.set([p.x, p.y, p.z], k * 3); }
+      tracks.pos = { times, vals: out };
+    }
+  }
+  return {
+    duration,
+    rotAt: (role, t) => { const tr = tracks.rot.get(role); return tr ? new THREE.Quaternion().fromArray(sampleTrack(tr.times, tr.vals, 4, t, true)) : null; },
+    hipsAt: t => tracks.pos ? new THREE.Vector3().fromArray(sampleTrack(tracks.pos.times, tracks.pos.vals, 3, t, false)) : null,
+  };
+}
+// the weapon attacks, from the original game's poses (the same table as tools/convert_char.mjs)
+const PERSON = {
+  sword: { ms: 540, kf: [[0, {}], [0.28, { rx: -2.5, rz: -0.35, lx: -0.6, cx: -0.12, cy: 0.38 }], [0.44, { rx: 0.45, rz: 0.35, lx: -0.3, cx: 0.28, cy: -0.42 }], [0.62, { rx: 0.9, rz: 0.25, cx: 0.2, cy: -0.3 }], [1, {}]] },
+  fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
+};
+const ease = k => k * k * (3 - 2 * k);
+function samplePose(kf, k) {
+  let i = 0; while (i < kf.length - 2 && k > kf[i + 1][0]) i++;
+  const a = kf[i], b = kf[i + 1], t = ease(Math.min(1, Math.max(0, (k - a[0]) / Math.max(1e-6, b[0] - a[0]))));
+  const o = {}; for (const key of ['rx', 'rz', 'lx', 'lz', 'cx', 'cy', 'dy', 'lg']) o[key] = (a[1][key] || 0) * (1 - t) + (b[1][key] || 0) * t;
+  return o;
+}
+const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+const qa = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+function poseClip(kind) {
+  const stance = loadClip('Sword_Idle');
+  const def = PERSON[kind], dur = def.ms / 1000;
+  return {
+    duration: dur,
+    rotAt: (role, t) => {
+      const P = samplePose(def.kf, t / dur);
+      const base = stance.rotAt(role, 0) || new THREE.Quaternion();
+      if (role === 'spine') return qa(AX, P.cx).multiply(qa(AY, -P.cy)).multiply(base);
+      if (role === 'rightUpperArm') return qa(AX, P.rx).multiply(qa(AZ, P.rz)).multiply(base);
+      if (role === 'leftUpperArm') return qa(AX, P.lx).multiply(qa(AZ, P.lz)).multiply(base);
+      if (role === 'leftUpperLeg') return qa(AX, -P.lg).multiply(base);
+      if (role === 'rightUpperLeg') return qa(AX, P.lg * 0.8).multiply(base);
+      if (role === 'leftLowerLeg' || role === 'rightLowerLeg') return qa(AX, P.lg * 0.6).multiply(base);
+      return base;
+    },
+    hipsAt: t => { const p = stance.hipsAt(0); if (p) p.y += samplePose(def.kf, t / dur).dy * modelHipsY; return p; },
+  };
+}
+// the whole skeleton's world matrices at time t of a clip (held in place: the game moves the character)
+function poseAt(c, t) {
+  const locals = restLocal.map(m => m.clone());
+  const restHipsWorld = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]);
+  for (const [role, b] of Object.entries(humanBones)) {
+    const node = b.node;
+    const qn = c.rotAt(role, t) || new THREE.Quaternion();
+    const pw = parentOf[node] < 0 ? new THREE.Quaternion() : rotOf(restWorld[parentOf[node]]);
+    const q = qn.clone().multiply(pw).premultiply(pw.clone().invert()).multiply(restT[node].q);
+    let p = restT[node].p;
+    const hp = role === 'hips' ? c.hipsAt(t) : null;
+    if (hp) { hp.x = restHipsWorld.x; hp.z = restHipsWorld.z; p = parentOf[node] < 0 ? hp : hp.applyMatrix4(restWorld[parentOf[node]].clone().invert()); }
+    locals[node] = new THREE.Matrix4().compose(p, q, restT[node].s);
+  }
+  return worlds(locals);
+}
+
+// ---------------------------------------------------------------- the mesh, its textures
+function decodeImage(bytes, size) {
+  const raw = path.resolve('out', `_spr_tex.png`);
+  fs.writeFileSync(raw, bytes);
+  const px = execFileSync('magick', [raw, '-resize', `${size}x${size}!`, '-depth', '8', 'rgba:-'], { maxBuffer: 64 << 20 });
+  fs.unlinkSync(raw);
+  return { w: size, h: size, px };
+}
+const skin = J.skins[0];
+const ibm = accessor(vrm, skin.inverseBindMatrices).data;
+const ibms = skin.joints.map((_, k) => new THREE.Matrix4().fromArray(ibm.subarray(k * 16, k * 16 + 16)));
+const texCache = new Map();
+const prims = [];
+for (const m of J.meshes) for (const p of m.primitives) {
+  const mat = J.materials[p.material] || {};
+  const pbr = mat.pbrMetallicRoughness || {};
+  let tex = null;
+  if (pbr.baseColorTexture) {
+    const src = J.textures[pbr.baseColorTexture.index].source;
+    if (!texCache.has(src)) texCache.set(src, decodeImage(imageBytes(vrm, src), 1024));
+    tex = texCache.get(src);
+  }
+  prims.push({
+    pos: accessor(vrm, p.attributes.POSITION).data, nrm: accessor(vrm, p.attributes.NORMAL).data,
+    uv: p.attributes.TEXCOORD_0 !== undefined ? accessor(vrm, p.attributes.TEXCOORD_0).data : null,
+    joints: accessor(vrm, p.attributes.JOINTS_0, true).data, weights: accessor(vrm, p.attributes.WEIGHTS_0).data,
+    idx: accessor(vrm, p.indices, true).data, tex, factor: pbr.baseColorFactor || [1, 1, 1, 1],
+  });
+}
+// a weapon in the right hand (as tools/convert_char.mjs --hand places it)
+let weapon = null;
+if (weaponName) {
+  const wg = readGLB(`assets/${weaponName}.glb`);
+  const grip = { gear_w0: -0.06, gear_w1: -0.085 }[weaponName.replace(/_\d+$/, '')] || 0;
+  const tris = [];
+  for (const p of wg.json.meshes[0].primitives) {
+    const P = accessor(wg, p.attributes.POSITION).data, N = accessor(wg, p.attributes.NORMAL).data, C = accessor(wg, p.attributes.COLOR_0).data;
+    const I = accessor(wg, p.indices, true).data;
+    const shine = wg.json.materials[p.material].name === 'gear_shine';
+    tris.push({ P: P.map((v, i) => i % 3 === 0 ? v - grip : v), N, C, I, shine });
+  }
+  const hand = humanBones.rightHand.node, lower = humanBones.rightLowerArm.node;
+  const hp = new THREE.Vector3().setFromMatrixPosition(restWorld[hand]), lp = new THREE.Vector3().setFromMatrixPosition(restWorld[lower]);
+  const palm = hp.clone().add(hp.clone().sub(lp).normalize().multiplyScalar(0.07)).add(new THREE.Vector3(0, -0.02, 0));
+  const handDir = hp.clone().sub(lp).setY(0).normalize();
+  const tilt = 68 * Math.PI / 180;
+  const blade = new THREE.Vector3(0, 0, 1).multiplyScalar(Math.cos(tilt)).add(handDir.clone().multiplyScalar(Math.sin(tilt))).normalize();
+  const edge = new THREE.Vector3(0, 1, 0), flat = new THREE.Vector3().crossVectors(edge, blade);
+  const weaponRest = new THREE.Matrix4().makeBasis(blade, flat, edge).setPosition(palm);
+  weapon = { parts: tris, hand, local: restWorld[hand].clone().invert().multiply(weaponRest) };
+}
+
+// ---------------------------------------------------------------- the renderer
+// the camera: the game's pitch, looking north (-Z) at the character; the model turned by the direction
+const camF = new THREE.Vector3(0, -Math.sin(CAM_PITCH), -Math.cos(CAM_PITCH));
+const camR = new THREE.Vector3(1, 0, 0);
+const camU = new THREE.Vector3().crossVectors(camR, camF);   // (up the screen)
+const LIGHT = new THREE.Vector3(-0.55, 0.85, 0.45).normalize();       // the key light, up and to the left of the screen
+const RIM = new THREE.Vector3(0.6, 0.3, -0.75).normalize();
+const W = FW * SS, H = FH * SS;
+const col = new Float32Array(W * H * 3), dep = new Float32Array(W * H), cov = new Uint8Array(W * H);
+const TINT = tint === 'ghoul' ? c => { const g = (c[0] + c[1] + c[2]) / 3; return [g * 0.55 + c[0] * 0.25, g * 0.75 + c[1] * 0.2, g * 0.55 + c[2] * 0.2]; } : c => c;
+
+function sample(t, u, v) {
+  const x = ((Math.floor(u * t.w) % t.w) + t.w) % t.w, y = ((Math.floor(v * t.h) % t.h) + t.h) % t.h, o = (y * t.w + x) * 4;
+  return [t.px[o] / 255, t.px[o + 1] / 255, t.px[o + 2] / 255];
+}
+const srgbToLin = c => Math.pow(c, 2.2), linToSrgb = c => Math.pow(Math.max(0, Math.min(1, c)), 1 / 2.2);
+function shade(albedo, n, shine = false) {
+  const d = Math.max(0, n.dot(LIGHT)), r = Math.max(0, n.dot(RIM));
+  const k = 0.32 + 0.95 * d + (shine ? 0.9 * Math.pow(d, 12) : 0);
+  return albedo.map(a => a * k + 0.22 * Math.pow(r, 2) * (0.6 + a));
+}
+// one triangle: screen-space vertices {x, y, z} plus per-vertex attributes interpolated linearly (orthographic)
+function raster(v, attr, frag) {
+  const [a, b, c] = v;
+  const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  if (Math.abs(area) < 1e-9) return;
+  const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x))), x1 = Math.min(W - 1, Math.ceil(Math.max(a.x, b.x, c.x)));
+  const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y))), y1 = Math.min(H - 1, Math.ceil(Math.max(a.y, b.y, c.y)));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const px = x + 0.5, py = y + 0.5;
+    const w0 = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) / area;
+    const w1 = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) / area;
+    const w2 = 1 - w0 - w1;
+    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+    const z = a.z * w0 + b.z * w1 + c.z * w2, o = y * W + x;
+    if (cov[o] && z >= dep[o]) continue;
+    const rgb = frag(w0, w1, w2);
+    dep[o] = z; cov[o] = 1; col[o * 3] = rgb[0]; col[o * 3 + 1] = rgb[1]; col[o * 3 + 2] = rgb[2];
+  }
+}
+const toScreen = p => ({ x: FW * SS / 2 + p.dot(camR) * PPM * SS, y: ANCHOR_Y * SS - p.dot(camU) * PPM * SS, z: p.dot(camF) });
+
+function renderFrame(world, yaw, out, ox, oy, outW) {
+  col.fill(0); cov.fill(0);
+  const turn = new THREE.Matrix4().makeRotationY(yaw);
+  const turnN = new THREE.Matrix3().setFromMatrix4(turn);
+  const jm = skin.joints.map((node, k) => turn.clone().multiply(world[node]).multiply(ibms[k]));
+  const jn = jm.map(m => new THREE.Matrix3().setFromMatrix4(m));
+  const tp = new THREE.Vector3(), tn = new THREE.Vector3();
+  for (const pr of prims) {
+    const nv = pr.pos.length / 3, sp = new Array(nv), sn = new Array(nv);
+    for (let i = 0; i < nv; i++) {
+      const p = new THREE.Vector3(), n = new THREE.Vector3();
+      for (let k = 0; k < 4; k++) {
+        const wgt = pr.weights[i * 4 + k]; if (wgt <= 0) continue;
+        const j = pr.joints[i * 4 + k];
+        tp.fromArray(pr.pos, i * 3).applyMatrix4(jm[j]); p.addScaledVector(tp, wgt);
+        tn.fromArray(pr.nrm, i * 3).applyMatrix3(jn[j]); n.addScaledVector(tn, wgt);
+      }
+      sp[i] = toScreen(p); sn[i] = n.normalize();
+    }
+    for (let t = 0; t < pr.idx.length; t += 3) {
+      const ia = pr.idx[t], ib = pr.idx[t + 1], ic = pr.idx[t + 2];
+      raster([sp[ia], sp[ib], sp[ic]], null, (w0, w1, w2) => {
+        let alb;
+        if (pr.tex && pr.uv) alb = sample(pr.tex, pr.uv[ia * 2] * w0 + pr.uv[ib * 2] * w1 + pr.uv[ic * 2] * w2, pr.uv[ia * 2 + 1] * w0 + pr.uv[ib * 2 + 1] * w1 + pr.uv[ic * 2 + 1] * w2).map(srgbToLin);
+        else alb = [1, 1, 1];
+        alb = TINT(alb.map((v, c) => v * pr.factor[c]));
+        const n = new THREE.Vector3().addScaledVector(sn[ia], w0).addScaledVector(sn[ib], w1).addScaledVector(sn[ic], w2).normalize();
+        return shade(alb, n);
+      });
+    }
+  }
+  if (weapon) {
+    const m = turn.clone().multiply(world[weapon.hand]).multiply(weapon.local), mn = new THREE.Matrix3().setFromMatrix4(m);
+    for (const pt of weapon.parts) {
+      const nv = pt.P.length / 3, sp = [], sn = [];
+      for (let i = 0; i < nv; i++) { sp.push(toScreen(new THREE.Vector3().fromArray(pt.P, i * 3).applyMatrix4(m))); sn.push(new THREE.Vector3().fromArray(pt.N, i * 3).applyMatrix3(mn).normalize()); }
+      for (let t = 0; t < pt.I.length; t += 3) {
+        const ia = pt.I[t], ib = pt.I[t + 1], ic = pt.I[t + 2];
+        raster([sp[ia], sp[ib], sp[ic]], null, (w0, w1, w2) => {
+          const alb = [0, 1, 2].map(c => (pt.C[ia * 4 + c] * w0 + pt.C[ib * 4 + c] * w1 + pt.C[ic * 4 + c] * w2) * (pt.shine ? 0.75 : 1));
+          const n = new THREE.Vector3().addScaledVector(sn[ia], w0).addScaledVector(sn[ib], w1).addScaledVector(sn[ic], w2).normalize();
+          return shade(alb, n, pt.shine);
+        });
+      }
+    }
+  }
+  // down to the frame: covered where at least half the samples are, the average of those samples
+  for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
+    let n = 0, r = 0, g = 0, b = 0;
+    for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) { const o = (y * SS + sy) * W + x * SS + sx; if (cov[o]) { n++; r += col[o * 3]; g += col[o * 3 + 1]; b += col[o * 3 + 2]; } }
+    const o = ((oy + y) * outW + ox + x) * 4;
+    if (n * 2 >= SS * SS) out.set([linToSrgb(r / n) * 255, linToSrgb(g / n) * 255, linToSrgb(b / n) * 255, 255].map(Math.round), o);
+  }
+}
+
+// ---------------------------------------------------------------- the sheets
+let h = `// Generated by tools/build_sprites.mjs. Do not edit.\n#pragma once\n`;
+h += `#define SPR_${outName.toUpperCase()}_W ${FW}\n#define SPR_${outName.toUpperCase()}_H ${FH}\n#define SPR_${outName.toUpperCase()}_ANCHOR_Y ${ANCHOR_Y}\n`;
+h += `#define SPR_PPM ${PPM}\n#define SPR_DIRS ${DIRS}\n`;
+const meta = [];
+let bytes = 0;
+anims.forEach((a, ai) => {
+  const clip = a.clip.startsWith('Atk_') ? poseClip(a.clip.slice(4)) : loadClip(a.clip);
+  const loop = /_Loop$/.test(a.clip);
+  const sw = FW * a.n, shh = FH * DIRS, sheet = new Uint8Array(sw * shh * 4);
+  for (let f = 0; f < a.n; f++) {
+    const t = loop ? f / a.n * clip.duration : f / (a.n - 1) * clip.duration;
+    const world = poseAt(clip, t);
+    for (let d = 0; d < DIRS; d++) renderFrame(world, d * Math.PI * 2 / DIRS, sheet, f * FW, d * FH, sw);
+  }
+  const file = `spr_${outName}_${ai}.png`;
+  writePNG(path.resolve('out', '_spr.png'), sw, shh, sheet);
+  execFileSync('magick', [path.resolve('out', '_spr.png'), '-dither', 'None', '-colors', '255', `PNG8:${path.resolve('assets', file)}`]);
+  fs.unlinkSync(path.resolve('out', '_spr.png'));
+  meta.push(`{${a.n}, ${clip.duration.toFixed(3)}f, ${loop ? 1 : 0}}`);
+  bytes += sw * shh;
+  console.log(`  ${file}: ${a.clip}, ${a.n} frames x ${DIRS} directions (${sw}x${shh}), ${clip.duration.toFixed(2)} s`);
+});
+h += `// per animation: frames, seconds, loops\nstatic const struct { int frames; float secs; int loop; } spr_${outName}_anim[${anims.length}] = {${meta.join(', ')}};\n`;
+h += `#define SPR_${outName.toUpperCase()}_ANIMS ${anims.length}\n`;
+fs.writeFileSync(`src/spr_${outName}.h`, h);
+console.log(`wrote src/spr_${outName}.h; about ${Math.round(bytes / 1024)} KB of pixels`);

@@ -17,6 +17,9 @@ if [ "$1" = "assets" ]; then
   node tools/build_icons.mjs
   node tools/build_gear_models.mjs
   python tools/build_skill_icons.py
+  # the characters' pictures (8 directions, every animation): the sprite version draws these instead of the 3D models
+  node tools/build_sprites.mjs hero --model squire --anims Idle_Loop:6,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:3,Death01:8 --weapon gear_w1_3
+  node tools/build_sprites.mjs ghoul --model beggar --size 56x72 --tint ghoul --anims Idle_Loop:6,Walk_Loop:8,Punch_Cross:6,Hit_Head:3,Death01:8
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
 exec /c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain; cd '$(pwd)' && make -j8"

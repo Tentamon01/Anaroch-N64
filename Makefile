@@ -75,6 +75,12 @@ filesystem/gear_%.sprite: assets/gear_%.png
 	@echo "    [GEAR] $@"
 	$(N64_BINDIR)/mksprite -f I8 -o $(dir $@) "$<"
 
+# the characters' pictures (tools/build_sprites.mjs): 256 colours, sheets of frames
+filesystem/spr_%.sprite: assets/spr_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [CHARACTER] $@"
+	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
+
 filesystem/fx_%.sprite: assets/fx_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [FX] $@"
