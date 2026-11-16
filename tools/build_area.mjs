@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { GLBWriter, f3dMaterial } from './glb.mjs';
 import { writeArea, areaMaterials } from './meshlib.mjs';
 
-const W = 32, H = 32, CHUNK = 8;
+const W = 72, H = 72, CHUNK = 8;   // (the town's field: big, drawn only near the hero)
 const grid = new Uint8Array(W * H); // 1 = blocked
 const block = (cx, cz) => { if (cx >= 0 && cz >= 0 && cx < W && cz < H) grid[cz * W + cx] = 1; };
 const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] === 1;
@@ -40,8 +40,8 @@ function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
 function norm(a) { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }
 /** Flat-shaded polygon (convex, counter-clockwise seen from outside). cols: one colour or one per vertex. */
-function poly(m, pts, cols) {
-  const n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
+function poly(m, pts, cols, up = false) {   // up: a ground tile, its normal straight up (so shared corners bake alike)
+  const n = up ? [0, 1, 0] : norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
   const base = m.pos.length / 3;
   pts.forEach((p, i) => {
     m.pos.push(...p); m.nrm.push(...n);
@@ -86,12 +86,20 @@ const STONE = hex(0x77736c), STONE_DARK = hex(0x55524e), STONE_PALE = hex(0x9a95
 const IRON = hex(0x2c2a2a), ROOF = hex(0x3d3f46), FIRE = hex(0xffb040), BONE = hex(0xd8d0bc), DOOR = hex(0x1a1512);
 
 // ---------- layout ----------
-const isPath = (cx, cz) => (Math.abs(cx - 15.5) <= 1 && cz >= 8 && cz <= 18) || (cz >= 17 && cz <= 18 && cx >= 2 && cx <= 31);
+// A large walled graveyard, the town's field: the town lies east, so the gate is in the middle of the east wall. A main road
+// runs west from it across the whole field; two roads cross it north to south, each ending at a crypt in the north; the
+// rest is plots of graves in rows, dead trees, rocks and bones. Braziers light the roads and the crypts' doors.
+const MID = H / 2;
+const ROADS = [                                        // [x0, z0, x1, z1] cells, inclusive
+  [3, MID - 1, W - 1, MID],                            // the main road, west from the gate
+  [22, 10, 23, H - 6], [52, 10, 53, H - 6],            // the two crossing roads, north to the crypts
+];
+const isPath = (cx, cz) => ROADS.some(([x0, z0, x1, z1]) => cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1);
 const lights = [];
 const spawns = [];
 
-// perimeter wall with an east gate (cells z 16..19 open): the town of Stormreach lies east, its west gate leads here
-const GATE = [16, 17, 18, 19];
+// perimeter wall with an east gate (four cells in the middle open): the town of Stormreach lies east, its west gate leads here
+const GATE = [MID - 2, MID - 1, MID, MID + 1];
 for (let i = 0; i < W; i++) { block(i, 0); block(0, i); block(i, H - 1); if (!GATE.includes(i)) block(W - 1, i); }
 function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at chunk borders
   const len = Math.hypot(x1 - x0, z1 - z0); const steps = Math.ceil(len / 4);
@@ -104,8 +112,7 @@ function wallRun(x0, z0, x1, z1) { // along x or z, in world metres; split at ch
     if (along === 'x') box(mx, 0, mz, l, 1.7, 0.7, tone, { top: MOSS });
     else box(mx, 0, mz, 0.7, 1.7, l, tone, { top: MOSS });
   }
-  // pillars every 4 m
-  const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 4);
+  const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 4);      // pillars every 4 m
   for (let i = 0; i <= n; i++) {
     const px = x0 + (x1 - x0) * (i / n), pz = z0 + (z1 - z0) * (i / n);
     box(px, 0, pz, 0.95, 2.1, 0.95, STONE_DARK, { top: STONE_PALE });
@@ -116,60 +123,77 @@ MAT = 'stonewall';
 const E = W / 2 - 0.5;
 wallRun(-E, -E, E, -E); wallRun(-E, -E, -E, E); wallRun(-E, E, E, E);
 wallRun(E, -E, E, wz(GATE[0]) - 0.5); wallRun(E, wz(GATE[3]) + 1.5, E, E);
-// gate posts
 for (const gz of [wz(GATE[0]) - 0.1, wz(GATE[3]) + 1.1]) { box(E, 0, gz, 1.1, 2.8, 1.1, STONE, { top: STONE_PALE }); box(E, 2.8, gz, 0.8, 0.5, 0.8, STONE_DARK); }
 
-// crypt (cells 12..19, 2..7)
-for (let cz = 2; cz <= 7; cz++) for (let cx = 12; cx <= 19; cx++) block(cx, cz);
-{
-  const x = 0, z = wz(5);
+// a brazier with its fire (a point light)
+function brazier(cx, cz) {
+  if (blocked(cx, cz)) return;
+  block(cx, cz);
+  const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
+  MAT = 'plain';
+  prism(x, 0, z, 0.3, 0.22, 0.25, 6, STONE_DARK);
+  prism(x, 0.25, z, 0.1, 0.1, 0.75, 6, IRON, { ao: 0.9 });
+  prism(x, 1.0, z, 0.18, 0.38, 0.22, 8, IRON, { ao: 1.4 });
+  EMIT = true;
+  prism(x, 1.18, z, 0.3, 0.0, 0.55, 5, FIRE, { ao: 1.5, cap: false });
+  prism(x + 0.06, 1.18, z - 0.04, 0.18, 0.0, 0.8, 4, hex(0xffe080), { ao: 1.3, cap: false });
+  EMIT = false;
+  lights.push([x, 1.6, z]);
+}
+
+// a crypt whose door faces south, centred on cell (ccx, ccz) (8 x 6 cells)
+function crypt(ccx, ccz) {
+  for (let cz = ccz - 3; cz <= ccz + 2; cz++) for (let cx = ccx - 4; cx <= ccx + 3; cx++) block(cx, cz);
+  const x = wx(ccx), z = wz(ccz);
+  MAT = 'stonewall';
   box(x, 0, z, 8.4, 0.35, 6.4, STONE_DARK, { top: STONE });
   box(x, 0.35, z, 7.6, 2.9, 5.6, STONE, { top: STONE_PALE });
-  // gabled roof along z
   MAT = 'slate';
   const m = chunkAt(x, z), y0 = 3.25, y1 = 5.0, hx = 4.1, hz = 3.1;
-  const R = pts => pts.map(([px, py, pz]) => [x + px, py, z + pz]); // roof corners are relative to the crypt centre
+  const R = pts => pts.map(([px, py, pz]) => [x + px, py, z + pz]);
   poly(m, R([[-hx, y0, -hz], [-hx, y0, hz], [0, y1, hz], [0, y1, -hz]]), [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
   poly(m, R([[hx, y0, hz], [hx, y0, -hz], [0, y1, -hz], [0, y1, hz]]), [ROOF, ROOF, mul(ROOF, 1.25), mul(ROOF, 1.25)]);
   MAT = 'stonewall';
   poly(m, R([[-hx, y0, hz], [hx, y0, hz], [0, y1, hz]]), STONE);
   poly(m, R([[hx, y0, -hz], [-hx, y0, -hz], [0, y1, -hz]]), STONE_DARK);
-  // door, columns and steps on the south face
   const fz = z + 2.8;
-  MAT = 'planks'; poly(m, [[-0.9, 0.35, fz + 0.02], [0.9, 0.35, fz + 0.02], [0.9, 2.4, fz + 0.02], [-0.9, 2.4, fz + 0.02]], DOOR); MAT = 'stonewall';
-  for (const cx of [-1.6, 1.6]) prism(cx, 0.35, fz + 0.35, 0.28, 0.24, 2.9, 6, STONE_PALE);
-  box(0, 0, fz + 0.9, 3.2, 0.2, 0.8, STONE_DARK, { top: STONE });
-  // skull above the door
-  MAT = 'plain'; box(0, 2.65, fz + 0.06, 0.45, 0.4, 0.12, BONE); MAT = 'stonewall';
+  MAT = 'planks'; poly(chunkAt(x, fz), [[x - 0.9, 0.35, fz + 0.02], [x + 0.9, 0.35, fz + 0.02], [x + 0.9, 2.4, fz + 0.02], [x - 0.9, 2.4, fz + 0.02]], DOOR); MAT = 'stonewall';
+  for (const dx of [-1.6, 1.6]) prism(x + dx, 0.35, fz + 0.35, 0.28, 0.24, 2.9, 6, STONE_PALE);
+  box(x, 0, fz + 0.9, 3.2, 0.2, 0.8, STONE_DARK, { top: STONE });
+  MAT = 'plain'; box(x, 2.65, fz + 0.06, 0.45, 0.4, 0.12, BONE); MAT = 'stonewall';
+  brazier(ccx - 3, ccz + 4); brazier(ccx + 2, ccz + 4);
 }
+crypt(23, 5); crypt(53, 5);
 
-// graves along the rows
-const graveRows = [11, 14, 21, 24, 27];
-const graveCols = [3, 5, 7, 9, 11, 20, 22, 24, 26, 28];
-for (const cz of graveRows) for (const cx of graveCols) {
-  if (rnd() < 0.22) continue;
+// plots of graves in rows (a row every 3 cells, a grave every 2), around the roads
+function grave(cx, cz) {
+  if (blocked(cx, cz) || isPath(cx, cz) || isPath(cx, cz + 1)) return;
   block(cx, cz);
   const x = wx(cx) + 0.5 + (rnd() - 0.5) * 0.2, z = wz(cz) + 0.5, ry = (rnd() - 0.5) * 0.35;
   const tone = mix(STONE_DARK, STONE_PALE, rnd() * 0.8);
   const kind = rnd();
-  if (kind < 0.5) { // headstone with a rounded-ish top
-    box(x, 0, z, 0.62, 0.75, 0.16, tone, { ry });
-    box(x, 0.75, z, 0.44, 0.12, 0.16, tone, { ry });
-  } else if (kind < 0.8) { // cross
-    box(x, 0, z, 0.16, 1.05, 0.16, tone, { ry });
-    box(x, 0.62, z, 0.62, 0.15, 0.15, tone, { ry });
-    box(x, 0, z, 0.4, 0.15, 0.4, mul(tone, 0.85), { ry });
-  } else { // obelisk
-    box(x, 0, z, 0.5, 0.25, 0.5, STONE_DARK);
-    prism(x, 0.25, z, 0.22, 0.08, 1.35, 4, tone);
-  }
-  // grave mound in front (walkable)
+  MAT = 'stonewall';
+  if (kind < 0.5) { box(x, 0, z, 0.62, 0.75, 0.16, tone, { ry }); box(x, 0.75, z, 0.44, 0.12, 0.16, tone, { ry }); }
+  else if (kind < 0.8) { box(x, 0, z, 0.16, 1.05, 0.16, tone, { ry }); box(x, 0.62, z, 0.62, 0.15, 0.15, tone, { ry }); box(x, 0, z, 0.4, 0.15, 0.4, mul(tone, 0.85), { ry }); }
+  else { box(x, 0, z, 0.5, 0.25, 0.5, STONE_DARK); prism(x, 0.25, z, 0.22, 0.08, 1.35, 4, tone); }
   if (rnd() < 0.7) { MAT = 'mud'; box(x, 0, z + 0.85, 0.7, 0.12, 1.2, mix(DIRT_DARK, DIRT, rnd() * 0.5), { ry, top: mix(DIRT, MOSS, 0.3) }); MAT = 'stonewall'; }
 }
+const PLOTS = [[5, 12, 19, 31], [27, 12, 48, 31], [57, 12, 68, 31], [5, 40, 19, 66], [27, 40, 48, 66], [57, 40, 68, 66]];
+for (const [x0, z0, x1, z1] of PLOTS) {
+  for (let cz = z0; cz <= z1; cz += 3) for (let cx = x0; cx <= x1; cx += 2) if (rnd() > 0.2) grave(cx, cz);
+}
 
-// dead trees
+// braziers along the roads
+for (let cx = 8; cx < W - 6; cx += 10) { brazier(cx, MID - 2); brazier(cx + 5, MID + 1); }
+for (const rx of [21, 54]) for (let cz = 14; cz < H - 8; cz += 12) if (Math.abs(cz - MID) > 3) brazier(rx, cz);
+
+// dead trees: scattered, thicker towards the walls
 MAT = 'bark';
-for (const [cx, cz] of [[4, 4], [27, 4], [3, 19], [28, 15], [6, 29], [25, 29], [9, 8], [23, 9]]) {
+for (let i = 0; i < 70; i++) {
+  const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4));
+  const edge = Math.min(cx, cz, W - 1 - cx, H - 1 - cz);
+  if (edge > 8 && rnd() < 0.6) continue;
+  if (blocked(cx, cz) || isPath(cx, cz) || isPath(cx + 1, cz) || isPath(cx - 1, cz)) continue;
   block(cx, cz);
   const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
   prism(x, 0, z, 0.32, 0.16, 2.6, 6, BARK, { tilt: [0.15, -0.1] });
@@ -178,28 +202,11 @@ for (const [cx, cz] of [[4, 4], [27, 4], [3, 19], [28, 15], [6, 29], [25, 29], [
     const a = rnd() * Math.PI * 2, y = 1.4 + rnd() * 1.1, l = 0.8 + rnd() * 0.9;
     prism(x + 0.1, y, z - 0.05, 0.09, 0.02, l, 4, BARK, { tilt: [Math.cos(a) * l * 0.8, Math.sin(a) * l * 0.8], cap: false, ao: 0.85 });
   }
-  // roots
   for (let r = 0; r < 3; r++) { const a = rnd() * 6.28; box(x + Math.cos(a) * 0.35, 0, z + Math.sin(a) * 0.35, 0.5, 0.12, 0.14, BARK, { ry: -a }); }
 }
 
-// braziers with fire: point lights
-MAT = 'plain';
-for (const [cx, cz] of [[11, 9], [20, 9], [12, 30], [19, 30], [3, 17], [29, 14], [29, 21]]) {
-  block(cx, cz);
-  const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
-  prism(x, 0, z, 0.3, 0.22, 0.25, 6, STONE_DARK);
-  prism(x, 0.25, z, 0.1, 0.1, 0.75, 6, IRON, { ao: 0.9 });
-  prism(x, 1.0, z, 0.18, 0.38, 0.22, 8, IRON, { ao: 1.4 });
-  EMIT = true;
-  // flames: crossed pyramids, bright (vertex colours above lighting)
-  prism(x, 1.18, z, 0.3, 0.0, 0.55, 5, FIRE, { ao: 1.5, cap: false });
-  prism(x + 0.06, 1.18, z - 0.04, 0.18, 0.0, 0.8, 4, hex(0xffe080), { ao: 1.3, cap: false });
-  EMIT = false;
-  lights.push([x, 1.6, z]);
-}
-
 // bones and rocks scattered on free ground
-for (let i = 0; i < 70; i++) {
+for (let i = 0; i < 160; i++) {                       // (a few: each is triangles the RSP has to draw)
   const cx = 1 + Math.floor(rnd() * (W - 2)), cz = 1 + Math.floor(rnd() * (H - 2));
   if (blocked(cx, cz) || isPath(cx, cz)) continue;
   const x = wx(cx) + rnd(), z = wz(cz) + rnd();
@@ -228,12 +235,17 @@ for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
   const x = cx - W / 2, z = cz - H / 2;
   const q = [groundAt(x, z), groundAt(x, z + 1), groundAt(x + 1, z + 1), groundAt(x + 1, z)];
   MAT = isPath(cx, cz) ? 'dirt' : 'grass';
-  poly(chunkAt(x + 0.5, z + 0.5), q.map(v => v.p), q.map(v => v.c));
+  poly(chunkAt(x + 0.5, z + 0.5), q.map(v => v.p), q.map(v => v.c), true);
 }
 MAT = 'plain';
 
 // ---------- spawns ----------
-for (const [cx, cz] of [[8, 12], [24, 12], [6, 22], [26, 22], [15, 13], [10, 26], [22, 26], [15, 20], [5, 6], [26, 7]]) spawns.push([wx(cx) + 0.5, wz(cz) + 0.5]);
+// free ground away from the gate; the game picks the ones near the hero
+for (let i = 0; spawns.length < 64 && i < 5000; i++) {
+  const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4));
+  if (blocked(cx, cz) || cx > W - 10) continue;
+  spawns.push([wx(cx) + 0.5, wz(cz) + 0.5]);
+}
 
 // ---------- write glb ----------
 const lin = c => Math.pow(Math.min(1, Math.max(0, c)), 2.2);
@@ -324,10 +336,10 @@ for (let z = 0; z < H; z++) h += '  ' + Array.from(grid.subarray(z * W, z * W + 
 h += '};\n\n';
 h += `#define GY_LIGHTS ${lights.length}\nstatic const float gy_lights[GY_LIGHTS][3] = {\n${lights.map(l => `  {${l.map(v => v.toFixed(2) + 'f').join(', ')}},`).join('\n')}\n};\n\n`;
 h += `#define GY_SPAWNS ${spawns.length}\nstatic const float gy_spawns[GY_SPAWNS][2] = {\n${spawns.map(s => `  {${s.map(v => v.toFixed(2) + 'f').join(', ')}},`).join('\n')}\n};\n\n`;
-h += `static const float gy_start[2] = {0.0f, ${(wz(29) + 0.5).toFixed(2)}f};\n`;
-// the east gate (cells z 16..19) leads back to the town; you come in from the town just inside it, facing west
-h += `static const float gy_gate[4] = {${(W / 2 - 0.9).toFixed(2)}f, ${wz(16).toFixed(2)}f, ${(W / 2 + 2).toFixed(2)}f, ${wz(20).toFixed(2)}f};      // x0 z0 x1 z1: walking in here leaves for the town\n`;
-h += `static const float gy_arrive[2] = {${(W / 2 - 2.2).toFixed(2)}f, ${wz(18).toFixed(2)}f};      // where you stand when you come from the town\n`;
+h += `static const float gy_start[2] = {${(W / 2 - 3).toFixed(2)}f, ${wz(MID).toFixed(2)}f};\n`;
+// the east gate (four cells in the middle) leads back to the town; you come in from the town just inside it, facing west
+h += `static const float gy_gate[4] = {${(W / 2 - 0.9).toFixed(2)}f, ${wz(GATE[0]).toFixed(2)}f, ${(W / 2 + 2).toFixed(2)}f, ${wz(GATE[3] + 1).toFixed(2)}f};      // x0 z0 x1 z1: walking in here leaves for the town\n`;
+h += `static const float gy_arrive[2] = {${(W / 2 - 2.2).toFixed(2)}f, ${wz(MID).toFixed(2)}f};      // where you stand when you come from the town\n`;
 fs.writeFileSync('src/area_graveyard.h', h);
 console.log('wrote src/area_graveyard.h');
 

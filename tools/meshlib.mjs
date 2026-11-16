@@ -27,18 +27,28 @@ export function writeArea(file, list, mats) {
       let ox = Infinity, oy = Infinity, oz = Infinity;
       for (const v of idx) { ox = Math.min(ox, m.pos[v * 3]); oy = Math.min(oy, m.pos[v * 3 + 1]); oz = Math.min(oz, m.pos[v * 3 + 2]); }
       if (sc) { ox = Math.floor(ox / sc) * sc; oy = Math.floor(oy / sc) * sc; oz = Math.floor(oz / sc) * sc; }
+      // identical corners (same place, colour, texture coordinate; the areas are drawn unlit, so normals do not count) are welded: every polygon is
+      // made with its own corners, and the ground's quads would otherwise send the RSP four times the vertices it needs
+      const weld = new Map();
       for (const v of idx) {
         if (!remap.has(v)) {
-          remap.set(v, pos.length / 3);
           const x = m.pos[v * 3], y = m.pos[v * 3 + 1], z = m.pos[v * 3 + 2], nx = m.nrm[v * 3], ny = m.nrm[v * 3 + 1], nz = m.nrm[v * 3 + 2];
-          pos.push(x, y, z); nrm.push(nx, ny, nz);
           const bright = sc && !(m.emit && m.emit[v]) ? 1.25 : 1;                 // the texture darkens a little on average
-          col.push(lin(m.col[v * 3] * bright), lin(m.col[v * 3 + 1] * bright), lin(m.col[v * 3 + 2] * bright), 1);
+          const c = [lin(m.col[v * 3] * bright), lin(m.col[v * 3 + 1] * bright), lin(m.col[v * 3 + 2] * bright)];
+          let u = null;
           if (sc) {
-            if (Math.abs(ny) >= 0.7) uv.push((x - ox) / sc, (z - oz) / sc);
-            else if (Math.abs(nx) >= Math.abs(nz)) uv.push((z - oz) / sc, -(y - oy) / sc);
-            else uv.push((x - ox) / sc, -(y - oy) / sc);
+            if (Math.abs(ny) >= 0.7) u = [(x - ox) / sc, (z - oz) / sc];
+            else if (Math.abs(nx) >= Math.abs(nz)) u = [(z - oz) / sc, -(y - oy) / sc];
+            else u = [(x - ox) / sc, -(y - oy) / sc];
           }
+          const key = [x, y, z].map(q => q.toFixed(3)).join() + '|' + c.map(q => q.toFixed(3)).join() + '|' + (u ? u.map(q => q.toFixed(3)).join() : '');
+          let w = weld.get(key);
+          if (w === undefined) {
+            w = pos.length / 3; weld.set(key, w);
+            pos.push(x, y, z); nrm.push(nx, ny, nz); col.push(c[0], c[1], c[2], 1);
+            if (u) uv.push(u[0], u[1]);
+          }
+          remap.set(v, w);
         }
         out.push(remap.get(v));
       }
@@ -90,10 +100,11 @@ export function makeScene(W, H, CHUNK = 8) {
   }
 
   /** A flat-shaded convex polygon. `outward` (a direction) decides which side is the front, so winding never has to be right by hand. */
-  function poly(m, pts, cols, outward) {
+  function poly(m, pts, cols, outward, flat = false) {   // flat: the normal is `outward` itself (ground: corners then bake alike)
     let n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
     let order = pts.map((_, i) => i);
     if (outward && dot(n, outward) < 0) { order = order.reverse(); n = n.map(v => -v); }
+    if (flat && outward) n = norm(outward);
     const base = m.pos.length / 3;
     order.forEach(i => {
       const p = pts[i];

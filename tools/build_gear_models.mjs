@@ -13,11 +13,12 @@
 import fs from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { GLBWriter, f3dMaterial } from './glb.mjs';
-import { Mesh, rotX, rotZ, mmul, writePNG, noise, fbm } from './iconlib.mjs';
+import { Mesh, rotX, rotZ, mmul, writePNG, noise, fbm, setDetail } from './iconlib.mjs';
 import { BUILD, FAMILIES, SLOTS, TIERS } from './build_icons.mjs';
 
 await MeshoptSimplifier.ready;
-const WEAPON_TRIS = 260, ARMOR_TRIS = 340;
+setDetail(0.4);                                        // fewer sides on round parts: the N64 draws a lot of these
+const WEAPON_TRIS = 140, ARMOR_TRIS = 160;   // (small on screen: a lot of them can lie about at once)
 // where the hand holds each weapon: along the long axis (metres; the model's +X after turning)
 const GRIP = { dagger: -0.06, sword: -0.085, axe: -0.43, mace: -0.34, flail: -0.35, hammer: -0.41, spear: -0.45, whip: -0.18, bow: 0 };
 
@@ -64,8 +65,8 @@ function writeModel(file, mesh, R, target, groundIt) {
       idx.push(i);
     }
     let I = new Uint32Array(idx);
-    const want = Math.max(12, Math.floor(mine.length * ratio)) * 3;
-    if (want < I.length) [I] = MeshoptSimplifier.simplify(I, new Float32Array(pos), 3, want, 0.05, []);
+    const want = Math.max(8, Math.floor(mine.length * ratio)) * 3;
+    if (want < I.length) [I] = MeshoptSimplifier.simplify(I, new Float32Array(pos), 3, want, 0.25, []);
     if (!I.length) continue;
     // texture coordinates: wood and leather mapped along the long axis (x), round it by the side they face
     const uv = [];

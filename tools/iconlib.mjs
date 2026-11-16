@@ -81,6 +81,11 @@ export const wax = hex => ({ albedo: col(hex), metal: 0, rough: 0.3, tex: p => (
 
 // ---------------------------------------------------------------- meshes
 // a mesh is a list of triangles { p: [a, b, c], n: [na, nb, nc], m: material }
+// how round round things are: 1 for the pictures; the N64 models (build_gear_models.mjs) turn it down
+let DETAIL = 1;
+export function setDetail(f) { DETAIL = f; }
+const seg = (n, min = 4) => Math.max(min, Math.round(n * DETAIL));
+
 export class Mesh {
   constructor() { this.tris = []; }
   tri(a, b, c, m, na, nb, nc) {
@@ -97,6 +102,7 @@ export class Mesh {
 
 // turns a profile [[radius, y], ...] round the y axis (smooth, as a lathe makes it)
 export function lathe(profile, segs, m, { capTop = true, capBottom = true, sx = 1, sz = 1 } = {}) {
+  segs = seg(segs, 5);
   const M = new Mesh();
   const ring = (r, y, a) => [Math.cos(a) * r * sx, y, Math.sin(a) * r * sz];
   for (let i = 0; i < profile.length - 1; i++) {
@@ -144,8 +150,9 @@ export function box(sx, sy, sz, m, { bevel = 0 } = {}) {
                   : [{ y: -sy / 2, pts: rect(sx, sz) }, { y: sy / 2, pts: rect(sx, sz) }];
   return loft(S, m);
 }
-export const sphere = (r, m, segs = 18, { sy = 1 } = {}) => lathe(Array.from({ length: segs / 2 + 1 }, (_, i) => { const a = -Math.PI / 2 + i / (segs / 2) * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r * sy]; }), segs, m, { capTop: false, capBottom: false });
+export const sphere = (r, m, segs = 18, { sy = 1 } = {}) => (segs = seg(segs, 6) & ~1, lathe(Array.from({ length: segs / 2 + 1 }, (_, i) => { const a = -Math.PI / 2 + i / (segs / 2) * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r * sy]; }), segs / DETAIL, m, { capTop: false, capBottom: false }));
 export function torus(R, r, m, { segs = 24, sides = 10, arc = Math.PI * 2 } = {}) {
+  segs = seg(segs, 6); sides = seg(sides, 3);
   const M = new Mesh();
   const P = (u, v) => { const c = [Math.cos(u) * R, 0, Math.sin(u) * R], n = [Math.cos(u) * Math.cos(v), Math.sin(v), Math.sin(u) * Math.cos(v)]; return { p: add(c, mul(n, r)), n }; };
   for (let i = 0; i < segs; i++) for (let j = 0; j < sides; j++) {
@@ -157,6 +164,8 @@ export function torus(R, r, m, { segs = 24, sides = 10, arc = Math.PI * 2 } = {}
 }
 // a tube along a path of points (a bow's limb, a chain, a coiled whip), radius per point
 export function tube(path, radius, m, sides = 10) {
+  sides = seg(sides, 3);
+  if (DETAIL < 1 && path.length > 8) { const step = Math.max(1, Math.round(1 / DETAIL)); path = path.filter((_, i) => i % step === 0 || i === path.length - 1); }
   const M = new Mesh();
   const frames = path.map((p, i) => {
     const t = norm(sub(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)]));

@@ -60,7 +60,7 @@ const corner = (vx, vy) => {
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   const q = [corner(x, y), corner(x, y + 1), corner(x + 1, y + 1), corner(x + 1, y)];
   S.state.mat = GROUND_MAT(tileAt(x, y));
-  S.poly(S.chunkAt(wx(x) + 0.5, wz(y) + 0.5), q.map(v => v.p), q.map(v => v.c), [0, 1, 0]);
+  S.poly(S.chunkAt(wx(x) + 0.5, wz(y) + 0.5), q.map(v => v.p), q.map(v => v.c), [0, 1, 0], true);
 }
 
 S.state.mat = 'stonewall';

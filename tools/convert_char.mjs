@@ -397,7 +397,8 @@ function poseClip(kind, stance) {
   const rotAt = (role, t) => {
     const P = samplePose(def.kf, t / dur);
     const base = stance.rotAt(role, 0) || new THREE.Quaternion();
-    if (role === 'spine') return qa(AX, P.cx).multiply(qa(AY, P.cy)).multiply(base);
+    // (the original's body twist turns the other way round in VRM space: flipped, so a slash ends in front, not to the right)
+    if (role === 'spine') return qa(AX, P.cx).multiply(qa(AY, -P.cy)).multiply(base);
     if (role === 'rightUpperArm') return qa(AX, P.rx).multiply(qa(AZ, P.rz)).multiply(base);
     if (role === 'leftUpperArm') return qa(AX, P.lx).multiply(qa(AZ, P.lz)).multiply(base);
     if (role === 'leftUpperLeg') return qa(AX, -P.lg).multiply(base);

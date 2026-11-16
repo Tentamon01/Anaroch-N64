@@ -30,6 +30,7 @@
 #endif
 #define MAX_DROPS 12
 #define MAX_FLOATS 16
+#define DRAW_DIST 18.5f      // metres from the camera: farther chunks are not drawn (the fog is whole at 17)
 #define CAM_YAW   0.62f      // radians, camera sits south-south-east of the hero
 #define CAM_PITCH 0.90f
 #ifndef CAM_DIST
@@ -370,12 +371,19 @@ static Arrow arrows[MAX_ARROWS];
 
 // ---------------------------------------------------------------- spawning
 static void ghoul_spawn(Actor *g) {
-  // pick a spawn point that is not close to the hero
-  for (int tries = 0; tries < 16; tries++) {
+  // a spawn point near the hero but out of his sight (9 to 24 m): the fields are big, the fights come to him
+  int pick = -1;
+  for (int tries = 0; tries < 40 && pick < 0; tries++) {
+    int i = rand() % A->nSpawns;
+    float dx = A->spawns[i][0] - hero.x, dz = A->spawns[i][1] - hero.z, d2 = dx * dx + dz * dz;
+    if (d2 > 9 * 9 && d2 < 24 * 24) pick = i;
+  }
+  for (int tries = 0; tries < 16 && pick < 0; tries++) {        // none there: anywhere not too close
     int i = rand() % A->nSpawns;
     float dx = A->spawns[i][0] - hero.x, dz = A->spawns[i][1] - hero.z;
-    if (dx * dx + dz * dz > 64.0f || tries == 15) { g->x = A->spawns[i][0]; g->z = A->spawns[i][1]; break; }
+    if (dx * dx + dz * dz > 64.0f || tries == 15) pick = i;
   }
+  g->x = A->spawns[pick][0]; g->z = A->spawns[pick][1];
   // the graveyard is Stormreach's field: monsters of level 0 to 2, as the original has it for the first zone.
   // Their stats come from the SP of their level and the Zombie's shares (hunt.js monsterStats).
   g->level = rand() % 3;
@@ -388,6 +396,15 @@ static void ghoul_spawn(Actor *g) {
   t3d_skeleton_reset(&g->rig.skel);
 }
 
+// the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
+static bool is_ground(const T3DMaterial *m) {
+  static const T3DMaterial *known[48]; static bool isG[48]; static int n;
+  for (int i = 0; i < n; i++) if (known[i] == m) return isG[i];
+  const char *nm = m->name ? m->name : "";
+  bool g = strstr(nm, "_grass") || strstr(nm, "_dirt") || strstr(nm, "_cobble") || strstr(nm, "_sand") || strstr(nm, "_water");
+  if (n < 48) { known[n] = m; isG[n] = g; n++; }
+  return g;
+}
 #ifdef STAGES
 static uint64_t stageT[8]; static float stageMs[8];
 #define STAGE(k) do { rspq_wait(); stageT[k] = get_ticks(); } while (0)
@@ -453,8 +470,6 @@ static int fadeDir = 0;
 static float levelFlash = 0;       // "LEVEL UP" shown on screen for a while
 static void gain_exp(int amount) {
   if (amount <= 0) return;
-  char b[16]; snprintf(b, sizeof b, "+%d XP", amount);
-  float_add(hero.x, 2.3f, hero.z, FS_GREY, b);
   if (gain_xp(amount)) {
     sync_hero(); hero.hp = hero.maxHp;              // a level up heals
     float_add(hero.x, 2.4f, hero.z, FS_GOLD, "LEVEL UP");     // rises from the head and fades
@@ -488,12 +503,9 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   float dx = a->x - fromX, dz = a->z - fromZ, l = sqrtf(dx * dx + dz * dz) + 0.001f;
   float kb = crit ? 0.45f : 0.25f;
   move_slide(&a->x, &a->z, dx / l * kb, dz / l * kb, 0.3f); // knockback
-  if (a == &hero) {
-    float_num(a, FS_RED, dmg, "-");
+  if (a == &hero) {                                    // (no damage numbers: the red flash, the sound and the vial tell it)
     sfx_var(SFX_HHURT1, 2, 0.7f);
     shake = fmaxf(shake, 0.07f);
-  } else {
-    float_num(a, crit ? FS_GOLD : FS_WHITE, dmg, "");
   }
   if (a->hp <= 0) { a->hp = 0; actor_set_state(a, ST_DEAD); }
   else if (a->state != ST_ATTACK || a != &hero) actor_set_state(a, ST_HIT);
@@ -1529,7 +1541,15 @@ int main(void) {
       }
     }
     if (pendingIdentify >= 0) { gameMode = 4; menu_open_identify(pendingIdentify); pendingIdentify = -1; }
-    for (int i = 0; i < ghoulCount; i++) ghoul_update(&ghouls[i], gameMode == 0 ? 0 : dt);
+    {   // ghouls far from the hero (12 m and more) think and animate every other frame, with twice the time
+      static int parity; parity ^= 1;
+      for (int i = 0; i < ghoulCount; i++) {
+        Actor *g = &ghouls[i];
+        float gdt = gameMode == 0 ? 0 : dt, dx = g->x - hero.x, dz = g->z - hero.z;
+        if (dx * dx + dz * dz > 12 * 12 && alive(g)) { if ((i & 1) == parity) ghoul_update(g, gdt * 2); }
+        else ghoul_update(g, gdt);
+      }
+    }
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
@@ -1611,23 +1631,37 @@ int main(void) {
       int nv = 0;
       T3DModelIter iter = t3d_model_iter_create(A->model, T3D_CHUNK_TYPE_OBJECT);
       while (t3d_model_iter_next(&iter))
-        if (nv < 512 && t3d_frustum_vs_aabb_s16(&frustum, iter.object->aabbMin, iter.object->aabbMax)) vis[nv++] = iter.object;
-      for (int i = 1; i < nv; i++) {                    // (insertion sort by material: few distinct ones)
+      {
+        // only what the hero could see: in the view, and nearer the camera than the end of the fog
+        const int16_t *mn = iter.object->aabbMin, *mx = iter.object->aabbMax;
+        float qx = clampf(camPos.v[0], mn[0], mx[0]) - camPos.v[0], qy = clampf(camPos.v[1], mn[1], mx[1]) - camPos.v[1], qz = clampf(camPos.v[2], mn[2], mx[2]) - camPos.v[2];
+        if (qx * qx + qy * qy + qz * qz > (DRAW_DIST * U) * (DRAW_DIST * U)) continue;
+        if (nv < 512 && t3d_frustum_vs_aabb_s16(&frustum, mn, mx)) vis[nv++] = iter.object;
+      }
+      // the ground first, with no depth test or write: it lies under everything, and skipping the depth buffer for the
+      // largest surface of the screen saves much of the RDP's time. Then the rest, by material (each texture loaded once).
+      #define SORT_KEY(o) (((uintptr_t)(o)->material) | (is_ground((o)->material) ? 0 : ((uintptr_t)1 << 31)))
+      for (int i = 1; i < nv; i++) {                    // (insertion sort: few distinct materials)
         const T3DObject *o = vis[i]; int j = i - 1;
-        while (j >= 0 && (uintptr_t)vis[j]->material > (uintptr_t)o->material) { vis[j + 1] = vis[j]; j--; }
+        while (j >= 0 && SORT_KEY(vis[j]) > SORT_KEY(o)) { vis[j + 1] = vis[j]; j--; }
         vis[j + 1] = o;
       }
       for (int i = 0; i < nv; i++) {
-        if (i == 0 || vis[i]->material != vis[i - 1]->material) t3d_model_draw_material(vis[i]->material, &state);
+        if (i == 0 || vis[i]->material != vis[i - 1]->material) {
+          t3d_model_draw_material(vis[i]->material, &state);
+          bool ground = is_ground(vis[i]->material);
+          rdpq_mode_zbuf(!ground, !ground);
+        }
         rspq_block_run(vis[i]->userBlock);
       }
+      rdpq_mode_zbuf(true, true);
     }
     t3d_matrix_pop(1);
 
     // characters and loot are lit live: ambient, moonlight and the nearest braziers, flickering
     t3d_light_set_ambient(colAmbient);
     t3d_light_set_directional(0, colMoon, &moonDir);
-    int order[8]; float dist[8];
+    static int order[64]; static float dist[64];        // (the big fields have many fires)
     for (int i = 0; i < A->nLights; i++) {
       float dx = A->lights[i][0] - hero.x, dz = A->lights[i][2] - hero.z;
       dist[i] = dx * dx + dz * dz; order[i] = i;
@@ -1683,11 +1717,18 @@ int main(void) {
 
     // characters (skipped when outside the view); flash red when struck
     STAGE(1);                                            // loot, arrows (from the area's end) then the hero
+#ifdef HERO_NOPOINT
+    t3d_light_set_count(1);
+#endif
     rdpq_set_prim_color(hero.flash > 0 ? RGBA32(255, 110, 100, 255) : RGBA32(255, 255, 255, 255));
     t3d_skeleton_use(&hero.rig.skel);
     t3d_matrix_push(&hero.mat[fb]);
     rspq_block_run(dplHero);
+#ifdef NO_WEAPON
+    if (0) {
+#else
     if (heroAtkKind < FAMILY_COUNT) {                    // the weapon worn, in the right hand
+#endif
       const T3DSkeleton *sk = &hero.rig.skel;
       t3d_matrix_push(&sk->boneMatricesFP[sk->currentBufferIdx * sk->skeletonRef->boneCount + HERO_HAND_BONE]);
       t3d_matrix_push(&weaponHold[heroAtkKind]);
@@ -1748,12 +1789,10 @@ int main(void) {
       text_raw(f->style, (int)sp.v[0] - w / 2, (int)sp.v[1], "%s", f->text);
     }
 
-    // the names of the gear on the ground near the hero, in the colour of their quality
+    // the name of the piece the hero stands on (the one he would pick up), in the colour of its quality
     for (int i = 0; i < MAX_DROPS; i++) {
       Drop *d = &drops[i];
-      if (!d->on || d->type != DROP_ITEM || d->t < 0.35f) continue;
-      float dx = d->x - hero.x, dz = d->z - hero.z;
-      if (dx * dx + dz * dz > 9.0f * 9.0f) continue;
+      if (!d->on || d->type != DROP_ITEM || d->t < 0.35f || i != nearDrop) continue;
 #ifdef NO_LABELS
       continue;   // test: the cost of the item names
 #endif
