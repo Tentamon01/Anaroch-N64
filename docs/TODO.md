@@ -6,7 +6,7 @@ Written 2026-11-13. What the N64 version needs, in order of priority, compared w
 ## The machine we have to fit
 
 - 4 MB RAM (8 MB with the Expansion Pak, which the default 640x480 mode needs), 4 KB of texture memory, 30 FPS target.
-- Cartridge: 64 MB. Now 60 MB used, almost all of it the sound test's 49 MB of songs. More songs or textures mean cutting those first.
+- Cartridge: 64 MB. Now 40 MB used, 26 MB of it the sound test's songs (Opus at about 27 kbps). Room for the world and story.
 - No network, no keyboard, no mouse: one controller (stick, A, B, Z, L, R, C buttons, D-pad, Start).
 - Saves: a cartridge save chip only. The game is set to a 512-byte EEPROM, which is too small; it must change.
 
@@ -15,8 +15,9 @@ Written 2026-11-13. What the N64 version needs, in order of priority, compared w
 ### 1. The next sessions (biggest gain for the effort)
 1. **Textures.** Tiled ground (grass, dirt, stone) and re-mapped textures for the hero and ghouls, baked from the original models. The biggest visual jump, and the real fix for "blurry".
 2. **Saving.** Switch to SRAM or FlashRAM, save level, XP, gold, potions and later items, at shrines or in town (as the NES version does).
-3. **Pause menu and inventory.** Start opens a screen: equipment, items, stats, options (music and effects volume).
-4. **Items and loot.** Rarities (common, magic, rare, unique) with prefix and suffix as in the NES version; gear that changes damage, armour and life; potions of several strengths.
+3. **Pause menu and inventory.** Done: equipment, bag, stats. Still to add: options (music and effects volume).
+4. **Items and loot.** Done (the original's tiers, families, affixes and qualities; ground models; B to pick up; classic levels
+   with 2 stat points per level and Tomes). Still to add: potions of several strengths, selling, a stash.
 5. **Skills on buttons.** Stamina bar and 6 to 10 skills chosen from the original's types: cone, spin, leap, shockwave (slam), dash, line, nova, bolt, battle cry, heal. Unlocked by level.
 6. **More enemies.** Port the NES enemy behaviours: lunging ghoul, archer, spitter (3-way), hound (dash), necromancer (homing orb, nova, blink). Models are recolours and variants of the existing characters.
 

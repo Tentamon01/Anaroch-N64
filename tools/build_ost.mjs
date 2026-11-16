@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process';
 
 const ROOT = 'G:/GitHub/Mixcraft/Anaroch';
 const CONV = 'G:/GitHub/Anaroch_N64_SDK/toolchain/bin/audioconv64.exe';
-const RATE = 24000;            // Opus at 24 kHz stereo is about 51 kbps: 45 songs of 3 minutes fit in about 52 MB
+const RATE = 12000;            // sets the Opus bitrate (the songs still play at 48 kHz): about 27 kbps stereo, 45 songs in about 27 MB
 
 // ---- find the songs: the exported MP3s, the first folder level decides the order
 const found = [];

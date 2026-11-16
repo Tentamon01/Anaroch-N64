@@ -9,7 +9,7 @@ N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
 
 PROJECT_NAME = anaroch64
 
-src = src/main.c
+src = src/main.c src/hud.c src/items.c src/menu.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_mp3 = $(wildcard assets/music/*.mp3)

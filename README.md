@@ -57,10 +57,24 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Default: 640x480 (needs the Expansion Pak), video filters off, no edge AA, 4:3 projection, a 17 px Cinzel HUD font
   (`assets/hud.ttf`, SIL Open Font License). `-DLOWRES` gives the old 320x240 with edge AA for a plain 4 MB console.
 - The two game songs stream from the cartridge as ULC (light on the RSP), the 45 finished songs of the sound test as Opus
-  (24 kHz stereo, about 49 MB). `node tools/build_ost.mjs` converts them from the Mixcraft exports and writes
-  `src/ost_list.h`; already converted songs are skipped. The ROM is about 60 MB.
+  (about 27 kbps stereo, 26 MB). `node tools/build_ost.mjs` converts them from the Mixcraft exports and writes
+  `src/ost_list.h`; already converted songs are skipped. The ROM is about 40 MB.
+- Opus always decodes at 48 kHz, above the 32 kHz output rate: `music_play` raises the channel limit to the song's rate,
+  or the mixer (which clamps, see the SDK patches) would play the song slow. `--wav-resample` only sets the Opus bitrate.
 - Title screen: L opens the sound test (stick or D-pad choose, A play, Z stop, L/R jump ten songs, B back).
 - Test builds: `-DAUTOPLAY_SOUND` opens the sound test by itself; `-DMUSIC_MIDI` plays the MIDI files through the sampled SoundFonts instead.
+
+## Items, levels and stats
+- Rules come from the original game (`tools/build_items.mjs` writes `src/items_data.h` from its server code): 8 tiers,
+  8 melee weapon families, armor, shield, ring and amulet; Poor, Normal, Magic, Rare and Unique pieces with the original affixes.
+- Gear on the ground has a model of its kind (`tools/build_loot_models.mjs`), tinted by quality, its name above it.
+  B picks up the nearest piece or potion; gold is picked up by walking over it.
+- Start opens the pause menu: INVENTORY (equipment, 20-slot bag, tooltips; A wear/take off, Z drop) and CHARACTER.
+- Classic levels: kills give experience (8 + 4 per monster level, x3 for a champion, 20 % less for each level the monster is
+  below the hero, down to 5 %). Level 2 needs 100, then 100 x level^1.5. Each level gives 2 stat points for HP, STR or DEF
+  (CHARACTER page, A); a rare Tome on the ground gives one more. A level up heals.
+- `tests/host/run.sh` checks the item and level code on the PC. Test builds: `-DAUTOPLAY_MENU` (a bag of loot, opens the menu),
+  `-DLOOT_SHOWCASE` (one piece of every kind around the hero).
 
 ## Areas
 - **Stormreach Keep** (the town; the hero starts here) is built from the ORIGINAL game's own map: `tools/export_town.mts` runs its generator

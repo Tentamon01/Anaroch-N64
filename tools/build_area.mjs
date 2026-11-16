@@ -325,3 +325,4 @@ h += `static const float gy_gate[4] = {${wx(14).toFixed(2)}f, ${(H / 2 - 0.9).to
 h += `static const float gy_arrive[2] = {0.0f, ${(H / 2 - 2.2).toFixed(2)}f};      // where you stand when you come from the town\n`;
 fs.writeFileSync('src/area_graveyard.h', h);
 console.log('wrote src/area_graveyard.h');
+
