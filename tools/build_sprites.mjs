@@ -22,6 +22,9 @@ const anims = opt('anims', 'Idle_Loop:8').split(',').map(s => { const [clip, n] 
 const [FW, FH] = opt('size', '64x72').split('x').map(Number);
 const tint = opt('tint', '');
 const weaponName = opt('weapon', '');
+// --look leather|mail|plate [--metal rrggbb]: the clothes of the body, arms and legs restyled as that armor (the hero in
+// body armor; the skin, head, hands and boots stay), keeping the clothes' shading
+const look = opt('look', ''), lookCol = parseInt(opt('metal', look === 'leather' ? '7a4e2c' : look === 'mail' ? '8a8b90' : 'a4aab4'), 16);
 const DIRS = 8, SS = 4;
 const PPM = 36;                 // pixels per metre: the game's camera at its usual distance (8.5 m, 44 degrees, 240 lines)
 const ANCHOR_Y = FH - 14;       // the feet's pixel row (the frame's centre column)
@@ -50,6 +53,7 @@ function worlds(locals) {
 const restWorld = worlds(restLocal);
 const rotOf = m => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return q; };
 const hipsNode = humanBones.hips.node;
+const roleOfNode = new Map(Object.entries(humanBones).map(([r, b]) => [b.node, r]));
 const modelHipsY = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]).y;
 
 // ---------------------------------------------------------------- clips (as tools/convert_char.mjs)
@@ -186,6 +190,14 @@ for (const m of J.meshes) for (const p of m.primitives) {
     joints: accessor(vrm, p.attributes.JOINTS_0, true).data, weights: accessor(vrm, p.attributes.WEIGHTS_0).data,
     idx: accessor(vrm, p.indices, true).data, tex, factor: pbr.baseColorFactor || [1, 1, 1, 1],
   });
+  // each vertex's part of the body (by its strongest bone): 0 keep (head, hands), 1 body, 2 arms, 3 legs, 4 feet
+  const pr = prims[prims.length - 1], nv = pr.pos.length / 3;
+  pr.part = new Uint8Array(nv);
+  for (let i = 0; i < nv; i++) {
+    let bk = 0; for (let k = 1; k < 4; k++) if (pr.weights[i * 4 + k] > pr.weights[i * 4 + bk]) bk = k;
+    const role = roleOfNode.get(skin.joints[pr.joints[i * 4 + bk]]) || '';
+    pr.part[i] = /Hand|Thumb|Index|Middle|Ring|Little|head|neck|Eye|jaw/.test(role) ? 0 : /Arm/.test(role) ? 2 : /Foot|Toes/.test(role) ? 4 : /Leg/.test(role) ? 3 : 1;
+  }
 }
 // a weapon in the right hand (as tools/convert_char.mjs --hand places it)
 let weapon = null;
@@ -230,6 +242,25 @@ function shade(albedo, n, shine = false) {
   const d = Math.max(0, n.dot(LIGHT)), r = Math.max(0, n.dot(RIM));
   const k = 0.32 + 0.95 * d + (shine ? 0.9 * Math.pow(d, 12) : 0);
   return albedo.map(a => a * k + 0.22 * Math.pow(r, 2) * (0.6 + a));
+}
+// armor in place of the clothes: the look's colour times the cloth's own light and dark, with its pattern (from the
+// rest pose position, so it moves with the body)
+const LOOK_COL = [(lookCol >> 16) & 255, (lookCol >> 8) & 255, lookCol & 255].map(v => srgbToLin(v / 255));
+const hash3 = (x, y, z) => { let n = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+function armorShade(alb, n, P, part) {
+  const l = (alb[0] * 0.3 + alb[1] * 0.59 + alb[2] * 0.11);
+  let k = Math.min(1.4, Math.max(0.45, Math.pow(l / 0.18, 0.5)));
+  let pat = 1, shine = false;
+  if (look === 'leather') {
+    pat = 0.8 + 0.35 * hash3(Math.floor(P[0] * 70), Math.floor(P[1] * 70), Math.floor(P[2] * 70));
+    if (part === 1 && Math.abs((P[1] * 6) % 1) < 0.06) pat *= 0.55;                      // the panels' seams
+  } else if (look === 'mail') {
+    pat = ((Math.floor(P[0] * 45) + Math.floor(P[1] * 45) + Math.floor(P[2] * 45)) & 1) ? 1.12 : 0.8; shine = true;
+  } else {                                                                                 // plate
+    const band = (P[1] * (part === 2 ? 11 : 8)) % 1;
+    pat = band < 0.1 ? 0.4 : band < 0.2 ? 1.2 : 0.9; k = 0.5 + 0.35 * k; shine = true;
+  }
+  return shade(LOOK_COL.map(c => c * k * pat), n, shine);
 }
 // one triangle: screen-space vertices {x, y, z} plus per-vertex attributes interpolated linearly (orthographic)
 function raster(v, attr, frag) {
@@ -279,6 +310,13 @@ function renderFrame(world, yaw, out, ox, oy, outW) {
         else alb = [1, 1, 1];
         alb = TINT(alb.map((v, c) => v * pr.factor[c]));
         const n = new THREE.Vector3().addScaledVector(sn[ia], w0).addScaledVector(sn[ib], w1).addScaledVector(sn[ic], w2).normalize();
+        if (look) {
+          const part = pr.part[w0 >= w1 && w0 >= w2 ? ia : w1 >= w2 ? ib : ic];
+          const sr = linToSrgb(alb[0]), sg = linToSrgb(alb[1]), sb = linToSrgb(alb[2]);
+          const skinCol = sr > 0.6 && sr - sg > 0.12 && sg - sb > -0.03 && sg - sb < 0.2;
+          if (part >= 1 && part <= 3 && !skinCol) return armorShade(alb, n, [0, 1, 2].map(k => pr.pos[ia * 3 + k] * w0 + pr.pos[ib * 3 + k] * w1 + pr.pos[ic * 3 + k] * w2), part);
+          if (part === 4) return shade(alb.map(v => v * 0.6), n);          // the boots, a little darker
+        }
         return shade(alb, n);
       });
     }

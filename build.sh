@@ -21,6 +21,8 @@ if [ "$1" = "assets" ]; then
   python tools/build_skill_icons.py
   # the characters' pictures (8 directions, every animation): the sprite version draws these instead of the 3D models
   node tools/build_sprites.mjs hero --model squire --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_3
+  # the hero in body armor: leather (Wooden, Copper), mail (Bronze, Iron), plate (Steel and up)
+  for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
   node tools/build_sprites.mjs ghoul --model beggar --size 56x72 --tint ghoul --anims Idle_Loop:4,Walk_Loop:8,Punch_Cross:6,Hit_Head:2,Death01:6
   node tools/build_sprites.mjs merc --model guard_1_morion --anims Idle_Loop:4,Jog_Fwd_Loop:8,Atk_sword:6,Hit_Chest:2,Death01:6 --weapon gear_w1_2
 fi

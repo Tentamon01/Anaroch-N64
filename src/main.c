@@ -1024,7 +1024,7 @@ static rspq_block_t *dplHero;
 static T3DMaterial *lookMat[5];
 static sprite_t *lookOwn[5], *lookTex[TIER_COUNT][5];
 static int lookNow = -2;
-static void hero_look_update(void) {
+static __attribute__((unused)) void hero_look_update(void) {   // (the 3D version's; here hero_spr_look)
   return;   // (sprite version: the armor looks would need a set of the hero's pictures for each)
   const Item *a = &P.equip[SLOT_CHEST];
   int want = a->used ? icon_id(a) - (FAMILY_COUNT * TIER_COUNT + TIER_COUNT) : -1;
@@ -1476,6 +1476,21 @@ static void merc_update(float dt) {
   actor_animate(&merc, dt, speed);
 }
 
+// the hero's pictures follow his body armor: his clothes, leather (tiers 0-1), mail (2-3), plate (4 and up). One set is in
+// memory at a time (the sets have the same frames, so the same table).
+static int heroSprLook = 0;
+static void hero_spr_look(void) {
+  const Item *a = &P.equip[SLOT_CHEST];
+  int t = a->used ? icon_id(a) - (FAMILY_COUNT * TIER_COUNT + TIER_COUNT) : -1;
+  int want = t < 0 ? 0 : t < 2 ? 1 : t < 4 ? 2 : 3;
+  if (want == heroSprLook) return;
+  static const char *const names[4] = {"hero", "hero_l1", "hero_l2", "hero_l3"};
+  rspq_wait();
+  for (int i = 0; i < SA_COUNT; i++) sprite_free(sprHero.sheet[i]);
+  heroSprLook = want;
+  spr_load(&sprHero, names[want], SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim);
+}
+
 // keep everybody from standing inside each other
 static void separate(void) {
   Actor *all[MAX_GHOULS + 2]; int n = 0;
@@ -1886,7 +1901,7 @@ int main(void) {
       }
     }
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); }
-    hero_look_update();                                 // (a change of body armor: his look follows)
+    hero_spr_look();                                    // (a change of body armor: his pictures follow)
     separate();
     for (int i = 0; i < MAX_DROPS; i++) if (drops[i].on) { drops[i].t += dt; if (drops[i].t > 60.0f) drops[i].on = false; }
     for (int i = 0; i < MAX_FLOATS; i++) if (floats[i].on) { floats[i].t += realDt; floats[i].y += realDt * 0.9f; if (floats[i].t > 0.9f) floats[i].on = false; }
