@@ -12,6 +12,7 @@
 #include "sfx_list.h"
 #include "ost_list.h"
 #include "hud.h"
+#include "title.h"
 #include "items.h"
 #include "menu.h"
 #include "pause.h"
@@ -454,8 +455,13 @@ static float mercPost[2];                  // where he waits in the town to be h
 #define SKEL_BOW_GEAR (FAMILY_BOW * 8 + 1)       // a plain bow (icons.c numbering)              // his sword: the sword family's iron model (icons.c numbering)
 static int merc_cost(void) { return P.merc == 2 ? 40 + 25 * P.level : 80 + 40 * P.level; }   // revive / hire
 static int ghoulCount = 0;      // how many are in play: none in the town
-static sprite_t *titleBg;           // the title's picture (300 KB): loaded on the title, freed while playing
-static int gameMode = 7; // 0 title, 1 play, 2 dead, 3 sound test, 4 bag, 5 pause, 6 waypoints, 7 the warning at boot,
+static rdpq_font_t *hudFontPtr;     // (the title recolours its style FS_DYN as it fades its words)
+#ifdef TITLE_TEST
+static int gameMode = 0;   // test: straight to the title
+#else
+static int gameMode = 7;
+#endif
+// gameMode: 0 title, 1 play, 2 dead, 3 sound test, 4 bag, 5 pause, 6 waypoints, 7 the warning at boot,
                           // 8 saves, 9 hirelings, 10 the studio's splash
 static sprite_t *splashLogo;        // TENTA GAMES (loaded for the splash only)
 static float splashT;
@@ -1985,7 +1991,7 @@ static void merc_place(void) {
 }
 // ---- the auras on the ground (tools/build_auras.mjs): 16 frames looping, grey, coloured here deep to hot
 #define AURA_FRAMES 16
-#define AURA_SIZE 3.6f                                   // metres across (the picture's 72 texels)
+#define AURA_SIZE 1.8f                                   // metres across (the picture's 72 texels)
 static sprite_t *auraSheet;
 static int auraLoaded = -1;
 static const color_t auraDeep[4] = {{120, 10, 5, 255}, {10, 25, 110, 255}, {110, 40, 5, 255}, {10, 70, 10, 255}};
@@ -2252,6 +2258,13 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     if (gameMode == 8) return; }
 #endif
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.1f && t > 2.0f) pressed->start = 1; return; }   // (0.1: a frame can be two steps long)
+#ifdef WALK_TEST
+  ghoulCount = 0;
+#ifdef STAND_X
+  hero.x = STAND_X; hero.z = STAND_Z; return;            // test: stand here
+#endif
+  in->stick_x = WALK_X; in->stick_y = WALK_Y; return;   // test: walk one way through an empty place
+#endif
 #ifdef TEST_UNIQUES
   return;                                                    // test: stand still among the uniques
 #endif
@@ -2409,6 +2422,8 @@ int main(void) {
   rdpq_font_style(font, FS_YELLOW, &(rdpq_fontstyle_t){ .color = RGBA32(255, 236, 110, 255) });
   rdpq_font_style(font, FS_STAMINA, &(rdpq_fontstyle_t){ .color = RGBA32(96, 190, 84, 255) });   // the Stamina vial's green
   rdpq_text_register_font(hudFont, font);
+  rdpq_font_style(font, FS_DYN, &(rdpq_fontstyle_t){ .color = RGBA32(255, 255, 255, 255) });
+  hudFontPtr = font;
   T3DViewport viewport = t3d_viewport_create_buffered(FB_COUNT);
 
   settings_load();
@@ -2499,7 +2514,6 @@ int main(void) {
   t3d_mat4fp_identity(areaMat);
 
   new_game();
-  titleBg = sprite_load("rom:/title_bg.sprite");
   // the title's backdrop: the graveyard in a storm, empty, the camera drifting over it
   enter_area(AREA_GRAVEYARD, 0, 0, 0);
   ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM);
@@ -2555,17 +2569,30 @@ int main(void) {
       if (splashT > 4.3f || (splashT > 0.6f && (pressed.a || pressed.start))) { gameMode = 0; rspq_wait(); sprite_free(splashLogo); splashLogo = NULL; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
+    {   // coming to the title: with its intro after the studio's screen or a game, else (back from its own pages) to the menu
+      static int prevMode = -1; static bool played = true;
+      if (gameMode == 1) played = true;
+      if (gameMode == 0 && prevMode != 0) { title_enter(played || prevMode == 10 || prevMode == -1); played = false; }
+      prevMode = gameMode;
+    }
     if (gameMode == 0) {
       hero.x = sinf(time * 0.05f) * 18.0f; hero.z = cosf(time * 0.037f) * 14.0f;   // (the camera follows him: unseen, he drifts)
-      int dy = menu_dy(in, pressed);
-      titleCur = (titleCur + dy + 4) % 4;
-      if (titleCur == 1 && !hasSave) titleCur = dy < 0 ? 0 : 2;
-      bool go = pressed.a || pressed.start;
+      if (titleCur == 1 && !hasSave) titleCur = 0;
+      float tdt = realDt; int tdy = menu_dy(in, pressed); bool tgo = pressed.a || pressed.start;
+#ifdef TITLE_SLOW
+      tdt *= TITLE_SLOW;                                 // test: the title in slow motion
+#endif
+#ifdef TITLE_PRESS
+      { static float tt; tt += realDt;                   // test: Start at 8 s, down at 10 and 11 s, then A on OPTIONS at 13 s
+        tgo = (tt > 8 && tt - realDt <= 8) || (tt > 13 && tt - realDt <= 13); tdy = (tt > 10 && tt - realDt <= 10) || (tt > 11 && tt - realDt <= 11) ? 1 : 0; }
+#endif
+      int r = title_update(tdt, tdy, tgo, pressed.b, hasSave, &titleCur);
+      if (r == TITLE_CHIME) sfx_play(SFX_CHIME, 0.9f);
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (go && titleCur == 0) { new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; }
-      else if (go && titleCur == 1) slots_open(1, 0);
-      else if (go && titleCur == 2) { gameMode = 5; pause_open_options(); titleBack = true; }
-      else if (go && titleCur == 3) { gameMode = 3; stSel = 0; }
+      else if (r == 0) { new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; fade = 1; fadeDir = -1; }   // (the game comes out of the black)
+      else if (r == 1) slots_open(1, 0);
+      else if (r == 2) { gameMode = 5; pause_open_options(); titleBack = true; }
+      else if (r == 3) { gameMode = 3; stSel = 0; }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     } else if (gameMode == 2) {
       if (hero.stateTime > 2.5f && (pressed.start || pressed.a)) { respawn(); gameMode = 1; } // rise again in the town, keep level and gold
@@ -2693,7 +2720,7 @@ int main(void) {
 #endif
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
     if (sayT > 0) sayT -= realDt;
-    if (gameMode == 1 && titleBg) { rspq_wait(); sprite_free(titleBg); titleBg = NULL; }
+    if (gameMode == 1) title_free();
     if (areaId == AREA_TOWN) {                              // the traveler idles, turned to the hero when he comes
       sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0);
       float dx = hero.x - traveler.x, dz = hero.z - traveler.z;
@@ -2772,6 +2799,7 @@ int main(void) {
     t3d_screen_clear_depth();
     t3d_fog_set_range(fogNear * U, fogFar * U);
     t3d_fog_set_enabled(true);
+    if (gameMode == 0) goto title_2d;                    // (the title covers the whole screen: no world under it)
 
     // area, culled per chunk. Its lighting is baked into the vertex colours (tools/build_area.mjs),
     // so it is drawn with a white ambient and no lights: much cheaper on the RSP.
@@ -2791,8 +2819,14 @@ int main(void) {
         // only what the hero could see: in the view, and nearer the camera than the end of the fog
         const int16_t *mn = iter.object->aabbMin, *mx = iter.object->aabbMax;
         float qx = clampf(camPos.v[0], mn[0], mx[0]) - camPos.v[0], qy = clampf(camPos.v[1], mn[1], mx[1]) - camPos.v[1], qz = clampf(camPos.v[2], mn[2], mx[2]) - camPos.v[2];
-        if (qx * qx + qy * qy + qz * qz > ((fogFar + 1.5f) * U) * ((fogFar + 1.5f) * U)) continue;   // (past the fog: nothing to see)
+#ifndef NO_CULL
+        if (qx * qx + qy * qy + qz * qz > ((fogFar + 1.5f) * U) * ((fogFar + 1.5f) * U)) continue;
+#endif   // (past the fog: nothing to see)
+#ifdef NO_CULL
+        if (nv < 512) vis[nv++] = iter.object;
+#else
         if (nv < 512 && t3d_frustum_vs_aabb_s16(&frustum, mn, mx)) vis[nv++] = iter.object;
+#endif
       }
       // the ground first, with no depth test or write: it lies under everything, and skipping the depth buffer for the
       // largest surface of the screen saves much of the RDP's time. Then the rest, by material (each texture loaded once).
@@ -2993,6 +3027,7 @@ int main(void) {
     rdpq_mode_zbuf(true, true);
 
     weather_draw(hs);                                    // rain over the world, the lightning's flash
+    title_2d:;
     STAGE(5);                                            // the 2D: names, numbers, HUD
     // ---- 2D
     rdpq_sync_pipe();
@@ -3091,6 +3126,9 @@ int main(void) {
       text_c(FS_GOLD, 204, "%s", pts);
     }
     text(FS_GREY, 252, 20, "%.0f FPS", fpsShown);
+#ifdef WALK_TEST
+    text(FS_GOLD, 200, 32, "%.1f %.1f", hero.x, hero.z);   // (test: where he is)
+#endif
 
     if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);
     for (int i = 0; i < ghoulCount && gameMode == 1; i++) if (ghouls[i].boss && alive(&ghouls[i]) && ghouls[i].alert) {
@@ -3121,13 +3159,11 @@ int main(void) {
       rdpq_mode_blender(0);
     }
     if (gameMode == 0) {
-      // the picture (the logo is painted in it), the menu
-      if (!titleBg) titleBg = sprite_load("rom:/title_bg.sprite");
-      rdpq_set_mode_copy(false);
-      rdpq_sprite_blit(titleBg, 0, 0, &(rdpq_blitparms_t){ .scale_x = hs / 2, .scale_y = hs / 2 });
-      rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
       static const char *const items[4] = {"NEW GAME", "CONTINUE", "OPTIONS", "SOUND TEST"};
-      for (int i = 0; i < 4; i++) text_c(i == 1 && !hasSave ? FS_GREY : i == titleCur ? FS_GOLD : FS_WHITE, 166 + i * 15, i == titleCur ? "-  %s  -" : "%s", items[i]);
+      title_draw(hs / 2, hudFontPtr, hudFont, FS_DYN, hasSave, titleCur, items, 4);
+#ifdef TITLE_TEST
+      text(FS_GREY, 252, 20, "%.0f FPS", fpsShown);   // (test: how fast the title runs)
+#endif
     } else if (gameMode == 10 && splashLogo) {
       rdpq_set_mode_fill(RGBA32(3, 3, 6, 255)); rdpq_fill_rectangle(0, 0, display_get_width(), display_get_height());
       float t = splashT, a = t < 0.4f ? 0 : t < 1.4f ? (t - 0.4f) : t < 3.4f ? 1 : t < 4.2f ? (4.2f - t) / 0.8f : 0;

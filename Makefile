@@ -9,7 +9,7 @@ N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
 
 PROJECT_NAME = anaroch64
 
-src = src/main.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c src/particles.c
+src = src/main.c src/title.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c src/particles.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_icons = $(wildcard assets/icons/*.png)   # painted by tools/build_icons.mjs
@@ -81,11 +81,17 @@ filesystem/spr_%.sprite: assets/spr_%.png
 	@echo "    [CHARACTER] $@"
 	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
 
-# the title's picture: 256 colours (300 KB, loaded on the title only)
-filesystem/title_bg.sprite: assets/title_bg.png
+# the title's layers (tools/build_title.mjs): 256 colours each, hard edges (loaded on the title only)
+filesystem/tl_%.sprite: assets/tl_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [TITLE] $@"
 	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
+
+# the title's glows and its dither: grey, coloured in the game
+filesystem/tg_%.sprite: assets/tg_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [TITLE] $@"
+	$(N64_BINDIR)/mksprite -f I8 -c 1 -o $(dir $@) "$<"
 
 # the title's logo: full colour and soft edges (loaded on the title only)
 filesystem/title_%.sprite: assets/title_%.png

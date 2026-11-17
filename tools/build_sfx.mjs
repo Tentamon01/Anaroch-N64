@@ -41,6 +41,23 @@ thunder(path.join('out', 'thunder1.wav'), 0, 3.2);
 thunder(path.join('out', 'thunder2.wav'), 1, 2.6);
 execFileSync(SOX, ['-R', '-n', '-r', '22050', '-c', '1', path.join('out', 'rain.wav'), 'synth', '3.0', 'pinknoise', 'highpass', '500', 'lowpass', '5000', 'norm', '-1']);
 
+// ---- the title's chime (a choice made): two bell strokes a fourth apart, B5 then E6, each with a bell's own overtones
+// (2, 2.76, 5.4 times its pitch) fading slowly, in a cold stone echo
+function chime(dst) {
+  const t = n => path.join('out', `_ch${n}.wav`);
+  const parts = [];
+  [[987.77, 0], [1318.51, 0.085]].forEach(([f, at], i) => {
+    [[1, 0], [2, -8], [2.76, -12], [5.4, -20]].forEach(([m, g], j) => {
+      const n = `${i}${j}`;
+      execFileSync(SOX, ['-n', '-r', '22050', '-c', '1', t(n), 'synth', '1.8', 'sine', String(f * m), 'fade', 'l', '0.002', '1.8', String(1.8 - 0.002 - j * 0.3), 'gain', String(g - 6), 'pad', String(at)]);
+      parts.push(t(n));
+    });
+  });
+  execFileSync(SOX, ['-m', ...parts, dst, 'reverb', '55', '40', '90', 'norm', '-2']);
+  for (const f of parts) fs.rmSync(f, { force: true });
+}
+chime(path.join('out', 'chime.wav'));
+
 // name -> [source, gain dB, max seconds]. Names ending in a digit are variants picked at random in the game.
 const LIST = {
   swing1: [G('swing/swish_03.wav'), 0, 0.6], swing2: [G('swing/swish_05.wav'), 0, 0.6], swing3: [G('swing/swish_08.wav'), 0, 0.6],
@@ -55,7 +72,8 @@ const LIST = {
   drink: [RPG('metalPot2.ogg'), -2, 0.8],
   levelup: ['out/fanfare.wav', -1, 1.4],      // made by fanfare() above
   thunder1: ['out/thunder1.wav', 0, 3.2], thunder2: ['out/thunder2.wav', 0, 2.6],   // made by thunder() above
-  rain: ['out/rain.wav', -8, 3.0],             // loops (no fade at its end)
+  rain: ['out/rain.wav', -8, 3.0],
+  chime: ['out/chime.wav', -2, 2.0],         // made by chime() above             // loops (no fade at its end)
   step1: [IMPACT('footstep_grass_000.ogg'), -9, 0.4], step2: [IMPACT('footstep_grass_002.ogg'), -9, 0.4], step3: [IMPACT('footstep_grass_004.ogg'), -9, 0.4],
 };
 
