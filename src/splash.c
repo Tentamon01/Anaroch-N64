@@ -57,6 +57,7 @@ int splash_update(float dt, bool skip) {
   int ev = 0;
   if (was < T_LUNGE && T >= T_LUNGE) ev |= SPLASH_GROWL;
   if (was < T_GRAB && T >= T_GRAB) ev |= SPLASH_GRAB;
+  if (was < T_FALL && T >= T_FALL) ev |= SPLASH_SCREAM;     // (his feet go: he screams as he is pulled)
   if (!thud && T > T_FALL) { int a, f; guy_frame(&a, &f); if (f >= 6) { thud = true; ev |= SPLASH_THUD; } }
   if (T >= T_END || (skip && T > 0.6f)) { splash_free(); ev |= SPLASH_DONE; }
   return ev;

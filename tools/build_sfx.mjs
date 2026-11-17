@@ -58,6 +58,22 @@ function chime(dst) {
 }
 chime(path.join('out', 'chime.wav'));
 
+// ---- the splash's scream: a man's voice made here, "AAAH" (a rough sawtooth rising to a shriek and falling away, through
+// the vowel's two bands, shaking, a rasp in it), fading and dulling as he is dragged off into the dark
+function scream(dst) {
+  const t = n => path.join('out', `_sc${n}.wav`);
+  execFileSync(SOX, ['-n', '-r', '22050', '-c', '1', t(1), 'synth', '0.22', 'sawtooth', '190-360']);
+  execFileSync(SOX, ['-n', '-r', '22050', '-c', '1', t(2), 'synth', '1.7', 'sawtooth', '360-170']);
+  execFileSync(SOX, [t(1), t(2), t(3)]);
+  execFileSync(SOX, ['-n', '-r', '22050', '-c', '1', t(4), 'synth', '1.92', 'pinknoise', 'gain', '-22']);   // the breath in it
+  execFileSync(SOX, ['-m', t(3), t(4), t(5)]);
+  execFileSync(SOX, [t(5), t(6), 'bandpass', '760', '260', 'gain', '6']);                                 // "ah": its first band
+  execFileSync(SOX, [t(5), t(7), 'bandpass', '1150', '360', 'gain', '2']);                                // and its second
+  execFileSync(SOX, ['-m', t(6), t(7), dst, 'tremolo', '7.5', '35', 'overdrive', '12', '30', 'fade', 'q', '0.03', '1.92', '1.3', 'reverb', '35', '50', '60', 'norm', '-1']);
+  for (let n = 1; n <= 7; n++) fs.rmSync(t(n), { force: true });
+}
+scream(path.join('out', 'scream.wav'));
+
 // name -> [source, gain dB, max seconds]. Names ending in a digit are variants picked at random in the game.
 const LIST = {
   swing1: [G('swing/swish_03.wav'), 0, 0.6], swing2: [G('swing/swish_05.wav'), 0, 0.6], swing3: [G('swing/swish_08.wav'), 0, 0.6],
@@ -73,7 +89,8 @@ const LIST = {
   levelup: ['out/fanfare.wav', -1, 1.4],      // made by fanfare() above
   thunder1: ['out/thunder1.wav', 0, 3.2], thunder2: ['out/thunder2.wav', 0, 2.6],   // made by thunder() above
   rain: ['out/rain.wav', -8, 3.0],
-  chime: ['out/chime.wav', -2, 2.0],         // made by chime() above             // loops (no fade at its end)
+  chime: ['out/chime.wav', -2, 2.0],         // made by chime() above
+  scream: ['out/scream.wav', -1, 2.2],       // made by scream() above             // loops (no fade at its end)
   step1: [IMPACT('footstep_grass_000.ogg'), -9, 0.4], step2: [IMPACT('footstep_grass_002.ogg'), -9, 0.4], step3: [IMPACT('footstep_grass_004.ogg'), -9, 0.4],
 };
 

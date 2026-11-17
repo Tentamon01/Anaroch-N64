@@ -2428,7 +2428,6 @@ int main(void) {
   settings_load();
   hasSave = save_any();
   areas_init();
-  music_play("title");
   sfx_init();
 
   // ---- models
@@ -2516,7 +2515,7 @@ int main(void) {
   // the title's backdrop: the graveyard in a storm, empty, the camera drifting over it
   enter_area(AREA_GRAVEYARD, 0, 0, 0);
   ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_STORM);
-  music_play("title");
+  music_stop();                                          // (silence through the warning and the studio's splash: the title's song comes with the title)
 
   uint8_t colAmbient[4] = {46, 50, 74, 0xFF};
   uint8_t colMoon[4] = {120, 130, 175, 0xFF};
@@ -2570,13 +2569,14 @@ int main(void) {
       if (ev & SPLASH_GROWL) sfx_play(SFX_GATK1, 0.8f);
       if (ev & SPLASH_GRAB) sfx_play(SFX_HHURT1, 1.0f);
       if (ev & SPLASH_THUD) sfx_play(SFX_HIT2, 0.6f);
+      if (ev & SPLASH_SCREAM) sfx_play(SFX_SCREAM, 1.0f);
       if (ev & SPLASH_DONE) gameMode = 0;
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
     {   // coming to the title: with its intro after the studio's screen or a game, else (back from its own pages) to the menu
       static int prevMode = -1; static bool played = true;
       if (gameMode == 1) played = true;
-      if (gameMode == 0 && prevMode != 0) { title_enter(played || prevMode == 10 || prevMode == -1); played = false; }
+      if (gameMode == 0 && prevMode != 0) { title_enter(played || prevMode == 10 || prevMode == -1); played = false; music_play("title"); }
       prevMode = gameMode;
     }
     if (gameMode == 0) {

@@ -3,7 +3,7 @@
 #pragma once
 #include <libdragon.h>
 
-enum { SPLASH_GROWL = 1, SPLASH_GRAB = 2, SPLASH_THUD = 4, SPLASH_DONE = 8 };   // what splash_update says happened
+enum { SPLASH_GROWL = 1, SPLASH_GRAB = 2, SPLASH_THUD = 4, SPLASH_DONE = 8, SPLASH_SCREAM = 16 };   // what splash_update says happened
 void splash_start(void);                  // loads its pictures
 // skip: A or Start (after the first moment). Returns SPLASH_* bits: sounds to play now, and SPLASH_DONE (its pictures freed)
 int splash_update(float dt, bool skip);
