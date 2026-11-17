@@ -48,7 +48,7 @@ function emit(name, file, { vig = 'vigRV', depth = 0, half = false, extra = '' }
   let [w, h, x, y] = bb; w = Math.min(CW - x, Math.ceil(w / 8) * 8);
   let crop = [lit, '-crop', `${w}x${h}+${x}+${y}`, '+repage'];
   if (half) { crop.push('-resize', '50%'); }
-  M(...crop, '-dither', 'FloydSteinberg', '-colors', '255', `PNG8:assets/tl_${name}.png`);
+  M(...crop, '-channel', 'A', '-threshold', '50%', '+channel', '-background', 'black', '-alpha', 'background', '-dither', 'FloydSteinberg', '-colors', '255', `PNG8:assets/tl_${name}.png`);
   header.push(`  {"tl_${name}", ${x - MG}, ${y - MG}, ${half ? 2 : 1}, ${depth.toFixed(2)}f},${extra}`);
   return { x: x - MG, y: y - MG, w, h };
 }
