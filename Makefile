@@ -9,7 +9,7 @@ N64_CFLAGS += -std=gnu2x -O2 $(GAME_FLAGS)
 
 PROJECT_NAME = anaroch64
 
-src = src/main.c src/title.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c src/particles.c
+src = src/main.c src/title.c src/splash.c src/hud.c src/items.c src/menu.c src/pause.c src/settings.c src/save.c src/icons.c src/skills.c src/particles.c
 assets_glb = $(wildcard assets/*.glb)
 assets_png = $(wildcard assets/*.png)
 assets_icons = $(wildcard assets/icons/*.png)   # painted by tools/build_icons.mjs
@@ -85,6 +85,12 @@ filesystem/spr_%.sprite: assets/spr_%.png
 filesystem/tl_%.sprite: assets/tl_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [TITLE] $@"
+	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
+
+# the splash's man (tools/build_splash.mjs): 256 colours, his frames in rows
+filesystem/sg_%.sprite: assets/sg_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [SPLASH] $@"
 	$(N64_BINDIR)/mksprite -f CI8 -c 1 -o $(dir $@) "$<"
 
 # the title's glows and its dither: grey, coloured in the game
