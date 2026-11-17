@@ -16,11 +16,11 @@ typedef struct {
   int16_t hp, str, def, dex, ene, level, points, skillPoints;
   uint8_t skill[SKILL_COUNT]; int8_t activeSkill;
   int32_t xp;
-  uint32_t waypoints;
+  uint64_t waypoints;
   uint8_t merc, actDone, mercName, mercSkills, mercClass; int8_t mercVar;
   Item bag[BAG_SIZE], equip[SLOT_COUNT], belt[BELT_SIZE];
 } SaveData;
-#define SAVE_VERSION 9
+#define SAVE_VERSION 10
 
 static uint8_t sum_of(const SaveData *d) {
   const uint8_t *b = (const uint8_t *)d + 4; uint8_t s = 0xA5;
@@ -61,7 +61,7 @@ bool save_slot_info(int slot, SlotInfo *out) {
   memset(out, 0, sizeof *out);
   if (!read_slot(slot, &d)) return false;
   out->used = true; out->level = d.level; out->gold = d.gold; out->actDone = d.actDone;
-  int n = 0; for (uint32_t w = d.waypoints; w; w >>= 1) n += w & 1;
+  int n = 0; for (uint64_t w = d.waypoints; w; w >>= 1) n += w & 1;
   out->waypoints = n;
   return true;
 }

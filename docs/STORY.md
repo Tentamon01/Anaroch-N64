@@ -20,14 +20,15 @@ those lands and the lord who holds it; the last act goes through the gate itself
 | Act | Land (biome) | Town | Field outside the town | Dungeons (the story's main one in bold) | Its lord | Hirelings |
 |---|---|---|---|---|---|---|
 | I | Stormreach (highland) | Stormreach Keep | Stormreach Fields | Forgotten Crypt, Wolf Den, Hollow Cave, Old Mine, **the Catacombs** under the Ruined Abbey | the Carrion Warden, the Order's last abbot | Guards: sword |
-| II | Thornwild (darkwood) | Thornwild, a hamlet in the trees | the Gloomwood Wilds | the Witch's Bower, the Rootdeep Barrows, **the Heartwood** (a tree grown over a temple) | the Bramble Mother, who feeds the forest on the dead | Spearmen: auras |
-| III | the Sunscar Wastes (desert) | Sunscar Post | the Golden Dunes | the Sand Tombs, the Great Pyramid, **the Obelisk Vaults** (the king under the obelisk, the NES quest) | the Nameless Pharaoh, who wrote his name in blood | Crossbowmen |
+| II | the Sunscar Wastes (desert) | Sunscar Post | the Golden Dunes | the Sand Tombs, Scorpion Hollow (under the Scorched Canyon), the Great Pyramid (in the Vale of Kings), **the Obelisk Vaults** (under the Obelisk Field: the king under the obelisk, the NES quest) | the Nameless Pharaoh, who wrote his name in blood | Spearmen: auras |
+| III | the Rotmire (a jungle swamp gone rotten) | Mirewatch, a village on stilts | Blackwater Mire | the Witch's Bower, the Root Crypt, **the Heartrot** (a tree grown over a drowned temple) | the Bramble Mother, who feeds the swamp on the dead | Crossbowmen |
 | IV | Rimehold (glacier) | Rimehold | the Rimefields | the Ice Caverns, Frostpine Reach, **the Frozen Throne Hall** | the Hoarfrost Jarl, a king who would not thaw | Battle mages |
 | V | Cinderforge (volcanic) | Cinderforge | the Cinder Flats | the Molten Cave, the Molten Deep, **the Forge of Ash** (where the Order's iron was cast) | the Cinder Smith, who makes the dead their armor | Barbarians |
-| VI | Drowned Harbor (swamp and sea) | Drowned Harbor | Blackwater Mire | the Drowned Grotto, Coralgate Deeps, **the Sunken Cathedral** (the bell that will not stop) | the Bellringer, who calls the drowned home | Harpooners (to come) |
+| VI | Drowned Harbor (sea and coast) | Drowned Harbor | the Crystalmere Shallows | the Drowned Grotto, Coralgate Deeps, **the Sunken Cathedral** (the bell that will not stop) | the Bellringer, who calls the drowned home | Harpooners (to come) |
 | VII | the Pale Throne (beyond the gate) | the last camp of the living | the Ashen Strand | the Bone Cathedral, the Bleeding Mines, **the Pale Throne** | the Pale King | Paladins (to come) |
 
-Snow comes in Act IV, fire in Act V, sea in Act VI; Act I stays green, grey and stone.
+Act I stays green, grey and stone; Act II is sand and sandstone under an amber moon; Act III a swamp of black water,
+vines and rot; snow comes in Act IV, fire in Act V, sea in Act VI.
 
 ## How the acts join
 
@@ -37,7 +38,7 @@ Snow comes in Act IV, fire in Act V, sea in Act VI; Act I stays green, grey and 
 - Waypoints: one in each town and a few in each act; the long dungeons have one every second level, never on the last
   level or next to a lord.
 - Monster levels climb through the acts (Act I: 0 to 17); every act has its own kinds (ghouls and skeleton archers in
-  Act I; wolves, witches and bramble things in Act II; crawlers and tomb guards in Act III; and so on), and a few that
+  Act I; mummies in Act II; witches, bog things and bramble things in Act III; and so on), and a few that
   wander from act to act (the Pale King's skeletons).
 
 ## The ending (from the NES version)

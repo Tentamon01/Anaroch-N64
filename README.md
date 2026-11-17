@@ -172,7 +172,7 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Test builds: `-DSTART_GY` starts in the graveyard, `-DAUTOPLAY_TRAVEL` makes the autoplay hero walk to the town gate, fight, and come back.
 
 ## Act I (sprite version)
-- `tools/build_act1.mjs` makes every place west of Stormreach and links them: the Stormreach Fields (exits west to the
+- `tools/build_acts.mjs` makes every place west of Stormreach and links them: the Stormreach Fields (exits west to the
   Gloomwood and north to the walled Graveyard; the Wolf Den cave), the Gloomwood, the Stormreach Highlands, the Ruined
   Abbey, and the dungeons: Forgotten Crypt 1-2, Hollow Cave 1-2, the Old Mine 1-2, the Catacombs 1-6 (the Carrion Warden
   ends the act). Leaving a map by one side always arrives by the opposite side of the next. `node tools/act1_maps.mjs`
@@ -181,7 +181,18 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   stop sight (monsters notice the hero, and the hero sees monsters, only through clear sight).
 - Waypoints (town, Gloomwood, Abbey, Catacombs 1, 3, 5; never on a last or boss level), the Traveler (the next act, once
   this one is done), the Captain of the guard (four hirelings, two of four skills each).
-- Blood (Options > Blood), a warning at boot, the title over the graveyard in a storm, three save slots on the
+- Blood (Options > Blood), a warning at boot, the studio's splash (a man dragged off by a tentacle), the animated title
+  (parallax layers, swaying trees, a shimmering logo, dither fades), three save slots on the
   Controller Pak (in ares: Nintendo 64 > Controller Port 1 > Pak > Controller Pak).
 - 640x480 interlaced, pictures swapped on whole field pairs and the world moved in whole frames (smooth 30); sprites
   drawn filtered; each animation direction its own cropped sheet; attacks and deaths 12 frames.
+
+## Act II: the Sunscar Wastes (sprite version)
+- Reached through the Traveler once the Carrion Warden has fallen (and back to Stormreach the same way); `tools/build_acts.mjs`
+  makes it too: Sunscar Post (a walled town of mud brick: a well, stalls, palms, the Captain with his spearmen), the
+  Golden Dunes (exits west to the Dry Oasis and north to the Scorched Canyon; the Sand Tombs 1-2 under it), the
+  Scorched Canyon (Scorpion Hollow 1-2), the Dry Oasis (its pool, a waypoint), the Vale of Kings (the Great Pyramid
+  1-3), the Obelisk Field (a waypoint; the Obelisk Vaults 1-5, waypoints on 1 and 3, the Nameless Pharaoh at the bottom).
+- Its dead are mummies (they do not bleed); skeleton archers walk in both acts. Monster levels 16 to 31.
+- No rain in the desert: clear nights under an amber moon, or dust on the wind. Respawning, the Town Portal and loading
+  a game all lead to the town of the act (loading: the furthest act reached).

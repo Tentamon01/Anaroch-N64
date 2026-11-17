@@ -35,6 +35,7 @@ if [ "$1" = "assets" ]; then
   # the hero in body armor: leather (Wooden, Copper), mail (Bronze, Iron), plate (Steel and up)
   for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
   node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12
+  node tools/build_sprites.mjs mummy --model beggar --size 48x60 --tint mummy --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12   # Act II's dead: the ghoul's body, wrapped
   node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_2
   node tools/build_sprites.mjs merc1 --model guard_2_crested_helm --size 64x64 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_spear:12,Hit_Chest:3,Death01:12 --weapon gear_w6_3   # Act II hirelings: spearmen
   node tools/build_sprites.mjs skel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 48x60 --weapon gear_w8_1 --anims Idle_Loop:6,Walk_Loop:12,Atk_bow:12,Hit_Chest:3,Death01:12

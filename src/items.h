@@ -51,7 +51,7 @@ typedef struct {
   int skillPoints;         // skill points not spent yet (one a level)
   uint8_t skill[SKILL_COUNT];   // the rank of each skill (0: not learned)
   int8_t activeSkill;      // the skill on the skill button (-1: none)
-  uint32_t waypoints;      // the waypoints found (a bit per place, as main.c numbers them)
+  uint64_t waypoints;      // the waypoints found (a bit per place, as main.c numbers them)
   uint8_t actDone;         // the acts finished (a bit each: Act I = 1)
   uint8_t mercClass;       // which act's hirelings he is of (main.c mercClasses)
   uint8_t mercName, mercSkills;   // the hired one: his name (main.c mercNames), his two skills (2 bits each)

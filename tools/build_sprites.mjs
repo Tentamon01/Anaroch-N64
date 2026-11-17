@@ -287,7 +287,9 @@ const LIGHT = new THREE.Vector3(-0.55, 0.85, 0.45).normalize();       // the key
 const RIM = new THREE.Vector3(0.6, 0.3, -0.75).normalize();
 const W = FW * SS, H = FH * SS;
 const col = new Float32Array(W * H * 3), dep = new Float32Array(W * H), cov = new Uint8Array(W * H);
-const TINT = tint === 'ghoul' ? c => { const g = (c[0] + c[1] + c[2]) / 3; return [g * 0.55 + c[0] * 0.25, g * 0.75 + c[1] * 0.2, g * 0.55 + c[2] * 0.2]; } : c => c;
+// --tint ghoul: dead grey-green skin; mummy: everything wound in old linen, yellowed, darker in its folds
+const TINT = tint === 'ghoul' ? c => { const g = (c[0] + c[1] + c[2]) / 3; return [g * 0.55 + c[0] * 0.25, g * 0.75 + c[1] * 0.2, g * 0.55 + c[2] * 0.2]; }
+  : tint === 'mummy' ? c => { const g = Math.pow((c[0] + c[1] + c[2]) / 3, 0.6); return [0.06 + 0.5 * g, 0.05 + 0.42 * g, 0.03 + 0.28 * g]; } : c => c;
 
 function sample(t, u, v) {
   const x = ((Math.floor(u * t.w) % t.w) + t.w) % t.w, y = ((Math.floor(v * t.h) % t.h) + t.h) % t.h, o = (y * t.w + x) * 4;
