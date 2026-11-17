@@ -93,6 +93,12 @@ filesystem/title_%.sprite: assets/title_%.png
 	@echo "    [TITLE] $@"
 	$(N64_BINDIR)/mksprite -f RGBA32 -c 1 -o $(dir $@) "$<"
 
+# the auras on the ground (tools/build_auras.mjs): grey frames, coloured in the game
+filesystem/aura_%.sprite: assets/aura_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [AURA] $@"
+	$(N64_BINDIR)/mksprite -f I8 -c 1 -o $(dir $@) "$<"
+
 filesystem/fx_%.sprite: assets/fx_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [FX] $@"

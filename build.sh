@@ -19,6 +19,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_sprites.mjs titleskel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 90x140 --ppm 64 --pitch 0.25 --weapon gear_w8_1 --anims Walk_Loop:4 && rm -f src/spr_titleskel.h
   node tools/build_title.mjs
   node tools/build_splash.mjs
+  node tools/build_auras.mjs
   node tools/build_town.mjs
   node tools/build_loot_models.mjs
   node tools/build_sfx.mjs

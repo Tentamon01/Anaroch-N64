@@ -646,6 +646,9 @@ static void new_game(void) {
   P.merc = 1; gold = 500;                               // test: a mercenary from the start
 #ifdef MERC_CLASS
   P.mercClass = MERC_CLASS; P.mercSkills = 0 | (3 << 2);   // test: that act's kind, its first and last skills
+#ifdef TEST_AURA
+  P.mercSkills = TEST_AURA | (1 << 2);                  // test: this aura (and Impale)
+#endif
 #endif
 #endif
   respawn();
@@ -1919,12 +1922,16 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
 // mages, Act V's barbarians (those three are written down for their acts; their pictures and deeds come with them).
 // An aura works on the hero (and the hireling) within AURA_RANGE of him, or on the foes near him.
 enum { MS_CLEAVE, MS_BASH, MS_SHIELD, MS_RALLY };          // Act I: the guard's
-typedef struct { const char *name, *sheet; float reach; const char *skill[4], *text[4]; } MercClass;
+// A hireling knows two: for most kinds two different ones of their four; a kind with a second list (the spearmen) takes
+// one of the first (an aura) and one of the second (a fighting skill), never two auras. Always drawn at random.
+typedef struct { const char *name, *sheet; float reach; const char *skill[4], *text[4]; const char *skill2[4], *text2[4]; } MercClass;
 static const MercClass mercClasses[5] = {
   {"Guard", "merc", 1.15f, {"Cleave", "Bash", "Shield Wall", "Rally"},
    {"strikes all before him", "may stun what he hits", "takes a quarter less harm", "heals you both now and then"}},
   {"Spearman", "merc1", 1.9f, {"Might", "Defiance", "Thorns", "Blight"},
-   {"aura: you both strike harder", "aura: you both are harder to hurt", "aura: who strikes you is hurt back", "aura: foes near him slowed, poisoned"}},
+   {"aura: you both strike harder", "aura: you both are harder to hurt", "aura: who strikes you is hurt back", "aura: foes near him slowed, poisoned"},
+   {"Jab", "Impale", "Charge", "Fend"},
+   {"quick thrusts after his blow", "now and then a deep thrust", "rushes at foes from afar", "strikes all before him"}},
   {"Crossbowman", "merc2", 7.0f, {"Piercing Bolt", "Fire Bolts", "Volley", "Hunter's Mark"},
    {"a bolt through them all", "bolts that burn", "a spread of bolts", "his mark: they take more harm"}},
   {"Battle Mage", "merc3", 6.0f, {"Frost Lance", "Ice Armor", "Lightning", "Mana Shield"},
@@ -1933,6 +1940,10 @@ static const MercClass mercClasses[5] = {
    {"leaps onto the foe", "a cry that stuns them", "faster with every blow", "great harm, less care"}},
 };
 #define AURA_RANGE 9.0f
+enum { MP_JAB, MP_IMPALE, MP_CHARGE, MP_FEND };          // Act II: the spearman's fighting skills (his second)
+// the name of a kind's first and second skill
+static const char *merc_skill_name(int cls, int bits, int which) { const MercClass *c = &mercClasses[cls]; int k = which ? (bits >> 2) & 3 : bits & 3; return which && c->skill2[0] ? c->skill2[k] : c->skill[k]; }
+static const char *merc_skill_text(int cls, int bits, int which) { const MercClass *c = &mercClasses[cls]; int k = which ? (bits >> 2) & 3 : bits & 3; return which && c->text2[0] ? c->text2[k] : c->text[k]; }
 static int act_now(void) {                               // the act the hero is in (one so far)
 #ifdef MERC_CLASS
   return MERC_CLASS;                                    // test: another act's hirelings
@@ -1944,7 +1955,8 @@ static const char *const mercNames[16] = {"Alwin", "Bertram", "Cedric", "Doran",
                                           "Roland", "Wulfric", "Brann", "Godwin", "Leofric", "Merek", "Tobin", "Ulric"};
 static bool merc_has(int k) { return (P.mercSkills & 3) == k || ((P.mercSkills >> 2) & 3) == k; }
 // an aura of the spearman at work on the hero (near him) or, for Blight, round the spearman
-static bool aura(int k) { return P.merc == 1 && P.mercClass == 1 && mercMode == MERC_FOLLOW && alive(&merc) && merc_has(k); }
+static bool aura(int k) { return P.merc == 1 && P.mercClass == 1 && mercMode == MERC_FOLLOW && alive(&merc) && (P.mercSkills & 3) == k; }
+static bool spear_has(int k) { return P.mercClass == 1 && ((P.mercSkills >> 2) & 3) == k; }
 static bool aura_on_hero(int k) { if (!aura(k)) return false; float dx = hero.x - merc.x, dz = hero.z - merc.z; return dx * dx + dz * dz < AURA_RANGE * AURA_RANGE; }
 static void merc_stats_of(int var, int *hp, int *str, int *def) {
   float k = 1 + var / 100.0f;
@@ -1971,6 +1983,37 @@ static void merc_place(void) {
   } else mercMode = MERC_ABSENT;                         // (hirelings wait with the Captain, in the town)
   if (mercMode != MERC_ABSENT) { actor_set_state(&merc, ST_IDLE); t3d_skeleton_reset(&merc.rig.skel); }
 }
+// ---- the auras on the ground (tools/build_auras.mjs): 16 frames looping, grey, coloured here deep to hot
+#define AURA_FRAMES 16
+#define AURA_SIZE 3.6f                                   // metres across (the picture's 72 texels)
+static sprite_t *auraSheet;
+static int auraLoaded = -1;
+static const color_t auraDeep[4] = {{120, 10, 5, 255}, {10, 25, 110, 255}, {110, 40, 5, 255}, {10, 70, 10, 255}};
+static const color_t auraHot[4] = {{255, 170, 60, 255}, {170, 215, 255, 255}, {255, 190, 90, 255}, {170, 255, 110, 255}};
+static void aura_need(int k) {                           // (only the hireling's own in memory)
+  if (k == auraLoaded) return;
+  if (auraSheet) { rspq_wait(); sprite_free(auraSheet); auraSheet = NULL; }
+  auraLoaded = k;
+  if (k >= 0) { char fn[32]; snprintf(fn, sizeof fn, "rom:/aura_%d.sprite", k); auraSheet = sprite_load(fn); }
+}
+// one aura at (x, z) on the ground: its frame now, `big` 1 under the spearman, less under those it touches
+static void aura_draw(T3DViewport *vp, const T3DVec3 *cam, int k, float x, float z, float big, float strength, float time) {
+  if (!auraSheet) return;
+  T3DVec3 p0, p1;
+  t3d_viewport_calc_viewspace_pos(vp, &p0, &(T3DVec3){{x * U, 0, z * U}});
+  t3d_viewport_calc_viewspace_pos(vp, &p1, &(T3DVec3){{x * U, U, z * U}});
+  float ppm = (p0.v[1] - p1.v[1]) / cosf(CAM_PITCH);       // screen pixels a metre, here
+  float sc = ppm * AURA_SIZE * big / 72.0f;
+  if (sc <= 0.02f) return;
+  float dx = x * U - cam->v[0], dz = z * U - cam->v[2], dy = -cam->v[1];
+  float fog = clampf((sqrtf(dx * dx + dy * dy + dz * dz) / U - fogNear) / (fogFar - fogNear), 0, 1);
+  int frame = (int)(time * 10) % AURA_FRAMES;            // (1.6 s a loop)
+  rdpq_set_prim_color(RGBA32(auraDeep[k].r, auraDeep[k].g, auraDeep[k].b, (uint8_t)(255 * strength * (1 - fog))));
+  rdpq_set_env_color(auraHot[k]);
+  rdpq_mode_zoverride(true, clampf((p0.v[2] + 1) * 0.5f - SPR_Z_BIAS, 0, 1), 0);
+  rdpq_sprite_blit(auraSheet, p0.v[0] - 36 * sc, p0.v[1] - 28 * sc, &(rdpq_blitparms_t){ .s0 = (frame & 3) * 72, .t0 = (frame >> 2) * 56, .width = 72, .height = 56, .scale_x = sc, .scale_y = sc });
+}
+
 // the hireling's pictures: his kind's (one set in memory)
 static int mercSheetsOf = -1;
 static void merc_sheets(void) {
@@ -1999,7 +2042,7 @@ static void hire_open(void) {
     for (int i = 0; i < 4; i++) {
       seed = seed * 1103515245u + 12345u; offers[i].name = (seed >> 16) % 16;
       seed = seed * 1103515245u + 12345u; int a = (seed >> 16) & 3;
-      seed = seed * 1103515245u + 12345u; int b = (a + 1 + (seed >> 16) % 3) & 3;
+      seed = seed * 1103515245u + 12345u; int b = mercClasses[act_now()].skill2[0] ? (int)((seed >> 16) & 3) : (a + 1 + (seed >> 16) % 3) & 3;
       offers[i].skills = a | (b << 2); offers[i].cls = act_now();
       seed = seed * 1103515245u + 12345u; offers[i].var = (int)((seed >> 16) % 21) - 10;
       offers[i].cost = (80 + 40 * P.level) * (100 + offers[i].var * 2) / 100;
@@ -2041,7 +2084,7 @@ static void hire_draw(void) {
     if (P.merc == 2 && r == 0) {
       text(FS_WHITE, 30, y + 11, "Revive %s", mercNames[P.mercName]);
       text(FS_GOLD, 230, y + 11, "%d gold", merc_cost());
-      text(FS_GREY, 30, y + 23, "%s, %s", mercClasses[P.mercClass].skill[P.mercSkills & 3], mercClasses[P.mercClass].skill[(P.mercSkills >> 2) & 3]);
+      text(FS_GREY, 30, y + 23, "%s, %s", merc_skill_name(P.mercClass, P.mercSkills, 0), merc_skill_name(P.mercClass, P.mercSkills, 1));
       continue;
     }
     const MercOffer *o = &offers[r - (P.merc == 2 ? 1 : 0)];
@@ -2049,13 +2092,14 @@ static void hire_draw(void) {
     text(FS_WHITE, 30, y + 11, "%s", mercNames[o->name]);
     text(FS_GREY, 90, y + 11, "Lv %d  Life %d  Str %d  Def %d", P.level, hp, str, def);
     text(gold >= o->cost ? FS_GOLD : FS_RED, 246, y + 11, "%d", o->cost);
-    text(FS_BLUE, 30, y + 23, "%s  -  %s, %s", mercClasses[o->cls].name, mercClasses[o->cls].skill[o->skills & 3], mercClasses[o->cls].skill[(o->skills >> 2) & 3]);
+    text(FS_BLUE, 30, y + 23, "%s  -  %s, %s", mercClasses[o->cls].name, merc_skill_name(o->cls, o->skills, 0), merc_skill_name(o->cls, o->skills, 1));
   }
   int cur = P.merc == 2 ? hireCur - 1 : hireCur;
   if (cur >= 0) { const MercOffer *o = &offers[cur];
     const MercClass *mc = &mercClasses[o->cls];
-    text_c(FS_GREY, top + hireN * rowH + 14, "%s: %s", mc->skill[o->skills & 3], mc->text[o->skills & 3]);
-    text_c(FS_GREY, top + hireN * rowH + 26, "%s: %s", mc->skill[(o->skills >> 2) & 3], mc->text[(o->skills >> 2) & 3]); }
+    (void)mc;
+    text_c(FS_GREY, top + hireN * rowH + 14, "%s: %s", merc_skill_name(o->cls, o->skills, 0), merc_skill_text(o->cls, o->skills, 0));
+    text_c(FS_GREY, top + hireN * rowH + 26, "%s: %s", merc_skill_name(o->cls, o->skills, 1), merc_skill_text(o->cls, o->skills, 1)); }
   if (hireNoteT > 0) text_c(FS_RED, top + hireN * rowH + 40, "%s", hireNote);
   text_c(FS_GREY, 230, P.merc == 1 ? "A hire (he replaces %s)    B back" : "A hire    B back", mercNames[P.mercName]);
 }
@@ -2069,17 +2113,10 @@ static void merc_update(float dt) {
     actor_animate(&merc, dt, 0);
     return;
   }
-  if (P.mercClass == 1) {                                // the spearman's auras: seen, and Blight at work
-    static float pulse, blight;
-    pulse += dt; blight += dt;
-    if (pulse > 0.8f) {
-      pulse = 0;
-      for (int k = 0; k < 4; k++) if (merc_has(k)) {
-        static const color_t col[4] = {{255, 90, 60, 220}, {120, 170, 255, 220}, {255, 170, 60, 220}, {120, 220, 90, 220}};
-        parts_ring(merc.x, merc.z, 0.4f, k == MA_BLIGHT ? 6.0f : 2.2f, 0.7f, 16, 0.16f, col[k], RGBA32(col[k].r / 3, col[k].g / 3, col[k].b / 3, 0), 0);
-      }
-    }
-    if (merc_has(MA_BLIGHT) && blight > 1.0f) {          // Blight: each second, the foes within 6 m poisoned, slowed
+  if (P.mercClass == 1) {                                // the spearman's aura at work (it is drawn on the ground: aura_draw)
+    static float blight;
+    blight += dt;
+    if ((P.mercSkills & 3) == MA_BLIGHT && blight > 1.0f) {   // Blight: each second, the foes within 6 m poisoned, slowed
       blight = 0;
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
@@ -2116,7 +2153,8 @@ static void merc_update(float dt) {
       else { tx = hero.x - sinf(hero.rot) * 1.2f; tz = hero.z - cosf(hero.rot) * 1.2f; stop = hd > 2.6f ? 0.4f : 99; }
       float dx = tx - merc.x, dz = tz - merc.z, d = sqrtf(dx * dx + dz * dz);
       if (d > stop) {
-        speed = foe ? 2.6f : clampf(d * 1.6f, 1.2f, HERO_SPEED);
+        speed = foe ? (spear_has(MP_CHARGE) && d > 3.0f ? 6.5f : 2.6f) : clampf(d * 1.6f, 1.2f, HERO_SPEED);   // (Charge)
+        if (foe && spear_has(MP_CHARGE) && d > 3.0f && frand() < 0.3f) parts_emit(merc.x, 0.3f, merc.z, 0, 0.4f, 0, 0.3f, 0, 0.25f, 0.05f, RGBA32(200, 180, 150, 180), RGBA32(120, 100, 80, 0), 0);
         float mx = dx / d, mz = dz / d;
         steer(merc.x, merc.z, &mx, &mz, &merc.side);
         merc.rot += wrap_angle(atan2f(mx, mz) - merc.rot) * clampf(dt * 8.0f, 0, 1);
@@ -2141,11 +2179,13 @@ static void merc_update(float dt) {
           if (!alive(g)) continue;
           float dx = g->x - merc.x, dz = g->z - merc.z, d = sqrtf(dx * dx + dz * dz);
           if (d > mercClasses[P.mercClass].reach + 0.5f || (dx * fx + dz * fz) / (d + 0.001f) < 0.4f) continue;
-          Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, aura(MA_MIGHT) ? 25 : 0, CRIT_BASE_CHANCE, g->def, 0, 0);
-          hurt(g, h.dmg, merc.x, merc.z, h.crit);
+          bool impale = spear_has(MP_IMPALE) && frand() < 0.25f;                      // Impale: a deep thrust
+          Hit h = calc_damage(merc.str, 3 + merc.level, 7 + 2 * merc.level, (aura(MA_MIGHT) ? 25 : 0) + (impale ? 150 : 0), CRIT_BASE_CHANCE, g->def, 0, 0);
+          hurt(g, h.dmg, merc.x, merc.z, h.crit || impale);
+          if (spear_has(MP_JAB) && alive(g)) for (int j = 0; j < 2 && alive(g); j++) hurt(g, h.dmg * 4 / 10 + 1, merc.x, merc.z, false);   // Jab: two quick thrusts more
           if (g->state == ST_DEAD) ghoul_killed(g);
           else { sfx_var(SFX_GHURT1, 2, 0.4f); if (P.mercClass == 0 && merc_has(MS_BASH) && frand() < 0.25f) g->stun = 1.2f; }   // Bash
-          if (!(P.mercClass == 0 && merc_has(MS_CLEAVE))) break;   // (Cleave: every one before him)
+          if (!((P.mercClass == 0 && merc_has(MS_CLEAVE)) || spear_has(MP_FEND))) break;   // (Cleave, Fend: every one before him)
         }
       }
       if (!t3d_anim_is_playing(merc.rig.atk)) { merc.state = ST_IDLE; merc.cooldown = 0.35f; }
@@ -2877,6 +2917,21 @@ int main(void) {
       if (ghouls[i].state == ST_GONE || !ON_SCREEN(ghouls[i].x, ghouls[i].z)) continue;
       t3d_matrix_push(&ghouls[i].shadowMat[fb]); rspq_block_run(dplShadow); t3d_matrix_pop(1);
     }
+
+    // the spearman's aura on the ground, under him and (fainter) under the hero while he is near
+    if (aura(P.mercSkills & 3) && ON_SCREEN(merc.x, merc.z)) {
+      int k = P.mercSkills & 3;
+      aura_need(k);
+      rdpq_sync_pipe();
+      rdpq_set_mode_standard();
+      rdpq_mode_filter(FILTER_BILINEAR);
+      rdpq_mode_zbuf(true, false);
+      rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+      rdpq_mode_combiner(RDPQ_COMBINER1((ENV, PRIM, TEX0, PRIM), (TEX0, 0, PRIM, 0)));
+      aura_draw(&viewport, &camPos, k, merc.x, merc.z, 1.0f, 0.95f, time);
+      if (aura_on_hero(k) && k != MA_BLIGHT) aura_draw(&viewport, &camPos, k, hero.x, hero.z, 0.55f, 0.6f, time + 0.4f);
+      rdpq_mode_zoverride(false, 0, 0);
+    } else if (P.mercClass != 1) aura_need(-1);
 
     // the characters: pictures standing in the 3D, nearest last
     STAGE(2);
