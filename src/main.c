@@ -264,7 +264,7 @@ static void music_play(const char *name) {
 // place for a moment, thunder a little after). The fog's distances also set how far the world is drawn.
 enum { WX_CLEAR, WX_FOG, WX_RAIN, WX_STORM };
 static int weather = WX_CLEAR;
-static float fogNear = 11.2f, fogFar = 19.2f;     // metres from the camera (the hero stands at CAM_DIST)
+static float fogNear = 20.0f, fogFar = 31.0f;     // metres from the camera (the hero stands at CAM_DIST)
 static color_t fogCol;
 static float boltT = -1, nextBolt = 8, thunderIn = -1;   // seconds since the flash (-1: none), until the next, until its thunder
 #define RAIN_CH (MUSIC_VOICES + SFX_VOICES)
@@ -273,8 +273,10 @@ static struct { float x, y, v, len; } drops2d[RAIN_DROPS];
 static void weather_set(int w) {
   weather = w;
   fogCol = w == WX_FOG ? RGBA32(38, 42, 50, 255) : w >= WX_RAIN ? RGBA32(16, 18, 26, 255) : RGBA32(14, 15, 24, 255);
-  fogNear = w == WX_FOG ? 6.7f : w >= WX_RAIN ? 10.2f : 11.2f;      // (the 3D version's, 2.5 m farther: the camera is)
-  fogFar = w == WX_FOG ? 14.7f : w >= WX_RAIN ? 18.2f : 19.2f;
+  // (the camera is 12.75 m from the hero and the top of the screen about 20 m from it, its corners 23: a clear night
+  // shows all of the screen, fog hides its far half)
+  fogNear = w == WX_FOG ? 11.0f : w >= WX_RAIN ? 17.0f : 20.0f;
+  fogFar = w == WX_FOG ? 22.0f : w >= WX_RAIN ? 28.0f : 31.0f;
   boltT = -1; thunderIn = -1; nextBolt = 3 + frand() * 6;
   for (int i = 0; i < RAIN_DROPS; i++) { drops2d[i].x = frand() * 340 - 10; drops2d[i].y = frand() * 240; drops2d[i].v = 260 + frand() * 140; drops2d[i].len = 5 + frand() * 6; }
   if (w >= WX_RAIN) {
@@ -2372,6 +2374,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     if (gameMode == 8) return; }
 #endif
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.1f && t > 2.0f) pressed->start = 1; return; }   // (0.1: a frame can be two steps long)
+#ifdef WARP_TO
+  { static bool warped; if (!warped && t > 6.0f) { warped = true; enter_area(WARP_TO, areas[WARP_TO].start[0], areas[WARP_TO].start[1], T3D_PI); weather_roll(WARP_TO); return; } }   // test: go there once in play (the title's memory freed)
+#endif
 #ifdef WALK_TEST
   ghoulCount = 0;
 #ifdef STAND_X
@@ -2876,7 +2881,7 @@ int main(void) {
       target.v[1] + sinf(CAM_PITCH) * cd,
       target.v[2] + cosf(CAM_YAW) * cosf(CAM_PITCH) * cd,
     }};
-    t3d_viewport_set_perspective(&viewport, T3D_DEG_TO_RAD(44.0f), 4.0f / 3.0f, 0.5f * U, 28.0f * U);
+    t3d_viewport_set_perspective(&viewport, T3D_DEG_TO_RAD(44.0f), 4.0f / 3.0f, 0.5f * U, 34.0f * U);
     t3d_viewport_look_at(&viewport, &camPos, &target, &(T3DVec3){{0, 1, 0}});
 
     actor_matrix(&hero, fb, 0);

@@ -73,6 +73,8 @@ void parts_draw(int fb) {
   rdpq_sync_pipe();
   rdpq_set_mode_standard();
   rdpq_mode_zbuf(true, false);                     // behind walls, but they do not hide each other
+  rdpq_mode_zoverride(true, 0, 0);                 // (the ucode sets each particle's depth as its primitive depth: without
+                                                   // this the RDP tests nothing, and fires show through roofs)
   rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);        // alpha blending (the RDP's additive mode overflows)
   rdpq_mode_filter(FILTER_BILINEAR);
   rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, PRIM), (TEX0, 0, PRIM, 0)));
@@ -88,6 +90,7 @@ void parts_draw(int fb) {
   tpx_state_set_tex_params(0, 0);
   tpx_particle_draw_tex_s16(b, n);
   tpx_matrix_pop(1);
+  rdpq_mode_zoverride(false, 0, 0);
   rdpq_mode_zbuf(true, true);                      // what is drawn next writes depth again
 }
 
