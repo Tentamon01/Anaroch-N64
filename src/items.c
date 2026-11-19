@@ -252,6 +252,25 @@ bool item_imbue(Item *it, int level) {
   return true;
 }
 
+// a Rare piece for `level` straight away (the Gildling's spoils, the Revel's beasts): uniquePercent of the time a Unique
+void item_roll_rare(Item *out, int level, int uniquePercent) {
+  Item it = {0};
+  it.used = 1; it.ilvl = (uint8_t)clampi(level, 0, 100); it.prefix = it.suffix = 0xFF;
+  if (rand() % 100 < uniquePercent) {
+    int ok[UNIQUE_COUNT], n = 0;
+    for (int u = 0; u < UNIQUE_COUNT; u++) if (uniques[u].level <= level + 3) ok[n++] = u;
+    if (n) {
+      it.rarity = RAR_UNIQUE; it.base = (uint8_t)ok[rand() % n];
+      const Unique *u = &uniques[it.base];
+      for (int m = 0; m < u->nmods; m++) it.mods[it.nmods++] = (Mod){ u->keys[m], u->values[m] };
+      *out = it; return;
+    }
+  }
+  it.rarity = RAR_NORMAL; it.base = (uint8_t)roll_base(roll_tier(level));
+  item_imbue(&it, level); it.ident = 0;                 // (to be read, like any rare)
+  *out = it;
+}
+
 // ---------------------------------------------------------------- the hero
 // a slow curve: 100 for level 2, then each level needs a bit more than the last (100 * L^1.5: 283, 520, 800, 1118 ...)
 int xp_to_next(int level) {

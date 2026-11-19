@@ -264,3 +264,22 @@ Entered on the title screen (eight buttons in a row; a chime and "CHEAT UNLOCKED
 
 (D-pad for Up/Down/Left/Right.) The settings are version 4 now; before, they were written as version 2 and read only as
 version 3, so they never came back after a restart. Test flag CHEAT_TEST.
+
+## The Gildling and the Golden Revel
+- One place in 256 with monsters (not the towns) has a Gildling: a small gilt goblin (the library's blob orc) trailing
+  gold dust. It never fights: once it sees the hero (or is struck) it runs, round what is in the way, and after 25 s of
+  the chase it is gone. Slain, it spills five heaps of gold and four Rare (now and then Unique) pieces, and a golden
+  rift tears open where it fell. Test flag GOBLIN_TEST (always one, the hero beside it, one blow).
+- The rift leads to the Golden Revel (`tools/build_acts.mjs` theme revel; act 3 in the code, none of the seven): a
+  sunny meadow, golden paths, candy-coloured trees, flowers, giant spotted mushrooms, heaps of gold, about 150 gold
+  stacks on the ground (1 to 20 gold each, there again each visit), and merry bunnies of the hero's level, many at once,
+  that give six times the gold, four times the experience and often a Rare or Unique piece. A rift at its start leads
+  back to where the Gildling fell; dying there wakes the hero in that act's town. The one place allowed to run under
+  30 FPS (it is meant to be crowded).
+
+## Monsters through the game
+- How many at once grows with the place's monster level: three by Stormreach (the Fields), four or five in the
+  Gloomwood and the Highlands, six at the Abbey, seven or eight down the Catacombs, ten from Act II on.
+- Skeleton archers from monster level 6 (the Highlands, mid Act I); cultists from level 10 (the Ruined Abbey, the
+  end of Act I): hooded, frail, they keep their distance and cast slow violet bolts that a shield does not stop
+  (`spr_cult`, from the executioner model). Their pictures are loaded only where they walk.

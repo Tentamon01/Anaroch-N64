@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-#define OST_COUNT 15
+#define OST_COUNT 16
 
 static const char *const ost_names[OST_COUNT] = {
   "Blackwater Mire - Calm",
@@ -15,10 +15,11 @@ static const char *const ost_names[OST_COUNT] = {
   "Sand Tomb - Ambient",
   "Gloomwood Hamlet - Town",
   "Gloomwood Wilds - Calm",
+  "Larkspur Fields - Calm",
   "Stormreach Fields - Calm V2",
   "Stormreach Fields - Calm",
   "Sunscar Post - Town",
   "Sunscar Wastes - Calm",
   "Sunscar Wastes - Combat",
 };
-static const uint8_t ost_ids[OST_COUNT] = {5, 6, 17, 18, 19, 20, 24, 25, 29, 30, 38, 39, 42, 43, 44};   // (its file: ost_<id>.wav64)
+static const uint8_t ost_ids[OST_COUNT] = {5, 6, 17, 18, 19, 20, 24, 25, 29, 30, 32, 38, 39, 42, 43, 44};   // (its file: ost_<id>.wav64)

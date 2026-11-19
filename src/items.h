@@ -83,6 +83,7 @@ bool spend_point(int stat);                          // true if a stat point was
 
 // a piece of gear for a kill of a monster of this level: false if nothing drops
 bool item_roll_drop(Item *out, int monsterLevel, int source, int magicFind);
+void item_roll_rare(Item *out, int level, int uniquePercent);   // a Rare piece at once (or now and then a Unique): no re-rolling
 Item item_make_normal(int baseIndex);
 
 int  item_slot(const Item *it);

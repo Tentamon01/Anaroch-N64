@@ -47,6 +47,9 @@
 #include "spr_tf_veyne.h"
 #include "spr_tf_toms.h"
 #include "spr_m_big_frog.h"
+#include "spr_m_big_bunny.h"
+#include "spr_m_blob_orc.h"
+#include "spr_cult.h"
 #include "merc_rig.h"
 #include "skel_rig.h"
 #include "icons.h"
@@ -131,6 +134,7 @@ typedef struct {
   uint8_t act;                 // its act (0 Act I, 1 Act II)
   uint8_t inside, nSpots;      // a house's inside: no monsters, no weather; its people stand at its spots
   uint8_t quest;               // an optional quest's foe waits here (at boss): the quest's number + 1
+  int nPiles; const float (*piles)[2];   // gold stacks on the ground (the Golden Revel's), picked up by walking over them
   uint8_t wpBit;               // its waypoint's bit in P.waypoints + 1 (0: its own number; Act III's borrow side places')
   float spots[2][2];
   T3DModel *model;
@@ -144,10 +148,13 @@ static Area areas[AREA_COUNT];
 static const Area *A;          // the place the hero is in
 static int areaId = AREA_TOWN, prevArea = AREA_TOWN;   // (prevArea: where the hero came from)
 static int act_of(int id) { return areas[id].act; }                   // the act a place is in: 0 Act I, 1 Act II
-static int town_of(int act) { return act == 2 ? AREA_MIRE : act == 1 ? AREA_POST : AREA_TOWN; }
+static int act_of_town(int act) { return act == 2 ? AREA_MIRE : act == 1 ? AREA_POST : AREA_TOWN; }
+static int riftBackArea = AREA_TOWN; static float riftBackX, riftBackZ;   // where the Golden Revel's rift leads back to
+static int town_of(int act) { return act == 3 ? (areas[riftBackArea].act == 3 ? AREA_TOWN : act_of_town(areas[riftBackArea].act)) : act == 2 ? AREA_MIRE : act == 1 ? AREA_POST : AREA_TOWN; }   // (the Revel: the town of the act it was entered from)
 static bool is_town(int id) { return id == AREA_TOWN || id == AREA_POST || id == AREA_MIRE; }
 static uint64_t wp_mask(int id) { return 1ull << (areas[id].wpBit ? areas[id].wpBit - 1 : id); }   // its waypoint's bit
-static bool is_safe(int id) { return is_town(id) || areas[id].inside; }   // a town or one of its houses: no monsters
+static bool is_safe(int id) { return is_town(id) || areas[id].inside; }
+static bool is_realm(int id) { return areas[id].act == 3; }   // the Golden Revel   // a town or one of its houses: no monsters
 
 static void areas_init(void) {
   areas[AREA_TOWN] = (Area){
@@ -327,7 +334,8 @@ static void weather_roll(int area) {
   float r = frand();
   static float townR;                                    // (out of one of its houses: the town's weather as it was)
   if (is_town(area)) { if (areas[prevArea].inside) r = townR; townR = r; }
-  if (act_of(area) == 2) {                               // the swamp: mist more often than not, rain, a green dark
+  if (act_of(area) == 3) { weather_set(WX_CLEAR); fogCol = RGBA32(170, 205, 255, 255); }   // the Revel: a fair day, a sky-blue haze
+  else if (act_of(area) == 2) {                          // the swamp: mist more often than not, rain, a green dark
     weather_set(is_town(area) ? (r < 0.5f ? WX_CLEAR : r < 0.85f ? WX_FOG : WX_RAIN) : (r < 0.3f ? WX_CLEAR : r < 0.7f ? WX_FOG : r < 0.9f ? WX_RAIN : WX_STORM));
     fogCol = weather == WX_FOG ? RGBA32(40, 52, 38, 255) : weather >= WX_RAIN ? RGBA32(10, 16, 12, 255) : RGBA32(12, 18, 14, 255);
   } else if (act_of(area) == 1) {                        // the desert: clear, or dust on the wind (no rain)
@@ -421,7 +429,7 @@ typedef struct {
   T3DMat4FP *mat, *shadowMat;
 } Actor;
 static Actor hero, merc;     // (defined below)
-enum { KIND_GHOUL, KIND_ARCHER };   // the monsters' kinds (Actor.kind)
+enum { KIND_GHOUL, KIND_ARCHER, KIND_GOBLIN, KIND_CASTER };   // (KIND_CASTER: the cultist, from the end of Act I)   // the monsters' kinds (Actor.kind; the Gildling: one in 256 places)
 
 static void rig_init(Rig *r, T3DModel *m, const char *walk, const char *run, const char *attack, const char *hit) {
   r->skel = t3d_skeleton_create_buffered(m, FB_COUNT);
@@ -576,7 +584,7 @@ typedef struct { bool on; float x, z, dx, dz, left; T3DMat4FP *mat; uint8_t kind
 static Arrow arrows[MAX_ARROWS];
 // the skeleton archers' arrows: they fly straight and hurt the hero or his mercenary
 #define MAX_EARROWS 12
-typedef struct { bool on; float x, z, dx, dz, left; int str; T3DMat4FP *mat; } EArrow;
+typedef struct { bool on; float x, z, dx, dz, left; int str; uint8_t magic; T3DMat4FP *mat; } EArrow;   // (magic: a cultist's bolt)
 static EArrow earrows[MAX_EARROWS];
 
 // ---------------------------------------------------------------- spawning
@@ -597,11 +605,13 @@ static void ghoul_spawn(Actor *g) {
   // the graveyard is Stormreach's field: monsters of level 0 to 2, as the original has it for the first zone.
   // Their stats come from the SP of their level and the Zombie's shares (hunt.js monsterStats).
   g->level = A->lvl0 + rand() % (A->lvl1 - A->lvl0 + 1);   // (the field next to the town: 0 to 2; deeper in Act 1, more)
+  if (is_realm(areaId)) g->level = P.level + rand() % 3;   // (the Revel: its beasts grow with the hero)
   g->champion = frand() < CHAMPION_CHANCE;
   int sp = (int)sp_total[g->level];
   g->maxHp = 10 + (int)(sp * GHOUL_HP_SHARE); g->str = 10 + (int)(sp * GHOUL_STR_SHARE); g->def = 10 + (int)(sp * GHOUL_DEF_SHARE);
   if (g->champion) { g->maxHp *= 3; g->str = g->str * 13 / 10; }
   if (g->kind == KIND_ARCHER) { g->maxHp = g->maxHp * 7 / 10; g->str = g->str * 8 / 10; }   // bones: brittle, but they shoot
+  if (g->kind == KIND_CASTER) { g->maxHp = g->maxHp * 6 / 10; g->str = g->str * 11 / 10; }   // a cultist: frail, its bolts hurt
   g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0; g->stun = g->chill = 0;
   g->alert = false; g->lostT = 0; g->callT = 0; g->wanderT = frand() * 3; g->boss = false; g->questFoe = 0;
   g->homeX = g->wanderX = g->x; g->homeZ = g->wanderZ = g->z;
@@ -769,6 +779,22 @@ static void area_load(int id) {
 }
 // the hero stands at (x, z) in area `id`, facing `rot`
 static void npcs_free(void);
+// ---- the Gildling and its rift: one place in 256 with monsters has a Gildling: it runs from the hero, and after 25 s
+// of the chase it slips away; slain, it spills gold and rare gear and tears open a rift to the Golden Revel
+static struct { bool on; int area; float x, z, t; } rift;
+static T3DMat4FP *riftMat;
+static bool goblin_roll(void) {
+#ifdef GOBLIN_TEST
+  return true;                                         // test: always
+#else
+  return (rand() & 255) == 0;
+#endif
+}
+static void goblin_sheets(bool want);   // (below: the Gildling's pictures)
+static void cult_sheets(bool want);
+// the Revel's gold stacks: each picked up once a visit, 1 to 20 gold
+static uint8_t pileOn[160];
+static T3DMat4FP *pileMat;
 static void enter_area(int id, float x, float z, float rot) {
   // (the old place's people and, in another act, its monsters' pictures go first: the new model wants one long free
   // stretch of memory, not the holes between them)
@@ -781,8 +807,27 @@ static void enter_area(int id, float x, float z, float rot) {
   hero.x = x; hero.z = z; hero.rot = rot; hero.flash = 0;
   if (hero.state != ST_DEAD) actor_set_state(&hero, ST_IDLE);
   t3d_skeleton_reset(&hero.rig.skel);
-  ghoulCount = A->nSpawns ? MAX_GHOULS : 0;
+  // how many at once: three by the town, more the deeper the hero goes (the Catacombs' bottom seven or eight, every
+  // place from Act II on ten); the Revel always crowded. Which kinds: archers from monster level 6 (the Highlands),
+  // cultists from level 10 (the Ruined Abbey); the Revel: its merry beasts only
+  { int n = 3 + A->lvl1 / 3; ghoulCount = !A->nSpawns ? 0 : is_realm(id) ? MAX_GHOULS : n < MAX_GHOULS ? n : MAX_GHOULS; }
+  bool archers = A->lvl1 >= 6, casters = A->lvl1 >= 10;
+  for (int i = 0; i < MAX_GHOULS; i++) ghouls[i].kind = is_realm(id) ? KIND_GHOUL : (casters && i % 5 == 4) ? KIND_CASTER : (archers && i % 3 == 2) ? KIND_ARCHER : KIND_GHOUL;
+  cult_sheets(casters && !is_realm(id) && ghoulCount > 4);
   for (int i = 0; i < ghoulCount; i++) ghoul_spawn(&ghouls[i]);
+  bool gob = ghoulCount > 1 && !is_safe(id) && !is_realm(id) && goblin_roll();
+  goblin_sheets(gob);
+  if (gob) {                                           // a Gildling, out of sight, its sack heavy
+    Actor *g = &ghouls[ghoulCount - 1];
+    g->kind = KIND_GOBLIN; ghoul_spawn(g); g->champion = false;
+    g->level = A->lvl1 + 1; int sp = (int)sp_total[g->level];
+    g->maxHp = (10 + (int)(sp * GHOUL_HP_SHARE)) * 6; g->hp = g->maxHp; g->lostT = 0;
+  }
+  if (rift.on && rift.area != id && !is_realm(id)) rift.on = false;   // (a rift left behind closes)
+  if (A->nPiles) for (int i = 0; i < A->nPiles && i < 160; i++) {   // the Revel's gold, there again on each visit
+    pileOn[i] = 1;
+    t3d_mat4fp_from_srt_euler(&pileMat[i], (float[3]){1.6f, 1.6f, 1.6f}, (float[3]){0, i * 1.7f, 0}, (float[3]){A->piles[i][0] * U, 0.03f * U, A->piles[i][1] * U});
+  }
   if (A->hasBoss && !(P.actDone & (1 << act_of(id))) && ghoulCount) {   // the act's lord: the Carrion Warden (the Catacombs), the Nameless Pharaoh (the Obelisk Vaults)
     Actor *b = &ghouls[0];
     b->x = b->homeX = b->wanderX = A->boss[0]; b->z = b->homeZ = b->wanderZ = A->boss[1];
@@ -922,6 +967,24 @@ static void ghoul_killed(Actor *g) {
     if (q == Q_WELL) { Item b = item_make_scroll(SCROLL_SKILLBOOK); drop_item(&b, g->x, g->z + 0.6f); }   // (always: a Book of Skill)
     drop_spawn(DROP_GOLD, 200 + g->level * 20, g->x, g->z);
   }
+  if (g->kind == KIND_GOBLIN) {                        // the Gildling: its sack bursts, and a rift tears open where it fell
+    kills++;
+    gain_exp(xp_for_kill(g->level + 1, P.level, true) * 3);
+    for (int k = 0; k < 5; k++) drop_spawn(DROP_GOLD, (300 + g->level * 40) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, g->x + (frand() - 0.5f) * 1.6f, g->z + (frand() - 0.5f) * 1.6f);
+    for (int k = 0; k < 4; k++) { Item it; item_roll_rare(&it, g->level + 2, 25); drop_item(&it, g->x + (frand() - 0.5f) * 1.4f, g->z + (frand() - 0.5f) * 1.4f); }
+    rift.on = true; rift.area = areaId; rift.x = g->x; rift.z = g->z - 0.8f; rift.t = 0;
+    say("A GOLDEN RIFT OPENS", "Something bright lies beyond it");
+    sfx_play(SFX_CHIME, 1.0f); sfx_play(SFX_LEVELUP, 0.7f);
+    return;
+  }
+  if (is_realm(areaId)) {                              // the Revel's beasts: gold, experience and fine gear, lots of each
+    kills++;
+    gain_exp(xp_for_kill(g->level + 1, P.level, g->champion) * 4);
+    drop_spawn(DROP_GOLD, (int)(GHOUL_GOLD * (1 + g->level * 0.06f) * 6) * (100 + P.mod[K_GOLD_FIND_PERCENT]) / 100, g->x, g->z);
+    if (frand() < 0.6f) { Item it; item_roll_rare(&it, g->level + 1, 12); drop_item(&it, g->x, g->z); }
+    sfx_play(SFX_COIN, 0.6f);
+    return;
+  }
   kills++;
   float lm = 1 + g->level * 0.06f;                    // rewards grow 6 % a level (hunt.js rewardFor)
   int k = g->champion ? 3 : 1;
@@ -950,7 +1013,7 @@ typedef struct { bool on; uint8_t kind; float x, z, rot, sc; } Gore;
 static Gore gore[MAX_GORE];
 static T3DMat4FP *goreMat;          // [MAX_GORE * FB_COUNT]
 static int goreNext;
-static bool bleeds(const Actor *a) { return a == &hero || a == &merc || (a->kind == KIND_GHOUL && act_of(areaId) == 0); }   // (Act II's mummies: dust and linen)
+static bool bleeds(const Actor *a) { return a == &hero || a == &merc || a->kind == KIND_CASTER || (a->kind == KIND_GHOUL && act_of(areaId) == 0); }   // (Act II's mummies: dust and linen)
 static void gore_add(float x, float z, int kind, float sc) {
   if (solid_at(x, z, 0.05f)) return;
   Gore *g = &gore[goreNext]; goreNext = (goreNext + 1) % MAX_GORE;
@@ -1099,7 +1162,8 @@ static void earrows_update(float dt) {
   for (int i = 0; i < MAX_EARROWS; i++) {
     EArrow *e = &earrows[i];
     if (!e->on) continue;
-    float step = 2.75f * dt;                             // (slow: a quarter of an arrow's speed, so it can be dodged)
+    float step = (e->magic ? 2.1f : 2.75f) * dt;          // (slow: a quarter of an arrow's speed, so it can be dodged; a bolt slower still)
+    if (e->magic && frand() < 0.6f) parts_emit(e->x, 1.2f, e->z, 0, 0.2f, 0, 0.4f, 0, 0.14f, 0.03f, RGBA32(200, 120, 255, 255), RGBA32(90, 30, 160, 0), 0);
     e->x += e->dx * step; e->z += e->dz * step; e->left -= step;
     if (e->left <= 0 || solid_at(e->x, e->z, 0.05f)) { e->on = false; continue; }
     Actor *who = NULL;
@@ -1110,7 +1174,7 @@ static void earrows_update(float dt) {
     if (who == &merc) { Hit h = calc_damage(e->str, 0, -1, 0, CRIT_BASE_CHANCE, merc.def, 0.08f, 0.10f); if (!h.evaded && !h.blocked) hurt(&merc, h.dmg, e->x - e->dx, e->z - e->dz, false); continue; }
     Hit h = calc_damage(e->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
     if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
-    else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
+    else if (h.blocked && !e->magic) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
     else { int dmg = h.dmg - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, e->x - e->dx, e->z - e->dz, false); }
     if (hero.state == ST_DEAD) gameMode = 2;
   }
@@ -1165,6 +1229,20 @@ static bool read_portal_scroll(void) {
   portal.x = hero.x + sinf(hero.rot) * 1.4f; portal.z = hero.z + cosf(hero.rot) * 1.4f;
   sfx_play(SFX_LEVELUP, 0.5f);
   return true;
+}
+static void rift_update(float dt) {
+  if (fadeDir != 0) return;
+  rift.t += dt;
+  float rx, rz; int to;
+  if (rift.on && areaId == rift.area) { rx = rift.x; rz = rift.z; to = AREA_REVEL; }
+  else if (is_realm(areaId)) { rx = A->start[0]; rz = A->start[1] - 2.0f; to = riftBackArea; }
+  else return;
+  if (frand() < 0.7f) { float a = frand() * 6.28f; parts_emit(rx + cosf(a) * 0.55f * cosf(CAM_YAW), 1.05f + sinf(a) * 0.95f, rz - cosf(a) * 0.55f * sinf(CAM_YAW), 0, 0.3f, 0, 0.6f, 0, 0.3f, 0.1f, RGBA32(255, 230, 120, 240), RGBA32(255, 150, 40, 0), 0); }
+  float dx = hero.x - rx, dz = hero.z - rz;
+  if (dx * dx + dz * dz > 0.6f * 0.6f || (rift.t < 1.0f && !is_realm(areaId))) return;
+  if (to == AREA_REVEL) { riftBackArea = rift.area; riftBackX = rift.x; riftBackZ = rift.z + 1.2f; travelTo = (typeof(travelTo)){ AREA_REVEL, areas[AREA_REVEL].start[0], areas[AREA_REVEL].start[1], 0, false }; }
+  else { travelTo = (typeof(travelTo)){ riftBackArea, riftBackX, riftBackZ, 0, false }; rift.on = false; }
+  fadeDir = 1;
 }
 static void portal_update(float dt) {
   if (!portal.on || fadeDir != 0) return;
@@ -1976,7 +2054,39 @@ static Actor *ghoul_target(const Actor *g) {
   if (mercMode != MERC_FOLLOW || !alive(&merc)) return &hero;
   return dist2(g, &merc) < dist2(g, &hero) ? &merc : &hero;
 }
+static void goblin_update(Actor *g, float dt) {
+  g->stateTime += dt; g->flash -= dt;
+  float speed = 0;
+  if (alive(g) && frand() < 0.5f)                      // gold dust trailing off it
+    parts_emit(g->x + (frand() - 0.5f) * 0.4f, 0.3f + frand() * 0.8f, g->z + (frand() - 0.5f) * 0.4f, 0, 0.4f, 0, 0.7f, 0, 0.1f, 0.03f, RGBA32(255, 230, 110, 255), RGBA32(255, 180, 40, 0), 0.5f);
+  if (g->state == ST_DEAD) { if (g->stateTime > 3.5f) g->state = ST_GONE; sprite_tick(g, dt, 0); return; }
+  if (g->state == ST_GONE) return;                     // (it does not come back)
+  if (g->state == ST_HIT && g->stateTime < 0.2f) { sprite_tick(g, dt, 0); return; }
+  float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz) + 0.001f;
+  if (!g->alert && (d < 9.0f || g->hp < g->maxHp)) { g->alert = true; sfx_play(SFX_COIN, 0.5f); }
+  if (g->alert) {
+    g->lostT += dt;
+    if (g->lostT > 25.0f) {                            // away, sack and all
+      for (int k = 0; k < 30; k++) parts_emit(g->x, 0.5f + frand(), g->z, (frand() - 0.5f) * 3, frand() * 2, (frand() - 0.5f) * 3, 0.8f, 0, 0.15f, 0.04f, RGBA32(255, 230, 110, 255), RGBA32(255, 160, 40, 0), 2);
+      g->state = ST_GONE; g->stateTime = 99; g->hp = 0;
+      say("THE GILDLING GOT AWAY", "Its gold with it");
+      return;
+    }
+    if (d < 14.0f) {                                   // away from the hero, round what is in the way
+      float mx = dx / d, mz = dz / d;
+      steer(g->x, g->z, &mx, &mz, &g->side);
+      speed = 3.1f;
+      g->rot += wrap_angle(atan2f(mx, mz) - g->rot) * clampf(dt * 8.0f, 0, 1);
+      float ox = g->x, oz = g->z;
+      move_slide(&g->x, &g->z, mx * speed * dt, mz * speed * dt, 0.28f);
+      if (fabsf(g->x - ox) + fabsf(g->z - oz) < speed * dt * 0.2f) { float a = frand() * 6.283f; move_slide(&g->x, &g->z, cosf(a) * 0.3f, sinf(a) * 0.3f, 0.28f); }   // (cornered: it darts)
+    }
+  }
+  g->state = speed > 0 ? ST_MOVE : ST_IDLE; g->spd = speed;
+  sprite_tick(g, dt, speed);
+}
 static void ghoul_update(Actor *g, float dt) {
+  if (g->kind == KIND_GOBLIN) { goblin_update(g, dt); return; }
   if (g->chill > 0) {                                  // chilled: everything at half speed, frost rising off it
     g->chill -= dt; dt *= 0.5f;
     if (frand() < 0.25f) parts_emit(g->x + (frand() - 0.5f) * 0.5f, 0.3f + frand() * 1.2f, g->z + (frand() - 0.5f) * 0.5f, 0, 0.5f, 0, 0.6f, 0, 0.18f, 0.05f, RGBA32(200, 235, 255, 230), RGBA32(80, 140, 255, 0), 0);
@@ -2001,7 +2111,8 @@ static void ghoul_update(Actor *g, float dt) {
       for (int i = 0; i < ghoulCount; i++) { Actor *o = &ghouls[i]; if (o != g && alive(o) && !o->alert && dist2(o, g) < CALL_RANGE * CALL_RANGE) { o->alert = true; o->callT = 1.0f; } }
     }
   }
-  bool archer = g->kind == KIND_ARCHER;
+  bool archer = g->kind == KIND_ARCHER || g->kind == KIND_CASTER, caster = g->kind == KIND_CASTER;
+  float shot = caster ? spr_cult_anim[2].secs : spr_skel_anim[2].secs;   // (its clip: the bow drawn, the spell cast)
 
   switch (g->state) {
     case ST_IDLE: case ST_MOVE:
@@ -2065,17 +2176,18 @@ static void ghoul_update(Actor *g, float dt) {
       float t = g->stateTime;
       if (archer) {                                      // draws, looses (half way through the clip), lowers the bow
         g->rot += wrap_angle(atan2f(dx, dz) - g->rot) * clampf(dt * 8.0f, 0, 1);
-        if (!g->dealt && t > spr_skel_anim[2].secs * 0.5f) {
+        if (!g->dealt && t > shot * 0.5f) {
           g->dealt = true;
           for (int i = 0; i < MAX_EARROWS; i++) if (!earrows[i].on) {
             EArrow *e = &earrows[i];
             float aim = atan2f(dx, dz) + (frand() - 0.5f) * 0.12f;
             e->on = true; e->dx = sinf(aim); e->dz = cosf(aim); e->x = g->x + e->dx * 0.5f; e->z = g->z + e->dz * 0.5f; e->left = 14.0f; e->str = g->str;
-            sfx_var(SFX_SWING1, 3, 0.35f);
+            e->magic = caster; if (caster) { e->str = g->str * 13 / 10; e->left = 12.0f; }
+            if (caster) sfx_play(SFX_CHIME, 0.25f); else sfx_var(SFX_SWING1, 3, 0.35f);
             break;
           }
         }
-        if (t >= spr_skel_anim[2].secs) { g->state = ST_IDLE; g->cooldown = 1.4f + frand() * 1.2f; }
+        if (t >= shot) { g->state = ST_IDLE; g->cooldown = (caster ? 2.2f : 1.4f) + frand() * 1.2f; }
         break;
       }
       if (!g->dealt && t > 0.42f) {
@@ -2121,6 +2233,8 @@ typedef struct { int cw, ch, x0, y0; } SprCell;   // a direction's cell: its siz
 // a character's pictures: a sheet per animation and direction (each cropped to what its frames fill: memory is short)
 typedef struct { sprite_t *sheet[SA_COUNT][SPR_DIRS]; SprAnim anim[SA_COUNT]; SprCell cell[SA_COUNT][SPR_DIRS]; int w, h, ay; } SprChar;
 static SprChar sprHero, sprGhoul, sprMerc, sprSkel, sprTrav;
+static SprChar sprGoblin; static bool goblinLoaded;   // (loaded only while a Gildling is about)
+static SprChar sprCult; static bool cultLoaded;       // (loaded only where cultists walk)
 static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta, const void *cells) {
   const SprAnim *m = meta; const SprCell (*cl)[SPR_DIRS] = cells;
   c->w = w; c->h = h; c->ay = ay;
@@ -2520,9 +2634,24 @@ static void monster_sheets(int act) {
   if (act == monsterSheetsOf) return;
   if (monsterSheetsOf >= 0) { rspq_wait(); for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprGhoul.sheet[i][d]); }
   monsterSheetsOf = act;
-  if (act == 2) spr_load(&sprGhoul, "m_big_frog", SPR_M_BIG_FROG_W, SPR_M_BIG_FROG_H, SPR_M_BIG_FROG_ANCHOR_Y, spr_m_big_frog_anim, spr_m_big_frog_cell);   // (the Rotmire's giant toads)
+  if (act == 3) spr_load(&sprGhoul, "m_big_bunny", SPR_M_BIG_BUNNY_W, SPR_M_BIG_BUNNY_H, SPR_M_BIG_BUNNY_ANCHOR_Y, spr_m_big_bunny_anim, spr_m_big_bunny_cell);   // (the Revel's merry beasts)
+  else if (act == 2) spr_load(&sprGhoul, "m_big_frog", SPR_M_BIG_FROG_W, SPR_M_BIG_FROG_H, SPR_M_BIG_FROG_ANCHOR_Y, spr_m_big_frog_anim, spr_m_big_frog_cell);   // (the Rotmire's giant toads)
   else if (act == 1) spr_load(&sprGhoul, "mummy", SPR_MUMMY_W, SPR_MUMMY_H, SPR_MUMMY_ANCHOR_Y, spr_mummy_anim, spr_mummy_cell);
   else spr_load(&sprGhoul, "ghoul", SPR_GHOUL_W, SPR_GHOUL_H, SPR_GHOUL_ANCHOR_Y, spr_ghoul_anim, spr_ghoul_cell);
+}
+static void cult_sheets(bool want) {
+  if (want == cultLoaded) return;
+  rspq_wait();
+  if (cultLoaded) for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprCult.sheet[i][d]);
+  if (want) spr_load(&sprCult, "cult", SPR_CULT_W, SPR_CULT_H, SPR_CULT_ANCHOR_Y, spr_cult_anim, spr_cult_cell);
+  cultLoaded = want;
+}
+static void goblin_sheets(bool want) {
+  if (want == goblinLoaded) return;
+  rspq_wait();
+  if (goblinLoaded) for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprGoblin.sheet[i][d]);
+  if (want) spr_load(&sprGoblin, "m_blob_orc", SPR_M_BLOB_ORC_W, SPR_M_BLOB_ORC_H, SPR_M_BLOB_ORC_ANCHOR_Y, spr_m_blob_orc_anim, spr_m_blob_orc_cell);
+  goblinLoaded = want;
 }
 // the hireling's pictures: his kind's (one set in memory)
 static int mercSheetsOf = -1;
@@ -2843,6 +2972,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 #ifdef WARP_X
     hero.x = WARP_X; hero.z = WARP_Z;                    // (and stand here)
 #endif
+#ifdef GOBLIN_TEST
+    { Actor *g = &ghouls[ghoulCount - 1]; hero.x = g->x + 1.0f; hero.z = g->z + 1.0f; S.cheatOn |= 1 << CH_ONEHIT; S.cheats |= 1 << CH_ONEHIT; }   // (by the Gildling, one blow)
+#endif
     return; } }   // test: go there once in play (the title's memory freed)
 #endif
 #ifdef WALK_TEST
@@ -3098,6 +3230,8 @@ int main(void) {
   parts_init(FB_COUNT);
   for (int i = 0; i < MAX_ARROWS; i++) arrows[i].mat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
   T3DMat4FP *portalMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  riftMat = malloc_uncached(sizeof(T3DMat4FP) * FB_COUNT);
+  pileMat = malloc_uncached(sizeof(T3DMat4FP) * 160);
   for (int m = 0; m < LOOT_MODELS; m++) { T3DModel *im = t3d_model_load(lootModels[m]); rspq_block_begin(); t3d_model_draw(im); dplItem[m] = rspq_block_end(); }
 
   T3DMat4FP *areaMat = malloc_uncached(sizeof(T3DMat4FP));
@@ -3311,6 +3445,13 @@ int main(void) {
       }
     }
     if (pendingIdentify >= 0) { gameMode = 4; menu_open_identify(pendingIdentify); pendingIdentify = -1; }
+    if (gameMode == 1) {
+      rift_update(dt);
+      for (int i = 0; i < A->nPiles && i < 160; i++) if (pileOn[i]) {
+        float dx = A->piles[i][0] - hero.x, dz = A->piles[i][1] - hero.z;
+        if (dx * dx + dz * dz < 0.7f * 0.7f) { int n = 1 + rand() % 20; pileOn[i] = 0; gold += n; sfx_play(SFX_COIN, 0.4f); char b[12]; snprintf(b, sizeof b, "+%d", n); float_add(hero.x, 1.9f, hero.z, FS_GOLD, b); }
+      }
+    }
     {   // ghouls far from the hero (12 m and more) think and animate every other frame, with twice the time
       static int parity; parity ^= 1; animParity = parity;
       for (int i = 0; i < ghoulCount; i++) {
@@ -3387,6 +3528,11 @@ int main(void) {
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1, 1, 1}, (float[3]){0, atan2f(arrows[i].dz, arrows[i].dx), 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
     for (int i = 0; i < MAX_ARROWS; i++) if (arrows[i].on && (arrows[i].kind == 2 || arrows[i].kind == 3))   // bolts of fire are orbs
       t3d_mat4fp_from_srt_euler(&arrows[i].mat[fb], (float[3]){1.2f, 1.2f, 1.2f}, (float[3]){0, time * 6.0f, 0}, (float[3]){arrows[i].x * U, 1.1f * U, arrows[i].z * U});
+    bool riftHere = (rift.on && areaId == rift.area) || is_realm(areaId);
+    if (riftHere) {
+      float rx = is_realm(areaId) ? A->start[0] : rift.x, rz = is_realm(areaId) ? A->start[1] - 2.0f : rift.z, grow = is_realm(areaId) ? 1.0f : clampf(rift.t * 2.0f, 0.05f, 1.0f);
+      t3d_mat4fp_from_srt_euler(&riftMat[fb], (float[3]){grow, grow, grow}, (float[3]){0, -CAM_YAW, 0}, (float[3]){rx * U, 0, rz * U});
+    }
     bool portalHere = portal.on && (areaId == portal.area || areaId == PORTAL_TOWN);
     if (portalHere) {
       float px = areaId == portal.area ? portal.x : TOWN_PORTAL_X, pz = areaId == portal.area ? portal.z : TOWN_PORTAL_Z;
@@ -3470,6 +3616,7 @@ int main(void) {
       float b = bolt_light();
       if (A->dark) { colAmbient[0] = 70; colAmbient[1] = 62; colAmbient[2] = 58; colMoon[0] = colMoon[1] = colMoon[2] = 0; }
       else if (act_of(areaId) == 1) { colAmbient[0] = 74; colAmbient[1] = 58; colAmbient[2] = 54; colMoon[0] = 175; colMoon[1] = 140; colMoon[2] = 108; }   // (the desert's dusk)
+      else if (act_of(areaId) == 3) { colAmbient[0] = 200; colAmbient[1] = 195; colAmbient[2] = 205; colMoon[0] = 150; colMoon[1] = 140; colMoon[2] = 120; }   // (the Revel's sun)
       else if (act_of(areaId) == 2) { colAmbient[0] = 48; colAmbient[1] = 60; colAmbient[2] = 50; colMoon[0] = 100; colMoon[1] = 128; colMoon[2] = 108; }   // (the swamp's green night)
       else { colAmbient[0] = 46; colAmbient[1] = 50; colAmbient[2] = 74; colMoon[0] = 120; colMoon[1] = 130; colMoon[2] = 175; }
       uint8_t amb[4] = {colAmbient[0] + (uint8_t)((200 - colAmbient[0]) * b), colAmbient[1] + (uint8_t)((205 - colAmbient[1]) * b), colAmbient[2] + (uint8_t)((230 - colAmbient[2]) * b), 0xFF};
@@ -3524,7 +3671,10 @@ int main(void) {
       t3d_matrix_push(&arrows[i].mat[fb]); rspq_block_run(dplItem[orb ? M_FXORB : M_ARROW]); t3d_matrix_pop(1);
     }
     rdpq_set_prim_color(RGBA32(200, 190, 170, 255));
-    for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on) { t3d_matrix_push(&earrows[i].mat[fb]); rspq_block_run(dplItem[M_ARROW]); t3d_matrix_pop(1); }
+    for (int i = 0; i < MAX_EARROWS; i++) if (earrows[i].on) {
+      rdpq_set_prim_color(earrows[i].magic ? RGBA32(190, 110, 255, 255) : RGBA32(200, 190, 170, 255));
+      t3d_matrix_push(&earrows[i].mat[fb]); rspq_block_run(dplItem[earrows[i].magic ? M_FXORB : M_ARROW]); t3d_matrix_pop(1);
+    }
     // doors, chests, crates and barrels (a broken crate or barrel: its pieces)
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
     for (int i = 0; i < nProps; i++) {
@@ -3540,6 +3690,17 @@ int main(void) {
       t3d_matrix_push(&goreMat[i * FB_COUNT + fb]); rspq_block_run(dplBlood[gore[i].kind]); t3d_matrix_pop(1);
     }
     rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    if (riftHere) {                                      // the rift: a golden glow that pulses
+      uint8_t g = (uint8_t)(190 + 50 * sinf(time * 5.0f));
+      rdpq_set_prim_color(RGBA32(255, g, 80, 255));
+      t3d_matrix_push(&riftMat[fb]); rspq_block_run(dplItem[M_PORTAL]); t3d_matrix_pop(1);
+      rdpq_set_prim_color(RGBA32(255, 255, 255, 255));
+    }
+#ifndef NO_PILES
+    for (int i = 0; i < A->nPiles && i < 160; i++) if (pileOn[i] && ON_SCREEN(A->piles[i][0], A->piles[i][1])) {   // the Revel's gold stacks
+      t3d_matrix_push(&pileMat[i]); rspq_block_run(dplGold); t3d_matrix_pop(1);
+    }
+#endif
     if (portalHere) {                                    // a blue glow that pulses
       uint8_t g = (uint8_t)(170 + 60 * sinf(time * 5.0f));
       rdpq_set_prim_color(RGBA32(90, g, 255, 255));
@@ -3625,10 +3786,11 @@ int main(void) {
         if (a->state == ST_DEAD || a->state == ST_GONE || !hidden_from_camera(a->x, a->z)) continue;
         if (a == &hero) { ghostCol = RGBA32(110, 170, 255, 130); spr_draw(&viewport, &camPos, &sprHero, a, hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1, cheat_on(CH_GIANT) ? 1.5f : 1.0f, ghostCol); }
         else if (a == &merc) { ghostCol = RGBA32(120, 230, 140, 110); spr_draw(&viewport, &camPos, &sprMerc, a, merc.state == ST_ATTACK ? t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk) : -1, 1.0f, ghostCol); }
+        else if (a >= &ghouls[0] && a <= &ghouls[MAX_GHOULS - 1] && a->kind == KIND_GOBLIN) { ghostCol = RGBA32(255, 220, 90, 130); spr_draw(&viewport, &camPos, &sprGoblin, a, -1, 0.8f, ghostCol); }
         else if (a >= &ghouls[0] && a <= &ghouls[MAX_GHOULS - 1]) {
           ghostCol = RGBA32(255, 90, 70, 110);
-          float big = a->kind != KIND_ARCHER && act_of(areaId) == 2 ? 1.3f : 1.0f;
-          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), ghostCol);
+          float big = a->kind == KIND_GHOUL && act_of(areaId) == 2 ? 1.3f : 1.0f;
+          spr_draw(&viewport, &camPos, a->kind == KIND_CASTER ? &sprCult : a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), ghostCol);
         }
       }
       sprGhost = false;
@@ -3659,8 +3821,10 @@ int main(void) {
           else if (act_of(areaId) == 1 && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(255, 240, 212, 255);   // (a mummy: old linen, not dead skin)
           if (a->boss && !(a->flash > 0)) t = act_of(areaId) == 2 ? RGBA32(150, 210, 110, 255) : act_of(areaId) == 1 ? RGBA32(255, 215, 120, 255) : RGBA32(200, 130, 115, 255);   // (the Pharaoh: gilded; the Bramble Mother: thorn-green)
           if (a->questFoe && !(a->flash > 0)) t = RGBA32(200, 175, 255, 255);
-          float big = a->kind != KIND_ARCHER && act_of(areaId) == 2 ? 1.3f : 1.0f;   // (the Rotmire's toads: giant)
-          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), t);
+          if (a->kind == KIND_GOBLIN) { spr_draw(&viewport, &camPos, &sprGoblin, a, -1, 0.8f, a->flash > 0 ? RGBA32(255, 140, 120, 255) : RGBA32(255, 225, 120, 255)); continue; }   // (the Gildling: gilt)
+          float big = a->kind == KIND_GHOUL && act_of(areaId) == 2 ? 1.3f : 1.0f;   // (the Rotmire's toads: giant)
+          if (a->kind == KIND_CASTER && !(a->flash > 0)) t = a->champion ? RGBA32(150, 160, 255, 255) : RGBA32(200, 160, 230, 255);
+          spr_draw(&viewport, &camPos, a->kind == KIND_CASTER ? &sprCult : a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), t);
         }
       }
     }
