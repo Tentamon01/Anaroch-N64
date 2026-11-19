@@ -680,16 +680,16 @@ static const QuestDef quests[Q_COUNT] = {
     {"The Mother of Scorpions, two levels down.", "The well's mouth is by the Oasis pool."},
     {"THE MOTHER OF SCORPIONS HAS FALLEN", "Amun waits by the well of Sunscar Post"},
     "The water will run sweet. Take this.",
-    {"Five points for your stats", "One skill point"},
+    {"Two thousand gold", "A rare piece from the caravans"},
     {"Sweet water again. Drink, friend:", "it's the only thing here that's free."},
     {"The Mother of Scorpions: the Oasis's well", "She has fallen. Back to Amun (the Post)."} },
   { "THE FORSWORN", "Sergeant Bram", "ORSIK THE FORSWORN",
     {"Captain Orsik held the old watchtower. He", "broke his oath, and the dead kept him on."},
     {"South off the Gloomwood: the Old Watch Road.", "He waits in the cellars of the tower."},
     {"ORSIK THE FORSWORN HAS FALLEN", "Sergeant Bram waits by the town's gate"},
-    "The oath's kept, then. Here's your due.",
-    {"Orsik's shield-arm's gear: a rare piece", "Drill with the guard: five stat points"},
-    {"The tower's quiet. I sleep worse for it.", "Too quiet. Go and make some noise."},
+    "The oath's kept. My armorer owes you one.",
+    {"", ""},
+    {"The armorer reforged your piece. Fine", "work. Don't let the dead scratch it."},
     {"Orsik: Watchtower Cellars, south of Gloomwood", "Orsik has fallen. Back to Sergeant Bram."} },
   { "THE QUARRY BOY", "Oda", "GRUL THE STONE-EATER",
     {"My boy cuts stone at the Broken Quarry,", "south of the Highlands. He's not come home."},
@@ -711,8 +711,8 @@ static const QuestDef quests[Q_COUNT] = {
     {"A fever's in the village. The Bower witch", "brews it. Bring me her cure, or her heart."},
     {"Mother Gristle, in the Hollow Rot, under", "the Witch's Bower, north of the Mire."},
     {"MOTHER GRISTLE HAS FALLEN", "Barnaby waits at the Leech and Lantern"},
-    "Her heart's black, but it'll cure them.",
-    {"The village's thanks: 2500 gold", "Her book of rot: one skill point"},
+    "Her heart cures them. Her still made this:",
+    {"", ""},
     {"The fever's breaking. Half the village", "drinks here now. The other half pays."},
     {"Gristle: the Hollow Rot, under the Bower", "Gristle has fallen. Back to Barnaby."} },
   { "THE LEECH-FISHER'S NET", "Old Kester", "THE DROWNED HUNTSMAN",
@@ -917,6 +917,7 @@ static void ghoul_killed(Actor *g) {
     say(quests[q].slain[0], quests[q].slain[1]);
     sfx_play(SFX_LEVELUP, 0.8f);
     for (int k = 0; k < 2; k++) { Item it; if (item_roll_drop(&it, g->level, SRC_BOSS, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x + (frand() - 0.5f), g->z + (frand() - 0.5f)); }
+    if (q == Q_WELL) { Item b = item_make_scroll(SCROLL_SKILLBOOK); drop_item(&b, g->x, g->z + 0.6f); }   // (always: a Book of Skill)
     drop_spawn(DROP_GOLD, 200 + g->level * 20, g->x, g->z);
   }
   kills++;
@@ -1355,6 +1356,12 @@ static void skill_start(void) {
 
 // reads or drinks a potion or scroll (from the belt or the bag); false if it was not used up
 static bool use_consumable(const Item *it) {
+  if (it->kind == KIND_POTION && it->base == POTION_ELIXIR) {   // three stat points
+    P.points += 3; float_add(hero.x, 1.9f, hero.z, FS_GOLD, "+3 STAT POINTS"); sfx_play(SFX_LEVELUP, 0.6f); return true;
+  }
+  if (it->kind == KIND_SCROLL && it->base == SCROLL_SKILLBOOK) {   // one skill point
+    P.skillPoints++; float_add(hero.x, 1.9f, hero.z, FS_GOLD, "+1 SKILL POINT"); sfx_play(SFX_LEVELUP, 0.6f); return true;
+  }
   if (it->kind == KIND_POTION && it->base == 1) {      // Stamina
     if (P.stamina >= P.maxStamina) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "FULL STAMINA"); return false; }
     P.stamina = fminf(P.maxStamina, P.stamina + P.maxStamina * 0.45f * (100 + P.mod[K_POTION_EFFECT_PERCENT]) / 100);
@@ -2324,14 +2331,13 @@ static void quest_reward(int q, int b) {
     case 0: say("The Captain will give you a man, free.", "Ask him when you want a sword at your side."); break;
     case 2: say("Bring me what you find, child.", "I will read it for nothing."); break;
     case 4: gold += 3000; sfx_play(SFX_COIN, 0.9f); say("3000 GOLD", "Zahra counts it out twice"); break;
-    case 6: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
-    case 3: case 7: case 11: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
-    case 9: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
+    case 6: gold += 2000; sfx_play(SFX_COIN, 0.9f); say("2000 GOLD", "Amun pays in water-coin"); break;
+    case 8: case 9: say("Bring me a plain piece: white, no magic.", "My armorer will make it rare. Once."); break;   // (Bram's: his armorer, once)
+    case 14: case 15: { Item e = item_make_elixir(); if (!bag_add(&e)) drop_item(&e, hero.x, hero.z + 0.8f); say("ELIXIR OF THE MIRE", "Three stat points for any stat (drink it)"); break; }
+    case 3: case 11: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
     case 10: gold += 1500; sfx_play(SFX_COIN, 0.9f); say("1500 GOLD", "Oda counts it out in copper"); break;
     case 12: case 17: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
-    case 14: gold += 2500; sfx_play(SFX_COIN, 0.9f); say("2500 GOLD", "The village pays in coin and eels"); break;
-    case 15: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
-    default: {                                         // (1, 5, 8, 13, 16) a rare piece, read already
+    default: {                                         // (1, 5, 7, 13, 16) a rare piece, read already
       Item it = {0}; int lv = P.level + 2;
       for (int k = 0; k < 400; k++) if (item_roll_drop(&it, lv, SRC_BOSS, 900) && it.kind == KIND_GEAR && it.rarity >= RAR_RARE) break;
       it.ident = 1;
@@ -2344,12 +2350,27 @@ static bool quest_talk(int q, bool talker) {          // true: the quest had som
   int st = q_state(q);
   if (st & Q_REWARDED) { if (talker) { say(quests[q].after[0], quests[q].after[1]); return true; } return false; }
   if (!(st & Q_GIVEN)) { q_set(q, Q_GIVEN); say(quests[q].offer[0], quests[q].offer[1]); sfx_play(SFX_COIN, 0.3f); return true; }
+  if ((st & Q_SLAIN) && quests[q].choice[0][0] == 0) { say(quests[q].thanks, NULL); quest_reward(q, 0); return true; }   // (one reward: no choice)
   if (st & Q_SLAIN) { choiceQ = q; choiceCur = 0; gameMode = 11; return true; }
   if (talker) { say(quests[q].remind[0], quests[q].remind[1]); return true; }
   return false;
 }
+static float imbueT; static int imbueAt = -1;       // Bram has named the piece he would reforge (asking again within this)
+static void bram_reforge(void) {
+  int k = -1;
+  for (int i = 0; i < BAG_SIZE && k < 0; i++) if (P.bag[i].used && P.bag[i].kind == KIND_GEAR && P.bag[i].rarity == RAR_NORMAL) k = i;
+  char a[64], t[48];
+  if (k < 0) { say("Bring me a plain piece: white, no magic.", "Put the one you want first in your pack."); return; }
+  if (imbueT <= 0 || imbueAt != k) {
+    snprintf(a, sizeof a, "Your %s? Ask again and it's done.", item_base_name(&P.bag[k]));
+    say(a, "(The first plain piece in your pack.)"); imbueT = 5.0f; imbueAt = k; return;
+  }
+  item_imbue(&P.bag[k], P.level + 2); q_set(Q_TOWER, Q_CHOSE_B); imbueT = 0;   // (Q_CHOSE_B: the reforging is spent)
+  sfx_play(SFX_LEVELUP, 0.7f); say("REFORGED", item_title(&P.bag[k], t, sizeof t));
+}
 static void npc_talk(int i) {
   Npc *n = &npcs[i]; const NpcDef *d = &npcDefs[n->def];
+  if (d->quest == Q_TOWER && (q_state(Q_TOWER) & (Q_REWARDED | Q_CHOSE_B)) == Q_REWARDED) { bram_reforge(); return; }
   if (d->quest >= 0 && quest_talk(d->quest, d->role == NR_TALK)) return;
   if (d->role == NR_SHOP) { gameMode = 4; menu_open_shop(); return; }
   if (d->role == NR_APPRAISE) { appraise(); return; }
@@ -2761,6 +2782,17 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   // test (frames of play): the Barrow's foe slain; in the Storm Lantern by Marta: talk at 90 (the choice), take the
   // second at 165; the quest page at 240
   { static int f; static bool put; if (gameMode == 1 || gameMode == 11 || gameMode == 5) f++;
+#if QUEST_TEST == 2
+    // (2: Sergeant Bram's reforging: the reward at 90, the piece named at 150, reforged at 180)
+    if (gameMode == 1 && !put) { put = true; P.quests = (uint64_t)(Q_GIVEN | Q_SLAIN) << (Q_TOWER * 4); Item w = item_make_normal(3); bag_add(&w); hero.x = npcs[2].a.x; hero.z = npcs[2].a.z + 1.2f; npcs[2].wait = 99; return; }
+    if ((f == 90 || f == 150 || f == 180) && gameMode == 1) { npcs[2].a.x = hero.x; npcs[2].a.z = hero.z - 1.2f; pressed->a = 1; return; }
+    if (put) return;
+#elif QUEST_TEST == 3
+    // (3: Barnaby's elixir at 90; drunk from the bag is not driven here)
+    if (gameMode == 1 && !put) { put = true; P.quests = (uint64_t)(Q_GIVEN | Q_SLAIN) << (Q_FEVER * 4); enter_area(AREA_I_LEECH, 0, 0, T3D_PI); hero.x = npcs[0].a.x; hero.z = npcs[0].a.z + 1.6f; return; }
+    if (f == 90 && gameMode == 1) { pressed->a = 1; return; }
+    if (put) return;
+#endif
     if (gameMode == 1 && !put) { put = true; P.quests = Q_GIVEN | Q_SLAIN | ((Q_GIVEN) << 4); enter_area(AREA_I_INN, 0, 0, T3D_PI); hero.x = npcs[0].a.x; hero.z = npcs[0].a.z + 1.6f; return; }
     if (f == 90 && gameMode == 1) { pressed->a = 1; return; }
     if (f == 150 && gameMode == 11) { pressed->d_down = 1; return; }
@@ -3268,6 +3300,7 @@ int main(void) {
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
     if (sayT > 0) sayT -= realDt;
     if (appraiseT > 0) appraiseT -= realDt;
+    if (imbueT > 0) imbueT -= realDt;
     if (gameMode == 1) npcs_update(dt);
     if (gameMode == 1) title_free();
     if (is_town(areaId)) {                                  // the traveler idles, turned to the hero when he comes

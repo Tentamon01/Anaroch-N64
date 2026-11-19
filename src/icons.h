@@ -15,7 +15,9 @@
 #define UNIQUE_WEAPONS 7
 #define ICON_UNIQUE (ICON_POTION + 4)
 #define ICON_KEY (ICON_UNIQUE + UNIQUE_WEAPONS)
-#define ICON_COUNT (ICON_KEY + 1)
+#define ICON_BOOK (ICON_KEY + 1)     // the Book of Skill
+#define ICON_ELIXIR (ICON_KEY + 2)   // the Elixir of the Mire
+#define ICON_COUNT (ICON_KEY + 3)
 
 int  icon_id(const Item *it);                                 // which picture a piece shows
 void icon_draw(const Item *it, int x, int y, int w, int h);    // into a box (320x240 units), keeping its proportions

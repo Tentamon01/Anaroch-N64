@@ -282,6 +282,18 @@ static void panel(int x, int y, int w, int h) { hud_rect(x - 1, y - 1, w + 2, h 
 // the tooltip of a piece, from line y down
 static void tooltip(const Item *it, int y) {
   char buf[64], line[64];
+  if (it->kind == KIND_POTION && it->base == POTION_ELIXIR) {
+    text(FS_GOLD, 16, y, "Elixir of the Mire"); y += 10;
+    text(FS_WHITE, 16, y, "Three stat points, to spend on any stat"); y += 10;
+    text(FS_GREY, 16, y, "%s: drink", btn_names[S.binds[ACT_BELT_USE]]);
+    return;
+  }
+  if (it->kind == KIND_SCROLL && it->base == SCROLL_SKILLBOOK) {
+    text(FS_GOLD, 16, y, "Book of Skill"); y += 10;
+    text(FS_WHITE, 16, y, "One skill point"); y += 10;
+    text(FS_GREY, 16, y, "%s: read", btn_names[S.binds[ACT_BELT_USE]]);
+    return;
+  }
   if (it->kind == KIND_POTION && it->base == 1) {
     text(FS_STAMINA, 16, y, "Stamina Potion"); y += 10;
     text(FS_WHITE, 16, y, "Restores Stamina"); y += 10;

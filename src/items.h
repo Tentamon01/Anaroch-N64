@@ -27,7 +27,8 @@ enum { STAT_HP, STAT_STR, STAT_DEF, STAT_DEX, STAT_ENE, STAT_COUNT };
 #define BAG_SIZE (BAG_COLS * BAG_ROWS)   // at most this many pieces (all 1x1)
 #define BELT_SIZE 4                      // one potion or scroll in each slot
 enum { KIND_GEAR, KIND_POTION, KIND_SCROLL, KIND_KEY };   // (a key opens one locked chest)   // what an Item is (potions and scrolls use no base and no affixes)
-enum { SCROLL_PORTAL, SCROLL_IDENTIFY };        // the `base` of a scroll
+enum { SCROLL_PORTAL, SCROLL_IDENTIFY, SCROLL_SKILLBOOK };   // the `base` of a scroll (the Book of Skill: one skill point)
+enum { POTION_HEALING, POTION_STAMINA, POTION_ELIXIR };      // the `base` of a potion (the Elixir: three stat points)
 
 typedef struct { uint8_t key; int16_t value; } Mod;
 typedef struct {
@@ -98,7 +99,9 @@ extern const char slot_letters[SLOT_COUNT];
 Item item_make_potion(void);            // healing (red)
 Item item_make_stamina_potion(void);
 Item item_make_key(void);    // Stamina (green)
-Item item_make_scroll(int which);        // SCROLL_*
+Item item_make_scroll(int which);
+Item item_make_elixir(void);
+bool item_imbue(Item *it, int level);     // a plain (white) piece made Rare, its properties rolled for `level`        // SCROLL_*
 int  item_value(const Item *it);         // what it costs to buy from a merchant
 int  item_sell_value(const Item *it);    // what a merchant pays for it (a quarter; less for an unidentified piece)
 int  item_identify_cost(const Item *it); // what the appraiser asks to identify it

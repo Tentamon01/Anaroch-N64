@@ -29,8 +29,8 @@ int item_slot(const Item *it) { if (it->kind != KIND_GEAR) return -1; return it-
 int item_family(const Item *it) { if (it->kind != KIND_GEAR) return -1; return it->rarity == RAR_UNIQUE ? uniques[it->base].family : item_bases[it->base].family; }
 int item_req(const Item *it) { if (it->kind != KIND_GEAR) return 0; return it->rarity == RAR_UNIQUE ? uniques[it->base].req : item_bases[it->base].req; }
 const char *item_base_name(const Item *it) {
-  if (it->kind == KIND_POTION) return it->base ? "Stamina Potion" : "Healing Potion";
-  if (it->kind == KIND_SCROLL) return it->base == SCROLL_PORTAL ? "Scroll of Town Portal" : "Scroll of Identify";
+  if (it->kind == KIND_POTION) return it->base == POTION_ELIXIR ? "Elixir of the Mire" : it->base ? "Stamina Potion" : "Healing Potion";
+  if (it->kind == KIND_SCROLL) return it->base == SCROLL_SKILLBOOK ? "Book of Skill" : it->base == SCROLL_PORTAL ? "Scroll of Town Portal" : "Scroll of Identify";
   if (it->kind == KIND_KEY) return "Key";
   if (it->rarity == RAR_UNIQUE && !it->ident) {                // its plain base until identified
     const Unique *u = &uniques[it->base];
@@ -85,8 +85,8 @@ const char *item_title(const Item *it, char *buf, int n) {
 
 int item_style(const Item *it) {
   static const int styles[RAR_COUNT] = {FS_GREY, FS_WHITE, FS_BLUE, FS_YELLOW, FS_ORANGE};
-  if (it->kind == KIND_POTION) return it->base ? FS_GREEN : FS_RED;
-  if (it->kind == KIND_SCROLL) return FS_WHITE;
+  if (it->kind == KIND_POTION) return it->base == POTION_ELIXIR ? FS_GOLD : it->base ? FS_GREEN : FS_RED;
+  if (it->kind == KIND_SCROLL) return it->base == SCROLL_SKILLBOOK ? FS_GOLD : FS_WHITE;
   if (it->kind == KIND_KEY) return FS_GOLD;
   return styles[it->rarity];
 }
@@ -237,6 +237,21 @@ bool item_roll_drop(Item *out, int level, int source, int magicFind) {
   return true;
 }
 
+// a plain piece reforged: Rare, three to six properties for its level (Sergeant Bram's armorer, the Forsworn's reward)
+bool item_imbue(Item *it, int level) {
+  if (it->kind != KIND_GEAR || it->rarity != RAR_NORMAL) return false;
+  it->rarity = RAR_RARE; it->nmods = 0; it->prefix = it->suffix = 0xFF;
+  if (it->ilvl < level) it->ilvl = (uint8_t)clampi(level, 0, 100);
+  int tags = item_tags(item_bases[it->base].slot, item_bases[it->base].family);
+  int count = 4 + rand() % 3, np = count / 2 + (rand() & 1) * (count & 1), ns = count - np;   // (four to six: the armorer is good)
+  np = np > 3 ? 3 : np; ns = ns > 3 ? 3 : ns;
+  for (int i = 0; i < np; i++) add_affix(it, 0, tags);
+  for (int i = 0; i < ns; i++) add_affix(it, 1, tags);
+  it->w1 = (uint8_t)(rand() % 12); it->w2 = (uint8_t)(rand() % 12);
+  it->ident = 1;
+  return true;
+}
+
 // ---------------------------------------------------------------- the hero
 // a slow curve: 100 for level 2, then each level needs a bit more than the last (100 * L^1.5: 283, 520, 800, 1118 ...)
 int xp_to_next(int level) {
@@ -352,6 +367,7 @@ Item item_make_scroll(int which) {
   it.kind = KIND_SCROLL; it.base = (uint8_t)which;
   return it;
 }
+Item item_make_elixir(void) { Item it = item_make_potion(); it.base = POTION_ELIXIR; return it; }
 
 int bag_at(int x, int y) {
   for (int i = 0; i < BAG_SIZE; i++) {
@@ -442,9 +458,9 @@ Hit calc_damage(int str, int wMin, int wMax, int enhancePct, float critChance, i
 // gets a quarter of it (an unidentified piece is sold as if it had no properties: the merchant takes the gamble).
 int item_value(const Item *it) {
   switch (it->kind) {
-    case KIND_POTION: return 30;
+    case KIND_POTION: return it->base == POTION_ELIXIR ? 3000 : 30;
     case KIND_KEY: return 75;
-    case KIND_SCROLL: return it->base == SCROLL_PORTAL ? 60 : 45;
+    case KIND_SCROLL: return it->base == SCROLL_SKILLBOOK ? 3000 : it->base == SCROLL_PORTAL ? 60 : 45;
     default: break;
   }
   int L = it->ilvl > 0 ? it->ilvl : 1;

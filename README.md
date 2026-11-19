@@ -217,11 +217,15 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   - The Buried Caravan (Zahra): the Salt Flats, south of the Dunes, and the Buried Caravan: Khepri the Grave-Robber.
     3000 gold, or a rare piece.
   - The Bitter Well (Amun the water-carrier): the Bitter Well 1-2 under the Dry Oasis: the Mother of Scorpions.
-    Five stat points, or a skill point.
+    Its foe always drops a Book of Skill (one skill point, read from the bag); Amun pays 2000 gold or a rare piece.
   - The Forsworn (Sergeant Bram): the Old Watch Road, south of the Gloomwood, and the Watchtower Cellars: Orsik the
-    Forsworn. A rare piece, or five stat points.
+    Forsworn. Bram's armorer then reforges one plain (white) piece into a Rare one, once: talk to Bram with it first in
+    the bag (he names it; ask again).
   - The Quarry Boy (Oda the farmer): the Broken Quarry, south of the Highlands, and the Deep Pit: Grul the Stone-Eater.
     1500 gold, or a skill point.
+- One quest in each act gives something special: Act I the reforging of a plain piece into a Rare one (the Forsworn),
+  Act II a Book of Skill from its foe (the Bitter Well), Act III the Elixir of the Mire (the Stilt Fever); Act IV's will
+  be a scroll of +10 % to all resistances, once the elements are in. Test flag QUEST_TEST=2 (Bram), 3 (Barnaby).
 - The pause menu's Quests page lists the quests given and what is left of each. Saves: version 11 (quests); version 10
   games still load, with none.
 - The side places are numbered after Act II's (`src/sides.h`), so the waypoints of older saves keep their places.
@@ -238,7 +242,7 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   logs; green-grey stone and mud in its dungeons; a green mist more often than not. Its songs: the Blackwater Mire
   ones, Gloomwood Hamlet for the town, the Root Crypt and Drowned Grotto for its depths.
 - Optional quests: the Drowned Choir (Father Sallow: the Cantor of Roots, the Root Crypt 2), the Stilt Fever
-  (Barnaby: Mother Gristle, the Hollow Rot 2), the Leech-Fisher's Net (Old Kester: the Drowned Huntsman, the Drowned
+  (Barnaby: Mother Gristle, the Hollow Rot 2; the Elixir of the Mire, three stat points for any stat), the Leech-Fisher's Net (Old Kester: the Drowned Huntsman, the Drowned
   Lodge, south of the Causeway). Nine quests in all (saves version 12; 10 and 11 still load).
 - Act III's places are numbered after the side places; its waypoints borrow the bits of side places that never have
   one (`wpBit`), so P.waypoints stays 64 bits. Its hirelings are Act II's spearmen until the crossbowmen have pictures.

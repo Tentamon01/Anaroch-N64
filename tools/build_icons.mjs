@@ -314,6 +314,19 @@ function key() {
   return M;
 }
 pics.push({ id: FAMILIES.length * 8 + SLOTS.length * 8 + 4 + 7, name: 'key', w: 1, h: 1, mesh: key, R: mmul(rotX(0.3), rotZ(-0.6)) });
+// the Book of Skill: a thick book bound in dark red leather, gilt corners, a gem on its cover; the Elixir of the Mire: a
+// squat flask of gold-green liquor
+function book() {
+  const M = new Mesh(), L = leather(0x5a1a14), P = parchment(), G = metal(0xd8b048, 0.25);
+  M.put(box(0.15, 0.2, 0.012, L), undefined, [0, 0.1, 0.022]); M.put(box(0.15, 0.2, 0.012, L), undefined, [0, 0.1, -0.022]);
+  M.put(box(0.142, 0.19, 0.034, P), undefined, [0.004, 0.1, 0]); M.put(box(0.014, 0.2, 0.056, L), undefined, [-0.072, 0.1, 0]);
+  for (const [x, y] of [[0.062, 0.012], [0.062, 0.188], [-0.06, 0.012], [-0.06, 0.188]]) M.put(box(0.026, 0.026, 0.06, G), undefined, [x, y, 0]);
+  M.put(sphere(0.018, gem(0x3a9aff), 12), undefined, [0.005, 0.1, 0.03]);
+  M.put(torus(0.03, 0.004, G, { segs: 18 }), undefined, [0.005, 0.1, 0.029]);
+  return M;
+}
+pics.push({ id: FAMILIES.length * 8 + SLOTS.length * 8 + 4 + 7 + 1, name: 'book of skill', w: 1, h: 1, mesh: book, R: mmul(rotX(0.3), rotY(0.5)) });
+pics.push({ id: FAMILIES.length * 8 + SLOTS.length * 8 + 4 + 7 + 2, name: 'elixir', w: 1, h: 1, mesh: () => potion(0xb8c030), R: mmul(rotX(0.25), rotY(0.4)) });
 UNIQUE_WEAPONS.forEach((u, k) => pics.push({ id: UNIQUE_BASE + k, name: u.name, w: GRID[u.fam][0], h: GRID[u.fam][1], mesh: () => u.build(), R: u.fam === 'bow' ? mmul(rotX(0.1), rotY(0.35)) : VIEW_WEAPON }));
 
 // the life vial of the HUD (as on Diablo's PlayStation release): a tall flask in a gilded cage, painted full and empty with

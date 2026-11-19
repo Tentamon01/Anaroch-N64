@@ -75,7 +75,9 @@ simple and does not change: to make the dead lie down.
   holds the Storm Bell's clapper.
 - **Ending.** *The Storm Bell rings over Stormreach for the first time in a year. In the fields the dead lie down where
   they stand. The Traveler is waiting at the gate: "One. There are six more, and they are farther."*
-- **Optional quests.** The Restless Barrow (Marta: her father, Hrothgar the Unquiet, in the Old Barrow on the Barrow
+- **Optional quests** (one in each act gives something special: here the Forsworn, Bram's armorer reforging a plain
+  piece into a rare one; in Act II the Bitter Well's Book of Skill; in Act III the Stilt Fever's Elixir of the Mire).
+  The Restless Barrow (Marta: her father, Hrothgar the Unquiet, in the Old Barrow on the Barrow
   Downs); the Ink-Witch (Brother Ansel: Sister Vexa in the Drowned Shrine on the Windshear Peak, a witch who reads the
   Order's stolen books); the Forsworn (Sergeant Bram: Captain Orsik, who broke his oath at the old watchtower and serves
   the Pale King still); the Quarry Boy (Oda: Grul the Stone-Eater in the Deep Pit under the Broken Quarry).
@@ -123,6 +125,8 @@ simple and does not change: to make the dead lie down.
   frozen in their houses, still breathing. The Ice Bell is frozen solid in the Jarl's own hall; the hero must thaw it
   with what the Cinder Smith (Act V) is said to forge, so Act IV ends with the bell found and Act V with it rung, both
   acts' clappers in hand. Dungeons: the Ice Caverns, Frostpine Reach, the Frozen Throne Hall.
+  Its special quest's reward: the Scroll of the Four Winds, +10 % to all resistances for good (with Act IV come the
+  elements: fire, cold, lightning, poison, and resistance to each).
 
 ### Act V: Cinderforge
 - *Under the mountains of fire, the forges that cast the Seven Bells.* The Cinder Smith cast the bells for King Aldric's
