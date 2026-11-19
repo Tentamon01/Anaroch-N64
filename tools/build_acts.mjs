@@ -122,7 +122,7 @@ const AREAS3 = [
   { id: 'pools', name: 'THE LEECH POOLS', song: 'ost_05', kind: 'outdoor', theme: 'swamp', W: 80, H: 64, lvl: [33, 35], exits: { north: 'causeway' }, entrance: 'lodge', mouth: 'stairs' },
   { id: 'lodge', name: 'THE DROWNED LODGE', song: 'ost_24', kind: 'crypt', swamp: true, W: 58, H: 58, lvl: [34, 36], up: 'pools', down: null, quest: 8 },
   { id: 'heartwood', name: 'THE HEARTWOOD', song: 'ost_06', kind: 'outdoor', theme: 'swamp', giant: true, W: 88, H: 72, lvl: [34, 36], exits: { east: 'causeway' }, entrance: 'heart1', mouth: 'cave', wp: true },
-  ...[1, 2, 3, 4].map(k => ({ id: `heart${k}`, name: `THE HEARTROT LEVEL ${k}`, song: 'ost_19', kind: 'catacomb', swamp: true, W: 70 + k * 2, H: 70 + k * 2,
+  ...[1, 2, 3, 4].map(k => ({ id: `heart${k}`, name: `THE HEARTROT LEVEL ${k}`, song: 'ost_19', kind: 'temple', swamp: true, W: 70 + k * 2, H: 70 + k * 2,
     lvl: [34 + k, 36 + k], up: k === 1 ? 'heartwood' : `heart${k - 1}`, down: k < 4 ? `heart${k + 1}` : null, wp: k === 1 || k === 3, boss: k === 4 })),
   { id: 'i_rowan', name: "ROWAN'S TRADING HUT", song: 'ost_29', kind: 'interior', style: 'mshop', W: 16, H: 14, town: 'mire', door: 0 },
   { id: 'i_sallow', name: 'THE CHAPEL ON STILTS', song: 'ost_29', kind: 'interior', style: 'mherbs', W: 14, H: 12, town: 'mire', door: 1 },
@@ -659,7 +659,7 @@ function build(def, seed) {
       }
     } else {
       // rooms (5 to 10 cells) and corridors two wide between each room and the nearest one already placed
-      const want = Math.round(W * H / (def.kind === 'catacomb' || def.kind === 'vault' ? 260 : def.kind === 'pyramid' ? 300 : 330));   // (bigger places, more rooms: a maze)
+      const want = Math.round(W * H / (def.kind === 'catacomb' || def.kind === 'vault' || def.kind === 'temple' ? 260 : def.kind === 'pyramid' ? 300 : 330));   // (bigger places, more rooms: a maze)
       for (let t = 0; t < 1500 && rooms.length < want; t++) {
         const w = 5 + Math.floor(rnd() * 6), h = 5 + Math.floor(rnd() * 5), x = 3 + Math.floor(rnd() * (W - w - 6)), z = 3 + Math.floor(rnd() * (H - h - 6));
         if (rooms.some(r => x < r.x + r.w + 2 && x + w + 2 > r.x && z < r.z + r.h + 2 && z + h + 2 > r.z)) continue;
@@ -694,7 +694,8 @@ function build(def, seed) {
     const cell = i => [i % W, (i / W) | 0], ctr = i => [wx(i % W) + 0.5, wz((i / W) | 0) + 0.5];
     // ---- walls: every blocked cell next to the floor; tall behind the floor, low in front of it
     const cave = def.kind === 'cave' || def.kind === 'mine' || def.kind === 'sandcave';
-    const WALL = SWAMP ? (cave ? ROCK : hex(0x4c5444)) : cave ? (def.kind === 'mine' ? mix(ROCK, hex(0x7a5a3a), 0.3) : ROCK) : def.kind === 'vault' ? hex(0x6a5640) : def.kind === 'pyramid' ? hex(0xb89a6a) : def.kind === 'catacomb' ? hex(0x5c564c) : STONE;
+    const TEMPLE = def.kind === 'temple';                 // the Heartrot: a drowned temple, dark carved stone, pools of rot
+    const WALL = TEMPLE ? hex(0x4a4234) : SWAMP ? (cave ? ROCK : hex(0x4c5444)) : cave ? (def.kind === 'mine' ? mix(ROCK, hex(0x7a5a3a), 0.3) : ROCK) : def.kind === 'vault' ? hex(0x6a5640) : def.kind === 'pyramid' ? hex(0xb89a6a) : def.kind === 'catacomb' ? hex(0x5c564c) : STONE;
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (!blocked(cx, cz)) continue;
       let near = false; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (!blocked(cx + dx, cz + dz)) near = true;
@@ -708,20 +709,52 @@ function build(def, seed) {
       const tone = mul(WALL, 0.75 + rnd() * 0.35);
       if (cave) box(x + (rnd() - 0.5) * 0.25, 0, z + (rnd() - 0.5) * 0.25, 1.2, ht, 1.2, tone, { ry: (rnd() - 0.5) * 0.4, top: mul(tone, 0.6) });
       else box(x, 0, z, 1.0, ht, 1.0, tone, { top: mul(tone, 0.45) });
+      if (TEMPLE && tall && open(cx, cz + 1)) {          // its carving: bands across the wall, a pilaster every third cell
+        box(x, 0.5, z + 0.52, 1.0, 0.16, 0.06, mul(tone, 1.35)); box(x, 2.2, z + 0.52, 1.0, 0.2, 0.06, mul(tone, 1.4));
+        if ((cx + cz) % 3 === 0) { box(x, 0, z + 0.45, 0.62, 3.3, 0.3, mul(tone, 1.15), { top: mul(tone, 0.5) }); for (const yb of [0.9, 1.6, 2.5]) box(x, yb, z + 0.6, 0.7, 0.14, 0.08, hex(0x8a6a3a)); }
+      }
       if (!cave && tall && (cx * 7 + cz * 3) % 5 === 0 && open(cx, cz + 1)) { fire(x, 1.7, z + 0.6, 0.55); }   // a torch on the wall
     }
     // ---- floor
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (blocked(cx, cz)) continue;
       const x = wx(cx), z = wz(cz);
-      const base = SWAMP ? (cave ? mix(MUD_A, hex(0x2c2c1c), fbm(x * 0.3, z * 0.3)) : mix(hex(0x3c4436), hex(0x4c5444), fbm(x * 0.4, z * 0.4))) : def.kind === 'sandcave' ? mix(hex(0xa07c52), hex(0x7a5a3c), fbm(x * 0.3, z * 0.3)) : cave ? (def.kind === 'mine' ? mix(hex(0x6a5a44), DIRT_DARK, fbm(x * 0.3, z * 0.3)) : mix(ROCK_DARK, hex(0x5a4a38), fbm(x * 0.3, z * 0.3))) : mix(STONE_DARK, STONE, fbm(x * 0.4, z * 0.4) * 0.6);
-      MAT(SWAMP ? (cave ? 'mud' : 'moss') : def.kind === 'sandcave' ? 'sand' : cave ? (def.kind === 'mine' ? 'dirt' : 'mud') : def.kind === 'catacomb' || def.kind === 'vault' ? 'darkstone' : 'cobble');
+      const base = TEMPLE ? mix(hex(0x2e2a22), hex(0x403a2e), fbm(x * 0.4, z * 0.4)) : SWAMP ? (cave ? mix(MUD_A, hex(0x2c2c1c), fbm(x * 0.3, z * 0.3)) : mix(hex(0x3c4436), hex(0x4c5444), fbm(x * 0.4, z * 0.4))) : def.kind === 'sandcave' ? mix(hex(0xa07c52), hex(0x7a5a3c), fbm(x * 0.3, z * 0.3)) : cave ? (def.kind === 'mine' ? mix(hex(0x6a5a44), DIRT_DARK, fbm(x * 0.3, z * 0.3)) : mix(ROCK_DARK, hex(0x5a4a38), fbm(x * 0.3, z * 0.3))) : mix(STONE_DARK, STONE, fbm(x * 0.4, z * 0.4) * 0.6);
+      MAT(TEMPLE ? 'darkstone' : SWAMP ? (cave ? 'mud' : 'moss') : def.kind === 'sandcave' ? 'sand' : cave ? (def.kind === 'mine' ? 'dirt' : 'mud') : def.kind === 'catacomb' || def.kind === 'vault' ? 'darkstone' : 'cobble');
       const q = [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]].map(([px, pz]) => [px, 0, pz]);
       poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(base, 0.85 + vnoise(px * 1.5, pz * 1.5) * 0.3)), [0, 1, 0], true);
     }
     // ---- things in the rooms
     const decor = (cx, cz) => !blocked(cx, cz) && roomy(cz * W + cx) && Math.hypot(cx - cell(upR)[0], cz - cell(upR)[1]) > 3 && Math.hypot(cx - cell(down)[0], cz - cell(down)[1]) > 3;
-    if (!cave) for (const r of rooms) {
+    const bowl = (x, z) => { MAT('stonewall'); box(x, 0, z, 0.55, 0.25, 0.55, hex(0x3a3428)); prism(x, 0.25, z, 0.16, 0.13, 0.75, 6, hex(0x5a4a34)); MAT('plain'); prism(x, 1.0, z, 0.24, 0.48, 0.24, 8, hex(0x8a6a3a), { ao: 1.2 }); fire(x, 1.2, z, 0.75); };   // a fire bowl on its pedestal
+    const skull = (x, y, z) => { MAT('plain'); box(x, y, z, 0.42, 0.36, 0.38, hex(0x9a8a6a)); box(x - 0.1, y + 0.16, z + 0.2, 0.1, 0.08, 0.02, hex(0x100a06)); box(x + 0.1, y + 0.16, z + 0.2, 0.1, 0.08, 0.02, hex(0x100a06)); };
+    if (TEMPLE) for (const r of rooms) {
+      // a big room: its middle sunk into a pool of rot behind a low carved rim, skulls at the corners, steps down on the
+      // south; a smaller one: thick banded pillars at its corners. Fire bowls, roots creeping from the walls, stains
+      const px0 = r.x + 2, pz0 = r.z + 2, px1 = r.x + r.w - 3, pz1 = r.z + r.h - 3;
+      let ok = r.w >= 7 && r.h >= 7 && rnd() < 0.75;
+      for (let cz = pz0 - 1; ok && cz <= pz1 + 1; cz++) for (let cx = px0 - 1; ok && cx <= px1 + 1; cx++) if (!decor(cx, cz)) ok = false;
+      if (ok) {
+        for (let cz = pz0; cz <= pz1; cz++) for (let cx = px0; cx <= px1; cx++) block(cx, cz, 1);
+        const xa = wx(px0), xb = wx(px1 + 1), za = wz(pz0), zb = wz(pz1 + 1);
+        MAT('plain'); poly(chunkAt((xa + xb) / 2, (za + zb) / 2), [[xa, 0.02, za], [xa, 0.02, zb], [xb, 0.02, zb], [xb, 0.02, za]], [hex(0x1c0604), hex(0x120403), hex(0x1a0604), hex(0x140504)], [0, 1, 0], true);
+        MAT('stonewall');
+        box((xa + xb) / 2, 0, za, xb - xa + 0.3, 0.38, 0.3, hex(0x4a4234), { top: hex(0x6a5a40) }); box((xa + xb) / 2, 0, zb, xb - xa + 0.3, 0.38, 0.3, hex(0x4a4234), { top: hex(0x6a5a40) });
+        box(xa, 0, (za + zb) / 2, 0.3, 0.38, zb - za, hex(0x4a4234), { top: hex(0x6a5a40) }); box(xb, 0, (za + zb) / 2, 0.3, 0.38, zb - za, hex(0x4a4234), { top: hex(0x6a5a40) });
+        for (const [x, z] of [[xa, za], [xb, za], [xa, zb], [xb, zb]]) skull(x, 0.38, z);
+        const sx = (xa + xb) / 2; for (let k = 0; k < 2; k++) box(sx, 0, zb - 0.35 - k * 0.35, 1.6, 0.26 - k * 0.12, 0.34, hex(0x3e382c), { top: hex(0x5a4e3a) });   // steps down into it
+        for (let k = 0; k < 3; k++) box(xa + 0.5 + rnd() * (xb - xa - 1), 0.03, za + 0.5 + rnd() * (zb - za - 1), 0.5, 0.06, 0.3, BONE, { ry: rnd() * 3 });   // what floats in it
+      } else if (r.w >= 6 && r.h >= 6) for (const [px, pz] of [[r.x + 1, r.z + 1], [r.x + r.w - 2, r.z + 1], [r.x + 1, r.z + r.h - 2], [r.x + r.w - 2, r.z + r.h - 2]]) {
+        if (!decor(px, pz)) continue;
+        block(px, pz); const x = wx(px) + 0.5, z = wz(pz) + 0.5;
+        MAT('stonewall'); box(x, 0, z, 0.95, 3.4, 0.95, hex(0x4a4234), { top: hex(0x2a2620) });
+        for (const yb of [0.4, 1.3, 2.2, 3.0]) box(x, yb, z, 1.05, 0.16, 1.05, hex(0x7a5e36));   // its bands, bronze gone dark
+      }
+      for (const [px, pz] of [[r.x, r.z + r.h - 1], [r.x + r.w - 1, r.z + r.h - 1], [r.x + r.w - 1, r.z]]) if (rnd() < 0.6 && decor(px, pz)) { block(px, pz, 1); bowl(wx(px) + 0.5, wz(pz) + 0.5); }
+      MAT('bark'); for (let k = 0; k < 3; k++) { const px = r.x + Math.floor(rnd() * r.w); if (!blocked(px, r.z)) { const x = wx(px) + 0.5, z = wz(r.z) + 0.15; prism(x, 0, z, 0.12, 0.05, 2.6, 4, hex(0x3a2a1a), { cap: false, tilt: [(rnd() - 0.5) * 0.8, 0.6] }); } }   // roots
+      MAT('plain'); for (let k = 0; k < 5; k++) { const px = r.x + Math.floor(rnd() * r.w), pz = r.z + Math.floor(rnd() * r.h); if (!blocked(px, pz)) { const x = wx(px) + rnd(), z = wz(pz) + rnd(); box(x, 0, z, 0.35 + rnd() * 0.4, 0.012, 0.25 + rnd() * 0.3, hex(0x1e0a06), { ry: rnd() * 3 }); } }   // stains
+    }
+    if (!cave && !TEMPLE) for (const r of rooms) {
       if (r.w >= 8 && r.h >= 7 && rnd() < 0.7) for (const [px, pz] of [[r.x + 1, r.z + 1], [r.x + r.w - 2, r.z + 1], [r.x + 1, r.z + r.h - 2], [r.x + r.w - 2, r.z + r.h - 2]]) {
         if (!decor(px, pz)) continue; block(px, pz); MAT('stonewall'); prism(wx(px) + 0.5, 0, wz(pz) + 0.5, 0.36, 0.3, 2.6, 8, mix(STONE, STONE_PALE, rnd() * 0.5));
       }

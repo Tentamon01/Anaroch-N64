@@ -741,14 +741,18 @@ int quest_log(char lines[][64], uint8_t *gold, int max) {
   return n;
 }
 static void npcs_enter(int id);        // (below: the townsfolk of the place)
-static void area_load(int id) {
-  if (loadedArea == id) return;
+static void area_drop(void) {                           // the place's model out of memory
   rspq_wait();                                         // (the last frames may still draw the old one)
   if (loadedArea >= 0 && areas[loadedArea].model) {
     T3DModelIter it = t3d_model_iter_create(areas[loadedArea].model, T3D_CHUNK_TYPE_OBJECT);
     while (t3d_model_iter_next(&it)) if (it.object->userBlock) { rspq_block_free(it.object->userBlock); it.object->userBlock = NULL; }
     t3d_model_free(areas[loadedArea].model); areas[loadedArea].model = NULL;
   }
+  loadedArea = -1;
+}
+static void area_load(int id) {
+  if (loadedArea == id) return;
+  area_drop();
   ground_cache_reset();
   assertf(areas[id].w * areas[id].h <= (int)sizeof curGrid, "place too big for the grid");
   if (areas[id].grid) memcpy(curGrid, areas[id].grid, areas[id].w * areas[id].h);
@@ -763,10 +767,14 @@ static void area_load(int id) {
   loadedArea = id;
 }
 // the hero stands at (x, z) in area `id`, facing `rot`
+static void npcs_free(void);
 static void enter_area(int id, float x, float z, float rot) {
+  // (the old place's people and, in another act, its monsters' pictures go first: the new model wants one long free
+  // stretch of memory, not the holes between them)
+  if (loadedArea != id) { npcs_free(); area_drop(); }
+  monster_sheets(act_of(id));                          // (each act its own dead: one set in memory)
   area_load(id);
   prevArea = areaId; areaId = id; A = &areas[id];
-  monster_sheets(act_of(id));                          // (each act its own dead: one set in memory)
   if (is_town(id)) { town_people(id); P.waypoints |= wp_mask(id); }   // (an act's town: its waypoint known on arriving)
   npcs_enter(id);
   hero.x = x; hero.z = z; hero.rot = rot; hero.flash = 0;
@@ -2251,13 +2259,16 @@ static Npc npcs[MAX_NPC];
 static int npcN;
 static SprChar sprLook[MAX_NPC];
 static int lookOf[MAX_NPC] = {-1, -1, -1, -1};
-static void npcs_enter(int id) {
+static void npcs_free(void) {
   rspq_wait();                                         // (the last frames may still draw the old pictures)
   for (int k = 0; k < MAX_NPC; k++) if (lookOf[k] >= 0) {
     for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprLook[k].sheet[i][d]);
     lookOf[k] = -1;
   }
   npcN = 0;
+}
+static void npcs_enter(int id) {
+  npcs_free();
   for (int i = 0; i < NPC_DEFS && npcN < MAX_NPC; i++) {
     const NpcDef *d = &npcDefs[i];
     if (d->area != id) continue;
