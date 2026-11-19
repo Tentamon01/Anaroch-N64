@@ -1,6 +1,8 @@
-// A contact sheet of the sprite library: a row per character or creature, four pictures each (standing, walking, its
-// attack, dead), seen from the front-left (direction 1), on the same scale (the game's), with its name.
-// usage: node tools/library_sheet.mjs [library dir = library/sprites] [out = library/contact.png] [names...]
+// Pictures of the sprite library, as the sprites are: every frame side by side, three times their size, sharp pixels, on
+// grey.
+//   library/sprites/<name>/preview.png   a row per animation (stand, walk, attack, struck, die), every frame
+//   library/contact.png                  every model standing (its idle frames), with its name, eight to a row
+// usage: node tools/library_sheet.mjs [library dir = library/sprites] [contact = library/contact.png] [names...]
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,9 +11,8 @@ import { pathToFileURL } from 'node:url';
 const LIB = process.argv[2] || 'library/sprites', OUT = process.argv[3] || 'library/contact.png';
 const only = process.argv.slice(4);
 const M = (...a) => execFileSync('magick', a.flat(), { maxBuffer: 1 << 28 });
-const DIR = 1, TILE = 120;
+const ZOOM = 3, BG = '#505050';
 const tmp = n => path.resolve('out', `_lib_${n}.png`);
-fs.mkdirSync('out', { recursive: true });
 
 // one model's header: its frame size and feet, per animation its frame count, per animation and direction its cell
 export function readHeader(file) {
@@ -23,31 +24,38 @@ export function readHeader(file) {
   return { name, W: num('W'), H: num('H'), AY: num('ANCHOR_Y'), anims, cells: cellRows };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {   // (run, not imported for readHeader)
-const dirs = fs.readdirSync(LIB).filter(d => fs.existsSync(path.join(LIB, d, `spr_${d}.h`)) && (!only.length || only.includes(d))).sort();
-const rows = [];
-for (const d of dirs) {
-  const hd = readHeader(path.join(LIB, d, `spr_${d}.h`));
-  const pics = [];
-  [[0, 0], [1, 0.5], [2, 0.5], [4, 1]].forEach(([a, at], k) => {
-    const an = hd.anims[a], [cw, ch, x0, y0] = hd.cells[a][DIR];
-    const f = Math.min(an.n - 1, Math.round(at * (an.n - 1)));
-    // the frame put back in its full-size box (feet where they belong), then all at the game's scale on a tile
-    M(path.join(LIB, d, `spr_${d}_${a}_${DIR}.png`), '-crop', `${cw}x${ch}+${f * cw}+0`, '+repage',
-      '-background', 'none', '-extent', `${hd.W}x${hd.H}-${x0}-${y0}`, '-background', '#3a3632', '-gravity', 'south', '-flatten',
-      '-gravity', 'center', '-extent', `${Math.max(hd.W, TILE)}x${Math.max(hd.H, TILE)}`, '-resize', `${TILE}x${TILE}>`, '-extent', `${TILE}x${TILE}`, tmp(`${d}_${k}`));
-    pics.push(tmp(`${d}_${k}`));
-  });
-  M('-background', '#1c1a18', '-fill', '#e8dcc0', '-font', 'assets/hud.ttf', '-pointsize', '15', '-size', `150x${TILE}`, '-gravity', 'west', `caption:${d}`, tmp(`${d}_label`));
-  M(tmp(`${d}_label`), ...pics, '+append', tmp(`${d}_row`));
-  rows.push(tmp(`${d}_row`));
-  for (let k = 0; k < 4; k++) fs.rmSync(tmp(`${d}_${k}`)); fs.rmSync(tmp(`${d}_label`));
+// the frames of one animation as the sheet holds them (side by side, already lined up), on grey; the people facing us,
+// the creatures turned a little (a wolf seen head on is a stick)
+function strip(dir, name, hd, a, out) {
+  const d = name.startsWith('m_') ? 1 : 0;
+  M(path.join(dir, `spr_${name}_${a}_${d}.png`), '-background', BG, '-flatten', out);
 }
-// two columns of rows, so the sheet is not too tall
-const half = Math.ceil(rows.length / 2);
-M('-background', '#1c1a18', ...rows.slice(0, half), '-append', tmp('colA'));
-if (rows.length > half) { M('-background', '#1c1a18', ...rows.slice(half), '-append', tmp('colB')); M('-background', '#1c1a18', tmp('colA'), tmp('colB'), '-gravity', 'north', '+append', OUT); }
-else fs.copyFileSync(tmp('colA'), OUT);
-for (const r of rows) fs.rmSync(r); fs.rmSync(tmp('colA'), { force: true }); fs.rmSync(tmp('colB'), { force: true });
-console.log(`wrote ${OUT}: ${rows.length} models`);
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  fs.mkdirSync('out', { recursive: true });
+  const names = fs.readdirSync(LIB).filter(d => fs.existsSync(path.join(LIB, d, `spr_${d}.h`)) && (!only.length || only.includes(d))).sort();
+  const tiles = [];
+  for (const d of names) {
+    const dir = path.join(LIB, d), hd = readHeader(path.join(dir, `spr_${d}.h`));
+    // its preview: the five animations, one under the other
+    const rows = hd.anims.map((_, a) => { strip(dir, d, hd, a, tmp(`${d}_r${a}`)); return tmp(`${d}_r${a}`); });
+    M('-background', BG, ...rows, '-gravity', 'west', '-append', '-filter', 'point', '-resize', `${ZOOM * 100}%`, path.join(dir, 'preview.png'));
+    rows.forEach(r => fs.rmSync(r));
+    // its tile on the contact sheet: standing (the idle frames), the name under it
+    strip(dir, d, hd, 0, tmp(`${d}_idle`));
+    M(tmp(`${d}_idle`), '-filter', 'point', '-resize', `${ZOOM * 100}%`, '-background', BG, '-gravity', 'south', '-splice', '0x22',
+      '-fill', '#f0e6d0', '-font', 'assets/hud.ttf', '-pointsize', '18', '-annotate', '+0+2', d, tmp(`${d}_tile`));
+    fs.rmSync(tmp(`${d}_idle`));
+    tiles.push(tmp(`${d}_tile`));
+  }
+  // eight to a row, each row as tall as its tallest
+  const rowFiles = [];
+  for (let i = 0; i < tiles.length; i += 8) {
+    const f = tmp(`row${i}`);
+    M('-background', '#2a2826', ...tiles.slice(i, i + 8).flatMap(t => ['(', t, '-bordercolor', '#2a2826', '-border', '6', ')']), '-gravity', 'south', '+append', f);
+    rowFiles.push(f);
+  }
+  M('-background', '#2a2826', ...rowFiles, '-gravity', 'west', '-append', '+repage', OUT);
+  [...tiles, ...rowFiles].forEach(f => fs.rmSync(f));
+  console.log(`wrote ${names.length} previews (library/sprites/<name>/preview.png) and ${OUT}`);
 }

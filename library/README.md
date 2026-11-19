@@ -111,4 +111,5 @@ big ones would want fewer frames or directions before they go in.
 | m_boss_hydra | creature | 3.22 | 232x159 | 1710 | public/models/creatures/boss_hydra.glb |
 | m_boss_colossus | creature | 3.22 | 242x170 | 2004 | public/models/creatures/boss_colossus.glb |
 
-library/contact.png shows each one standing, walking, attacking and dead (direction 1, the game's scale).
+library/sprites/<name>/preview.png shows every frame of its five animations (three times their size); library/contact.png
+shows every model standing.
