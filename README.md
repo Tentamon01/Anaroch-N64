@@ -63,7 +63,9 @@ Budget measured in ares: CPU update ~3 ms, RSP+RDP ~18 ms per frame, locked at 3
 - `src/audio/mixer.c` `mixer_ch_apply_freq`: clamps a channel's playback rate to its limit instead of asserting.
   SoundFont notes far above their sample's pitch exceeded every fixed limit and crashed the game.
 
-## Music: SoundFonts sampled from Mixcraft
+## Music: SoundFonts sampled from Mixcraft (set aside)
+The game plays recorded songs (`assets/music/*.mp3`, and `tools/build_ost.mjs` packs only the soundtrack songs some place
+names). The MIDI songs and their SoundFonts are out of the ROM for now (in git history); this was the way to make them:
 Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very instruments the song uses:
 1. `node tools/sampling_mx9.mjs graveyard|title` copies the song's Mixcraft project and replaces every track's notes
    with a "note ladder" (a few isolated notes across the instrument's range, with room to decay). It keeps the file size,

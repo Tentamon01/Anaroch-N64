@@ -2782,7 +2782,7 @@ static bool soundtest_frame(float dt, joypad_inputs_t in, joypad_buttons_t press
     else stSel = (stSel + OST_COUNT) % OST_COUNT;
   }
   if (pressed.a || pressed.start) {
-    char n[16]; snprintf(n, sizeof n, "ost_%02d", stSel);
+    char n[16]; snprintf(n, sizeof n, "ost_%02d", ost_ids[stSel]);
     music_play(n); stPlaying = stSel; stPlayTime = 0;
   }
   if (pressed.z) { music_stop(); stPlaying = -1; }
