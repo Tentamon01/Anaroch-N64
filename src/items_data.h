@@ -31,9 +31,14 @@ enum {
   K_GOLD_FIND_PERCENT,
   K_MAGIC_FIND_PERCENT,
   K_LIFE_PER_KILL,
+  K_FIRE_RESIST_PERCENT,
+  K_COLD_RESIST_PERCENT,
+  K_LIGHTNING_RESIST_PERCENT,
+  K_POISON_RESIST_PERCENT,
+  K_RESIST_ALL_PERCENT,
   K_COUNT
 };
-static const uint8_t key_tenths[K_COUNT] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0};
+static const uint8_t key_tenths[K_COUNT] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0};
 
 #define TIER_COUNT 8
 static const char *const tier_names[TIER_COUNT] = {"Wooden", "Copper", "Bronze", "Iron", "Steel", "Mithril", "Adamant", "Runite"};
@@ -187,7 +192,7 @@ static const Base item_bases[BASE_COUNT] = {
 };
 
 typedef struct { uint8_t suffix, key, tags, base, isInt, minLevel, weight; float lo, hi; const char *names[3]; } Affix;
-#define AFFIX_COUNT 29
+#define AFFIX_COUNT 34
 static const Affix affixes[AFFIX_COUNT] = {
   {0, K_ENHANCE_DAMAGE_PERCENT, 1, 0, 0, 0, 10, 8.00f, 70.00f, {"Jagged", "Brutal", "Merciless"}},
   {0, K_FIRE_DAMAGE, 1, 2, 0, 0, 10, 3.00f, 14.00f, {"Burning", "Flaming", "Blazing"}},
@@ -206,6 +211,11 @@ static const Affix affixes[AFFIX_COUNT] = {
   {0, K_MAX_LIFE_PERCENT, 8, 0, 0, 8, 10, 2.00f, 12.00f, {"Vital", "Lively", "Titanic"}},
   {0, K_DAMAGE_REDUCTION, 8, 3, 0, 6, 10, 1.50f, 7.00f, {"Padded", "Fortified", "Adamant"}},
   {0, K_THORNS, 8, 2, 0, 6, 10, 2.00f, 9.00f, {"Thorned", "Barbed", "Spiked"}},
+  {1, K_FIRE_RESIST_PERCENT, 72, 0, 0, 0, 10, 8.00f, 45.00f, {"of Warmth", "of the Furnace", "of the Salamander"}},
+  {1, K_COLD_RESIST_PERCENT, 72, 0, 0, 0, 10, 8.00f, 45.00f, {"of the Hearth", "of the Polar Bear", "of the Frost Giant"}},
+  {1, K_LIGHTNING_RESIST_PERCENT, 72, 0, 0, 0, 10, 8.00f, 45.00f, {"of Grounding", "of Insulation", "of the Lightning Rod"}},
+  {1, K_POISON_RESIST_PERCENT, 72, 0, 0, 0, 10, 8.00f, 45.00f, {"of the Antidote", "of Purity", "of the Basilisk"}},
+  {1, K_RESIST_ALL_PERCENT, 72, 0, 0, 12, 6, 5.00f, 22.00f, {"of Resilience", "of Fortitude", "of Invulnerability"}},
   {1, K_EVADE_CHANCE_PERCENT, 8, 0, 0, 0, 10, 2.00f, 12.00f, {"of the Fox", "of the Cat", "of the Shadow"}},
   {1, K_BLOCK_CHANCE_PERCENT, 16, 0, 0, 0, 10, 3.00f, 18.00f, {"of Blocking", "of Parrying", "of the Bulwark"}},
   {1, K_LIFE_REGEN_PERCENT, 8, 0, 0, 8, 10, 0.15f, 1.00f, {"of Renewal", "of Vitality", "of the Troll"}},
@@ -337,8 +347,8 @@ static const Unique uniques[UNIQUE_COUNT] = {
   {"Kingsfall", 0, 5, 55, 51, 86, 158, 1233, 0, 0, 2, {K_ENHANCE_DAMAGE_PERCENT, K_KNOCKBACK_PERCENT}, {60, 15}},
   {"Dreadgreaves", 3, -1, 32, 28, 0, 0, 0, 84, 84, 2, {K_MOVE_SPEED_PERCENT, K_EVADE_CHANCE_PERCENT}, {15, 8}},
   {"Ironhide Cuirass", 2, -1, 35, 31, 0, 0, 0, 175, 207, 3, {K_DAMAGE_REDUCTION, K_THORNS, K_MAX_LIFE_PERCENT}, {41, 41, 6}},
-  {"Aegis of Dawn", 4, -1, 42, 38, 0, 0, 0, 124, 298, 3, {K_BLOCK_CHANCE_PERCENT, K_DAMAGE_REDUCTION, K_POTION_EFFECT_PERCENT}, {15, 65, 30}},
-  {"Crown of the Fallen", 1, -1, 50, 46, 0, 0, 0, 421, 396, 2, {K_LIFE_PER_KILL, K_MAX_LIFE_PERCENT}, {37, 8}},
+  {"Aegis of Dawn", 4, -1, 42, 38, 0, 0, 0, 124, 298, 4, {K_BLOCK_CHANCE_PERCENT, K_RESIST_ALL_PERCENT, K_DAMAGE_REDUCTION, K_POTION_EFFECT_PERCENT}, {15, 15, 65, 30}},
+  {"Crown of the Fallen", 1, -1, 50, 46, 0, 0, 0, 421, 396, 3, {K_LIFE_PER_KILL, K_RESIST_ALL_PERCENT, K_MAX_LIFE_PERCENT}, {37, 18, 8}},
   {"Ring of Fortune", 5, -1, 20, 16, 0, 0, 6, 10, 0, 2, {K_MAGIC_FIND_PERCENT, K_GOLD_FIND_PERCENT}, {35, 40}},
   {"Wolfbond Charm", 6, -1, 15, 11, 0, 0, 5, 8, 0, 1, {K_LIFE_REGEN_PERCENT}, {5}},
   {"Amulet of the Sage", 6, -1, 28, 24, 0, 0, 18, 31, 0, 0, {0}, {0}},

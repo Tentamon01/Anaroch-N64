@@ -475,6 +475,7 @@ static void draw_character(void) {
   ROW(FS_WHITE, "Damage %d-%d%s", dmin, dmax, elem ? " +elem." : "");
   if (elem) ROW(FS_BLUE, "  +%d elemental", elem);
   ROW(FS_WHITE, "Damage taken -%d%%", (int)(dr * 100));
+  ROW(FS_WHITE, "Resist  fire %d  cold %d  light %d  pois %d", P.res[0], P.res[1], P.res[2], P.res[3]);
   ROW(FS_WHITE, "Critical %d%% (x1.6)", (int)((CRIT_BASE_CHANCE + P.critBonus) * 100) + P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]);
   ROW(FS_WHITE, "Swing %.2f s   %s %.1f", swing, P.ranged ? "range" : "reach", P.reach);
   if (P.mod[K_LIFESTEAL_PERCENT]) ROW(FS_BLUE, "Life stolen %d%%", P.mod[K_LIFESTEAL_PERCENT]);

@@ -1069,6 +1069,24 @@ static void blood_hit(const Actor *a, float fromX, float fromZ, bool big, bool d
   else if (big || frand() < 0.45f) gore_add(a->x + dx * (0.5f + frand() * 0.6f), a->z + dz * (0.5f + frand() * 0.6f), frand() < 0.6f ? 0 : 2, 0.8f + frand() * 0.6f);
 }
 static bool merc_has(int k);
+// the elements: a share of a monster's blow is fire, cold, lightning or poison (by its kind and its land), and the hero's
+// resistance to that element takes off its share of it
+enum { EL_FIRE, EL_COLD, EL_LIGHTNING, EL_POISON, EL_NONE };
+static int mon_element(const Actor *g, int *pct) {
+  if (g->kind == KIND_CASTER) { *pct = 60; return EL_LIGHTNING; }          // a cultist's bolt
+  if (g->kind != KIND_GHOUL) { *pct = 0; return EL_NONE; }                 // arrows: plain
+  switch (act_of(areaId)) {
+    case 1: *pct = 25; return EL_POISON;                                   // the mummies' rot
+    case 2: *pct = 35; return EL_POISON;                                   // the toads' venom
+    case 4: *pct = g->boss ? 60 : 50; return EL_COLD;                      // Rimehold's frost
+    default: *pct = 0; return EL_NONE;
+  }
+}
+static int resisted(int dmg, int el, int pct) {
+  if (el == EL_NONE || pct <= 0 || dmg <= 0) return dmg;
+  int e = dmg * pct / 100;
+  return dmg - e + e * (100 - P.res[el]) / 100;
+}
 static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   if (!alive(a)) return;
   if (a == &merc && P.mercClass == 0 && merc_has(2)) dmg = dmg * 3 / 4;     // Shield Wall
@@ -1205,7 +1223,7 @@ static void earrows_update(float dt) {
     Hit h = calc_damage(e->str, 0, -1, 0, CRIT_BASE_CHANCE, P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
     if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
     else if (h.blocked && !e->magic) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
-    else { int dmg = h.dmg - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, e->x - e->dx, e->z - e->dz, false); }
+    else { int dmg = (e->magic ? resisted(h.dmg, EL_LIGHTNING, 70) : h.dmg) - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, e->x - e->dx, e->z - e->dz, false); }
     if (hero.state == ST_DEAD) gameMode = 2;
   }
 }
@@ -2232,7 +2250,7 @@ static void ghoul_update(Actor *g, float dt) {
           Hit h = calc_damage(g->str, 0, -1, 0, CRIT_BASE_CHANCE, aura_on_hero(MA_DEFIANCE) ? P.Def * 13 / 10 : P.Def, P.mod[K_EVADE_CHANCE_PERCENT] / 100.0f + P.evadeBonus, P.mod[K_BLOCK_CHANCE_PERCENT] / 100.0f);
           if (h.evaded) float_add(hero.x, 1.9f, hero.z, FS_GREY, "EVADE");
           else if (h.blocked) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "BLOCK"); sfx_play(SFX_CRIT1, 0.5f); }
-          else { int dmg = h.dmg - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, g->x, g->z, false); }
+          else { int pct, el = mon_element(g, &pct), dmg = resisted(h.dmg, el, pct) - P.mod[K_DAMAGE_REDUCTION]; hurt(&hero, dmg < 0 ? 0 : dmg, g->x, g->z, false); }
           if (P.mod[K_THORNS] && !h.evaded) { hurt(g, P.mod[K_THORNS], hero.x, hero.z, false); if (g->state == ST_DEAD) ghoul_killed(g); }
           if (aura_on_hero(MA_THORNS) && !h.evaded && !h.blocked && alive(g)) { hurt(g, h.dmg * 4 / 10 + 1, hero.x, hero.z, false); if (g->state == ST_DEAD) ghoul_killed(g); }   // Thorns
           if (hero.state == ST_DEAD) gameMode = 2;

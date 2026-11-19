@@ -54,6 +54,7 @@ typedef struct {
   int8_t activeSkill;      // the skill on the skill button (-1: none)
   uint64_t waypoints;      // the waypoints found (a bit per place, as main.c numbers them)
   uint8_t actDone;         // the acts finished (a bit each: Act I = 1)
+  int16_t res[4];          // resistances to fire, cold, lightning, poison (percent, at most 75): stats_recalc
   uint64_t quests;         // the optional quests: four bits each (main.c Q_GIVEN ...), and some marks above them
   uint8_t mercClass;       // which act's hirelings he is of (main.c mercClasses)
   uint8_t mercName, mercSkills;   // the hired one: his name (main.c mercNames), his two skills (2 bits each)

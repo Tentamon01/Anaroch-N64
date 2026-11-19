@@ -23,6 +23,8 @@ const KEYS = [
   'culling_strike_percent', 'def', 'hp', 'str', 'max_life_percent', 'damage_reduction', 'thorns', 'evade_chance_percent',
   'block_chance_percent', 'life_regen_percent', 'move_speed_percent', 'potion_effect_percent', 'strength_percent',
   'defense_percent', 'gold_find_percent', 'magic_find_percent', 'life_per_kill',
+  // (appended, so saved pieces keep their properties: the elements' resistances, for the monsters' elemental blows)
+  'fire_resist_percent', 'cold_resist_percent', 'lightning_resist_percent', 'poison_resist_percent', 'resist_all_percent',
 ];
 const TENTHS = new Set(['life_regen_percent']);         // stored as tenths of a percent
 const MELEE = [...Object.keys(PROFILES).filter(k => PROFILES[k].kind === 'melee' && k !== 'none'), 'bow'];   // dagger sword axe mace flail hammer spear whip, and the bow

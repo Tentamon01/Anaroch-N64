@@ -122,6 +122,11 @@ void mod_text(uint8_t key, int value, char *buf, int n) {
     case K_GOLD_FIND_PERCENT: snprintf(buf, n, "+%d%% gold found", value); break;
     case K_MAGIC_FIND_PERCENT: snprintf(buf, n, "+%d%% magic find", value); break;
     case K_LIFE_PER_KILL: snprintf(buf, n, "+%d life per kill", value); break;
+    case K_FIRE_RESIST_PERCENT: snprintf(buf, n, "+%d%% fire resistance", value); break;
+    case K_COLD_RESIST_PERCENT: snprintf(buf, n, "+%d%% cold resistance", value); break;
+    case K_LIGHTNING_RESIST_PERCENT: snprintf(buf, n, "+%d%% lightning resistance", value); break;
+    case K_POISON_RESIST_PERCENT: snprintf(buf, n, "+%d%% poison resistance", value); break;
+    case K_RESIST_ALL_PERCENT: snprintf(buf, n, "+%d%% to all resistances", value); break;
     default: snprintf(buf, n, "?");
   }
 }
@@ -341,6 +346,10 @@ void stats_recalc(void) {
       case PV_SPELL:        spellPassive += v / 100.0f; break;
       case PV_STAMINA_REGEN: P.staminaRegen += v / 100.0f; break;
     }
+  }
+  for (int e = 0; e < 4; e++) {                          // the resistances: the pieces', all of them, the Scroll of the Four Winds (+10, for good)
+    int r = P.mod[K_FIRE_RESIST_PERCENT + e] + P.mod[K_RESIST_ALL_PERCENT] + ((P.quests >> 60) & 1 ? 10 : 0);
+    P.res[e] = (int16_t)(r > 75 ? 75 : r);
   }
   P.Str = str * (100 + P.mod[K_STRENGTH_PERCENT]) / 100;
   P.Def = def * (100 + P.mod[K_DEFENSE_PERCENT]) / 100;
