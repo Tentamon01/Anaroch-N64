@@ -1,5 +1,5 @@
-// The studio's splash: a man of today walks in from the right; a tentacle comes out of the dark on the left, takes his
-// ankle, pulls his feet from under him and drags him away; where he was dragged, TENTA GAMES is left behind.
+// The studio's splash: a man of today walks in from the right; a tentacle comes out of the dark on the left, drives
+// through his stomach, lifts him bleeding and yanks him into the dark; the light turns red; TENTA GAMES fades in.
 #pragma once
 #include <libdragon.h>
 

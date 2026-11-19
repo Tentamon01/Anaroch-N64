@@ -1,25 +1,41 @@
-// The studio's splash: TENTA GAMES in silver capitals under an emblem (a ringed T: a blade for its stem, a crossguard
-// for its arms), a faint blue glow behind. The game fades it in, sweeps a gleam across it and fades it out.
+// The studio's splash: TENTA GAMES, bone-white capitals bleeding into crimson, under an emblem: a ring pierced through by
+// a tentacle, a drop of blood falling from its tip; a dark red glow behind. The game fades it in after the man is taken.
 // Writes assets/title_tenta.png (RGBA32: shown only on the splash, freed after).
 // usage: node tools/build_splash.mjs
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const W = 420, H = 200, T = n => path.resolve('out', `_sp_${n}.png`), M = (...a) => execFileSync('magick', a.flat());
-// the mask: the emblem (a ring, the T as a sword point down), the words under it
-M('-size', `${W}x${H}`, 'xc:black', '-fill', 'none', '-stroke', 'white', '-strokewidth', '6', '-draw', `circle ${W / 2},62 ${W / 2},20`,
-  '-stroke', 'none', '-fill', 'white',
-  '-draw', `polygon ${W / 2 - 34},44 ${W / 2 + 34},44 ${W / 2 + 34},54 ${W / 2 - 34},54`,            // the crossguard: the T's arms
-  '-draw', `polygon ${W / 2 - 6},54 ${W / 2 + 6},54 ${W / 2 + 6},88 ${W / 2},100 ${W / 2 - 6},88`,   // the blade: its stem, to a point
-  '-draw', `circle ${W / 2},38 ${W / 2},33`,                                                          // the pommel
-  '-font', 'assets/hud.ttf', '-pointsize', '50', '-gravity', 'north', '-annotate', '+0+118', 'TENTA GAMES', T('mask'));
-M('-size', `${W}x${H}`, 'gradient:#ffffff-#8a96a8', T('silver'));
-M(T('silver'), T('mask'), '-alpha', 'off', '-compose', 'copy_opacity', '-composite', T('text'));
-M('-size', `${W}x${H}`, 'xc:#3a6aff', '(', T('mask'), '-morphology', 'dilate', 'disk:3', '-blur', '0x9', '-level', '0%,160%', ')', '-alpha', 'off', '-compose', 'copy_opacity', '-composite',
-  '-channel', 'A', '-evaluate', 'multiply', '0.55', '+channel', T('glow'));
-M(T('glow'), T('text'), '-compose', 'over', '-composite', 'PNG32:assets/title_tenta.png');
-for (const n of ['mask', 'silver', 'text', 'glow']) fs.rmSync(T(n), { force: true });
+const W = 420, H = 210, T = n => path.resolve('out', `_sp_${n}.png`), M = (...a) => execFileSync('magick', a.flat());
+// the tentacle of the emblem: a tapering curve from low left, through the ring, curling up at its tip (rounds along it)
+const cx = W / 2, cy = 64, pts = [];
+for (let i = 0; i <= 60; i++) {                          // (a sweep up through the ring, its tip curling back down like a hook)
+  const s = i / 60;
+  let x, y;
+  if (s < 0.72) { const k = s / 0.72; x = cx - 92 + 150 * k; y = cy + 44 - 84 * k + 18 * Math.sin(k * 3.14159); }
+  else { const k = (s - 0.72) / 0.28, a = -2.4 + k * 3.6; x = cx + 58 + 16 * Math.cos(a) + 16 * Math.cos(-2.4) * -1; y = cy - 40 + 16 * Math.sin(a) - 16 * Math.sin(-2.4); }
+  pts.push([x, y, 11 * (1 - 0.85 * s) + 1.5]);
+}
+const rounds = (fill, grow = 0, every = 1) => pts.filter((_, i) => i % every === 0).map(([x, y, r]) => ['-fill', fill, '-draw', `circle ${x.toFixed(1)},${y.toFixed(1)} ${(x + r + grow).toFixed(1)},${y.toFixed(1)}`]).flat();
+const tip = pts[pts.length - 1];
+// the parts: the ring (back half behind the tentacle, front half over it), the tentacle, its suckers, the drop
+M('-size', `${W}x${H}`, 'xc:none', '-fill', 'none', '-stroke', '#d8c8b4', '-strokewidth', '7', '-draw', `arc ${cx - 40},${cy - 40} ${cx + 40},${cy + 40} 180 360`, T('ringback'));
+M('-size', `${W}x${H}`, 'xc:none', '-fill', 'none', '-stroke', '#e8dccb', '-strokewidth', '7', '-draw', `arc ${cx - 40},${cy - 40} ${cx + 40},${cy + 40} 0 180`, T('ringfront'));
+M('-size', `${W}x${H}`, 'xc:none', ...rounds('#1e0c14', 1.5), ...rounds('#5a1a2a'), ...rounds('#8a3448', -4, 2), T('tent'));
+M('-size', `${W}x${H}`, 'xc:none', ...pts.filter((_, i) => i % 5 === 2 && i < 52).map(([x, y, r]) => ['-fill', '#e0a0b0', '-draw', `circle ${(x + r * 0.3).toFixed(1)},${(y + r * 0.55).toFixed(1)} ${(x + r * 0.3 + r * 0.35).toFixed(1)},${(y + r * 0.55).toFixed(1)}`]).flat(), T('suckers'));
+M('-size', `${W}x${H}`, 'xc:none', '-fill', '#c8101a', '-draw', `circle ${tip[0] + 2},${tip[1] + 14} ${tip[0] + 6},${tip[1] + 14}`, '-draw', `polygon ${tip[0] - 2},${tip[1] + 13} ${tip[0] + 6},${tip[1] + 13} ${tip[0] + 2},${tip[1] + 4}`, T('drop'));
+// the words: bone at the top, crimson at the bottom, a drip from under the A's
+M('-size', `${W}x${H}`, 'xc:black', '-fill', 'white', '-font', 'assets/hud.ttf', '-pointsize', '52', '-gravity', 'north', '-annotate', '+0+128', 'TENTA GAMES',
+  '-gravity', 'northwest', '-draw', `roundrectangle 181,170 186,188 2,2`, '-draw', `circle 183.5,189 183.5,192.5`, T('mask'));
+M('-size', `${W}x${H}`, 'gradient:#f2e6d4-#8a0a10', T('blood'));
+M(T('blood'), T('mask'), '-alpha', 'off', '-compose', 'copy_opacity', '-composite', T('text'));
+// the glow: dark red, behind all of it
+M(T('ringback'), T('tent'), '-compose', 'over', '-composite', T('ringfront'), '-compose', 'over', '-composite', T('text'), '-compose', 'over', '-composite', '-alpha', 'extract', T('shape'));
+M('-size', `${W}x${H}`, 'xc:#b00810', '(', T('shape'), '-morphology', 'dilate', 'disk:3', '-blur', '0x10', '-level', '0%,150%', ')', '-alpha', 'off', '-compose', 'copy_opacity', '-composite',
+  '-channel', 'A', '-evaluate', 'multiply', '0.6', '+channel', T('glow'));
+M(T('glow'), T('ringback'), '-compose', 'over', '-composite', T('tent'), '-compose', 'over', '-composite', T('suckers'), '-compose', 'over', '-composite',
+  T('ringfront'), '-compose', 'over', '-composite', T('drop'), '-compose', 'over', '-composite', T('text'), '-compose', 'over', '-composite', 'PNG32:assets/title_tenta.png');
+for (const n of ['ringback', 'ringfront', 'tent', 'suckers', 'drop', 'mask', 'blood', 'text', 'shape', 'glow']) fs.rmSync(T(n), { force: true });
 console.log('wrote assets/title_tenta.png');
 
 // ---------------------------------------------------------------- the splash's scene (the game plays it)
