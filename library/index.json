@@ -1,0 +1,875 @@
+[
+ {
+  "name": "c_archer",
+  "kind": "person",
+  "source": "Models/VRM/archer.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 401
+ },
+ {
+  "name": "c_bard",
+  "kind": "person",
+  "source": "Models/VRM/bard.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 378
+ },
+ {
+  "name": "c_beggar",
+  "kind": "person",
+  "source": "Models/VRM/beggar.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 396
+ },
+ {
+  "name": "c_blacksmith",
+  "kind": "person",
+  "source": "Models/VRM/blacksmith.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 389
+ },
+ {
+  "name": "c_captain_closed_helm",
+  "kind": "person",
+  "source": "Models/VRM/captain_closed_helm.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 432
+ },
+ {
+  "name": "c_executioner",
+  "kind": "person",
+  "source": "Models/VRM/executioner.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 387
+ },
+ {
+  "name": "c_farmer",
+  "kind": "person",
+  "source": "Models/VRM/farmer.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 405
+ },
+ {
+  "name": "c_fishwife",
+  "kind": "person",
+  "source": "Models/VRM/fishwife.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 339
+ },
+ {
+  "name": "c_guard_1_morion",
+  "kind": "person",
+  "source": "Models/VRM/guard_1_morion.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 383
+ },
+ {
+  "name": "c_guard_2_crested_helm",
+  "kind": "person",
+  "source": "Models/VRM/guard_2_crested_helm.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 401
+ },
+ {
+  "name": "c_guard_3_morion_red_cloth",
+  "kind": "person",
+  "source": "Models/VRM/guard_3_morion_red_cloth.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 357
+ },
+ {
+  "name": "c_guard_4_wide_brim_morion",
+  "kind": "person",
+  "source": "Models/VRM/guard_4_wide_brim_morion.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 378
+ },
+ {
+  "name": "c_guard_5_morion_plume",
+  "kind": "person",
+  "source": "Models/VRM/guard_5_morion_plume.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 366
+ },
+ {
+  "name": "c_guard_landsknecht",
+  "kind": "person",
+  "source": "Models/VRM/guard_landsknecht.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 390
+ },
+ {
+  "name": "c_guard_woman",
+  "kind": "person",
+  "source": "Models/VRM/guard_woman.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 339
+ },
+ {
+  "name": "c_hunter",
+  "kind": "person",
+  "source": "Models/VRM/hunter.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 437
+ },
+ {
+  "name": "c_innkeeper",
+  "kind": "person",
+  "source": "Models/VRM/innkeeper.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 412
+ },
+ {
+  "name": "c_knight",
+  "kind": "person",
+  "source": "Models/VRM/knight.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 412
+ },
+ {
+  "name": "c_merchant",
+  "kind": "person",
+  "source": "Models/VRM/merchant.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 449
+ },
+ {
+  "name": "c_militia_gambeson",
+  "kind": "person",
+  "source": "Models/VRM/militia_gambeson.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 374
+ },
+ {
+  "name": "c_miller",
+  "kind": "person",
+  "source": "Models/VRM/miller.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 382
+ },
+ {
+  "name": "c_monk_1",
+  "kind": "person",
+  "source": "Models/VRM/monk_1.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 379
+ },
+ {
+  "name": "c_monk_2",
+  "kind": "person",
+  "source": "Models/VRM/monk_2.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 418
+ },
+ {
+  "name": "c_noblewoman",
+  "kind": "person",
+  "source": "Models/VRM/noblewoman.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 414
+ },
+ {
+  "name": "c_old_woman",
+  "kind": "person",
+  "source": "Models/VRM/old_woman.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 330
+ },
+ {
+  "name": "c_peasant_woman_1",
+  "kind": "person",
+  "source": "Models/VRM/peasant_woman_1.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 335
+ },
+ {
+  "name": "c_peasant_woman_2",
+  "kind": "person",
+  "source": "Models/VRM/peasant_woman_2.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 325
+ },
+ {
+  "name": "c_priest",
+  "kind": "person",
+  "source": "Models/VRM/priest.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 396
+ },
+ {
+  "name": "c_squire",
+  "kind": "person",
+  "source": "Models/VRM/squire.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 382
+ },
+ {
+  "name": "c_villager_1_beard",
+  "kind": "person",
+  "source": "Models/VRM/villager_1_beard.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 379
+ },
+ {
+  "name": "c_villager_2_short_beard",
+  "kind": "person",
+  "source": "Models/VRM/villager_2_short_beard.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 368
+ },
+ {
+  "name": "c_villager_3_strap",
+  "kind": "person",
+  "source": "Models/VRM/villager_3_strap.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 359
+ },
+ {
+  "name": "c_villager_4_strap",
+  "kind": "person",
+  "source": "Models/VRM/villager_4_strap.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 389
+ },
+ {
+  "name": "c_woodcutter",
+  "kind": "person",
+  "source": "Models/VRM/woodcutter.vrm",
+  "height": 1.7,
+  "frame": "48x60",
+  "anims": "Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Chest:3,Death01:12",
+  "kb": 405
+ },
+ {
+  "name": "m_wolf",
+  "kind": "creature",
+  "source": "public/models/creatures/wolf.glb",
+  "height": 0.86,
+  "frame": "84x77",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 290
+ },
+ {
+  "name": "m_deer",
+  "kind": "creature",
+  "source": "public/models/creatures/deer.glb",
+  "height": 1.15,
+  "frame": "90x70",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 255
+ },
+ {
+  "name": "m_fox",
+  "kind": "creature",
+  "source": "public/models/creatures/fox.glb",
+  "height": 0.52,
+  "frame": "58x57",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 127
+ },
+ {
+  "name": "m_stag",
+  "kind": "creature",
+  "source": "public/models/creatures/stag.glb",
+  "height": 1.26,
+  "frame": "96x71",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 266
+ },
+ {
+  "name": "m_horse",
+  "kind": "creature",
+  "source": "public/models/creatures/horse.glb",
+  "height": 1.72,
+  "frame": "134x100",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 603
+ },
+ {
+  "name": "m_horse_white",
+  "kind": "creature",
+  "source": "public/models/creatures/horse_white.glb",
+  "height": 1.72,
+  "frame": "134x100",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 603
+ },
+ {
+  "name": "m_donkey",
+  "kind": "creature",
+  "source": "public/models/creatures/donkey.glb",
+  "height": 1.38,
+  "frame": "110x85",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 407
+ },
+ {
+  "name": "m_cow",
+  "kind": "creature",
+  "source": "public/models/creatures/cow.glb",
+  "height": 1.49,
+  "frame": "132x109",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 872
+ },
+ {
+  "name": "m_bull",
+  "kind": "creature",
+  "source": "public/models/creatures/bull.glb",
+  "height": 1.61,
+  "frame": "142x116",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1022
+ },
+ {
+  "name": "m_alpaca",
+  "kind": "creature",
+  "source": "public/models/creatures/alpaca.glb",
+  "height": 1.26,
+  "frame": "94x69",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 223
+ },
+ {
+  "name": "m_husky",
+  "kind": "creature",
+  "source": "public/models/creatures/husky.glb",
+  "height": 0.69,
+  "frame": "62x54",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 125
+ },
+ {
+  "name": "m_shiba",
+  "kind": "creature",
+  "source": "public/models/creatures/shiba.glb",
+  "height": 0.46,
+  "frame": "46x45",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 67
+ },
+ {
+  "name": "m_big_orc",
+  "kind": "creature",
+  "source": "public/models/creatures/big_orc.glb",
+  "height": 2.07,
+  "frame": "154x110",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 795
+ },
+ {
+  "name": "m_big_yeti",
+  "kind": "creature",
+  "source": "public/models/creatures/big_yeti.glb",
+  "height": 2.42,
+  "frame": "184x133",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1165
+ },
+ {
+  "name": "m_big_orc_skull",
+  "kind": "creature",
+  "source": "public/models/creatures/big_orc_skull.glb",
+  "height": 2.07,
+  "frame": "154x108",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 753
+ },
+ {
+  "name": "m_big_ninja",
+  "kind": "creature",
+  "source": "public/models/creatures/big_ninja.glb",
+  "height": 1.95,
+  "frame": "146x106",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 886
+ },
+ {
+  "name": "m_big_demon",
+  "kind": "creature",
+  "source": "public/models/creatures/big_demon.glb",
+  "height": 2.07,
+  "frame": "160x118",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1079
+ },
+ {
+  "name": "m_big_dino",
+  "kind": "creature",
+  "source": "public/models/creatures/big_dino.glb",
+  "height": 1.61,
+  "frame": "122x91",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 463
+ },
+ {
+  "name": "m_big_cactoro",
+  "kind": "creature",
+  "source": "public/models/creatures/big_cactoro.glb",
+  "height": 1.15,
+  "frame": "88x66",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 232
+ },
+ {
+  "name": "m_big_monkroose",
+  "kind": "creature",
+  "source": "public/models/creatures/big_monkroose.glb",
+  "height": 1.61,
+  "frame": "126x94",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 538
+ },
+ {
+  "name": "m_big_birb",
+  "kind": "creature",
+  "source": "public/models/creatures/big_birb.glb",
+  "height": 1.38,
+  "frame": "106x80",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 357
+ },
+ {
+  "name": "m_big_frog",
+  "kind": "creature",
+  "source": "public/models/creatures/big_frog.glb",
+  "height": 1.03,
+  "frame": "88x71",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 260
+ },
+ {
+  "name": "m_big_mushroom_king",
+  "kind": "creature",
+  "source": "public/models/creatures/big_mushroom_king.glb",
+  "height": 1.84,
+  "frame": "136x97",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 625
+ },
+ {
+  "name": "m_big_tribal",
+  "kind": "creature",
+  "source": "public/models/creatures/big_tribal.glb",
+  "height": 2.3,
+  "frame": "162x110",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 706
+ },
+ {
+  "name": "m_big_fish",
+  "kind": "creature",
+  "source": "public/models/creatures/big_fish.glb",
+  "height": 1.15,
+  "frame": "88x67",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 209
+ },
+ {
+  "name": "m_big_alien",
+  "kind": "creature",
+  "source": "public/models/creatures/big_alien.glb",
+  "height": 1.38,
+  "frame": "104x78",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 327
+ },
+ {
+  "name": "m_big_bunny",
+  "kind": "creature",
+  "source": "public/models/creatures/big_bunny.glb",
+  "height": 0.69,
+  "frame": "58x50",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 88
+ },
+ {
+  "name": "m_big_blue_demon",
+  "kind": "creature",
+  "source": "public/models/creatures/big_blue_demon.glb",
+  "height": 1.95,
+  "frame": "150x110",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 890
+ },
+ {
+  "name": "m_big_dino2",
+  "kind": "creature",
+  "source": "public/models/creatures/big_dino2.glb",
+  "height": 1.61,
+  "frame": "122x91",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 463
+ },
+ {
+  "name": "m_blob_green",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_green.glb",
+  "height": 0.8,
+  "frame": "70x59",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 200
+ },
+ {
+  "name": "m_blob_spiky",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_spiky.glb",
+  "height": 0.92,
+  "frame": "74x60",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 193
+ },
+ {
+  "name": "m_blob_pink",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_pink.glb",
+  "height": 0.8,
+  "frame": "66x54",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 156
+ },
+ {
+  "name": "m_blob_orc",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_orc.glb",
+  "height": 1.61,
+  "frame": "124x92",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 519
+ },
+ {
+  "name": "m_blob_wizard",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_wizard.glb",
+  "height": 1.72,
+  "frame": "126x89",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 546
+ },
+ {
+  "name": "m_blob_mushnub",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_mushnub.glb",
+  "height": 0.8,
+  "frame": "64x52",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 136
+ },
+ {
+  "name": "m_blob_mushnub_evolved",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_mushnub_evolved.glb",
+  "height": 1.03,
+  "frame": "80x60",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 206
+ },
+ {
+  "name": "m_blob_cat",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_cat.glb",
+  "height": 0.57,
+  "frame": "52x47",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 96
+ },
+ {
+  "name": "m_blob_dog",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_dog.glb",
+  "height": 0.69,
+  "frame": "62x53",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 148
+ },
+ {
+  "name": "m_blob_chicken",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_chicken.glb",
+  "height": 0.46,
+  "frame": "44x41",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 50
+ },
+ {
+  "name": "m_blob_pigeon",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_pigeon.glb",
+  "height": 0.46,
+  "frame": "46x45",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 72
+ },
+ {
+  "name": "m_blob_yeti",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_yeti.glb",
+  "height": 1.84,
+  "frame": "140x103",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 872
+ },
+ {
+  "name": "m_blob_ninja",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_ninja.glb",
+  "height": 1.38,
+  "frame": "104x77",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 430
+ },
+ {
+  "name": "m_blob_alien",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_alien.glb",
+  "height": 1.03,
+  "frame": "86x70",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 247
+ },
+ {
+  "name": "m_blob_birb",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_birb.glb",
+  "height": 0.69,
+  "frame": "60x51",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 131
+ },
+ {
+  "name": "m_blob_fish",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_fish.glb",
+  "height": 0.92,
+  "frame": "74x60",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 160
+ },
+ {
+  "name": "m_blob_cactoro",
+  "kind": "creature",
+  "source": "public/models/creatures/blob_cactoro.glb",
+  "height": 1.03,
+  "frame": "86x68",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 286
+ },
+ {
+  "name": "m_fly_pigeon",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_pigeon.glb",
+  "height": 0.57,
+  "frame": "70x72",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 346
+ },
+ {
+  "name": "m_fly_ghost",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_ghost.glb",
+  "height": 1.95,
+  "frame": "142x101",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 675
+ },
+ {
+  "name": "m_fly_ghost_skull",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_ghost_skull.glb",
+  "height": 1.95,
+  "frame": "144x101",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 698
+ },
+ {
+  "name": "m_fly_demon",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_demon.glb",
+  "height": 1.84,
+  "frame": "168x140",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1840
+ },
+ {
+  "name": "m_fly_dragon",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_dragon.glb",
+  "height": 3.45,
+  "frame": "356x313",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 10460
+ },
+ {
+  "name": "m_fly_dragon_evolved",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_dragon_evolved.glb",
+  "height": 4.83,
+  "frame": "382x280",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 7556
+ },
+ {
+  "name": "m_fly_goleling",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_goleling.glb",
+  "height": 1.72,
+  "frame": "182x165",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 2475
+ },
+ {
+  "name": "m_fly_hywirl",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_hywirl.glb",
+  "height": 1.38,
+  "frame": "108x81",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 429
+ },
+ {
+  "name": "m_fly_squidle",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_squidle.glb",
+  "height": 1.15,
+  "frame": "106x92",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 641
+ },
+ {
+  "name": "m_fly_glub",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_glub.glb",
+  "height": 0.92,
+  "frame": "88x78",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 339
+ },
+ {
+  "name": "m_fly_armabee",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_armabee.glb",
+  "height": 0.69,
+  "frame": "74x71",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 284
+ },
+ {
+  "name": "m_fly_alpaking",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_alpaking.glb",
+  "height": 1.38,
+  "frame": "130x111",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 888
+ },
+ {
+  "name": "m_fly_tribal",
+  "kind": "creature",
+  "source": "public/models/creatures/fly_tribal.glb",
+  "height": 1.84,
+  "frame": "130x88",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 456
+ },
+ {
+  "name": "m_boss_lich",
+  "kind": "creature",
+  "source": "public/models/creatures/boss_lich.glb",
+  "height": 2.99,
+  "frame": "212x142",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1559
+ },
+ {
+  "name": "m_boss_titan",
+  "kind": "creature",
+  "source": "public/models/creatures/boss_titan.glb",
+  "height": 3.45,
+  "frame": "240x156",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1681
+ },
+ {
+  "name": "m_boss_hydra",
+  "kind": "creature",
+  "source": "public/models/creatures/boss_hydra.glb",
+  "height": 3.22,
+  "frame": "232x159",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 1710
+ },
+ {
+  "name": "m_boss_colossus",
+  "kind": "creature",
+  "source": "public/models/creatures/boss_colossus.glb",
+  "height": 3.22,
+  "frame": "242x170",
+  "anims": "Idle:4,Walk:8,Lunge:8,Recoil:3,Fall:8",
+  "kb": 2004
+ }
+]

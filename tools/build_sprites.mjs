@@ -21,7 +21,14 @@ const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i
 const outName = args[0];
 const modelName = opt('model', outName);
 const anims = opt('anims', 'Idle_Loop:8').split(',').map(s => { const [clip, n] = s.split(':'); return { clip, n: +n || 8 }; });
-const [FW, FH] = opt('size', '64x72').split('x').map(Number);
+// --creature <file.glb> --height <metres>: a creature with its own skeleton and clips (the Quaternius monsters and animals)
+// instead of a VRM: scaled to that height, standing on the ground; its clips are Idle and Walk (or only Flying_Idle) and
+// three more are made from its idle pose: Lunge (an attack: it throws itself forward), Recoil (struck), Fall (it dies,
+// tipping onto its side). --size auto: a frame big enough for it. --out <dir>: where the sheets and the header go
+// (default assets/ and src/: the sprite library keeps its own, out of the ROM)
+const creaturePath = opt('creature', ''), creatureHeight = +opt('height', 1.0), outDir = opt('out', '');
+const sizeOpt = opt('size', '64x72');
+let [FW, FH] = sizeOpt === 'auto' ? [64, 72] : sizeOpt.split('x').map(Number);
 const tint = opt('tint', '');
 const weaponName = opt('weapon', '');
 const glbPath = opt('glb', ''), holdSpec = opt('hold', '');
@@ -34,12 +41,12 @@ const trackBone = opt('track', ''), trackDir = +opt('track-dir', 0);
 const look = opt('look', ''), lookCol = parseInt(opt('metal', look === 'leather' ? '7a4e2c' : look === 'mail' ? '8a8b90' : 'a4aab4'), 16);
 const DIRS = 8, SS = 4;
 const PPM = +opt('ppm', 24);   // pixels per metre: 24 is the game's camera at its usual distance (12.75 m, 44 degrees, 240 lines)
-const ANCHOR_Y = FH - Math.round(14 * PPM / 24);   // the feet's pixel row (the frame's centre column)
+let ANCHOR_Y = FH - Math.round(14 * PPM / 24);     // the feet's pixel row (the frame's centre column)
 const CAM_PITCH = +opt('pitch', 0.90);   // as the game's camera (the title's picture looks from lower)
 
-const vrm = readGLB(`${ENGINE}/VRM/${modelName}.vrm`);
+const vrm = readGLB(creaturePath || `${ENGINE}/VRM/${modelName}.vrm`);
 const J = vrm.json;
-const humanBones = J.extensions.VRMC_vrm.humanoid.humanBones;
+const humanBones = creaturePath ? {} : J.extensions.VRMC_vrm.humanoid.humanBones;
 
 // ---------------------------------------------------------------- rest skeleton
 const parentOf = new Array(J.nodes.length).fill(-1);
@@ -59,7 +66,7 @@ function worlds(locals) {
 }
 const restWorld = worlds(restLocal);
 const rotOf = m => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); return q; };
-const hipsNode = humanBones.hips.node;
+const hipsNode = humanBones.hips ? humanBones.hips.node : 0;
 const roleOfNode = new Map(Object.entries(humanBones).map(([r, b]) => [b.node, r]));
 const modelHipsY = new THREE.Vector3().setFromMatrixPosition(restWorld[hipsNode]).y;
 
@@ -177,7 +184,7 @@ function poseAt(c, t) {
 
 // ---------------------------------------------------------------- the mesh, its textures
 function decodeImage(bytes, size) {
-  const raw = path.resolve('out', `_spr_tex.png`);
+  const raw = path.resolve('out', `_spr_tex_${outName}.png`);
   fs.writeFileSync(raw, bytes);
   const px = execFileSync('magick', [raw, '-resize', `${size}x${size}!`, '-depth', '8', 'rgba:-'], { maxBuffer: 64 << 20 });
   fs.unlinkSync(raw);
@@ -188,7 +195,8 @@ const ibm = accessor(vrm, skin.inverseBindMatrices).data;
 let ibms = skin.joints.map((_, k) => new THREE.Matrix4().fromArray(ibm.subarray(k * 16, k * 16 + 16)));
 const texCache = new Map();
 let prims = [];
-for (const m of J.meshes) for (const p of m.primitives) {
+J.meshes.forEach((m, mi) => { const meshNode = J.nodes.findIndex(n => n.mesh === mi); for (const p of m.primitives) {
+  const rigid = creaturePath && meshNode >= 0 && J.nodes[meshNode].skin === undefined ? meshNode : -1;
   const mat = J.materials[p.material] || {};
   const pbr = mat.pbrMetallicRoughness || {};
   let tex = null;
@@ -200,9 +208,10 @@ for (const m of J.meshes) for (const p of m.primitives) {
   prims.push({
     pos: accessor(vrm, p.attributes.POSITION).data, nrm: accessor(vrm, p.attributes.NORMAL).data,
     uv: p.attributes.TEXCOORD_0 !== undefined ? accessor(vrm, p.attributes.TEXCOORD_0).data : null,
-    joints: accessor(vrm, p.attributes.JOINTS_0, true).data, weights: accessor(vrm, p.attributes.WEIGHTS_0).data,
-    idx: accessor(vrm, p.indices, true).data, tex, factor: pbr.baseColorFactor || [1, 1, 1, 1],
+    joints: rigid < 0 ? accessor(vrm, p.attributes.JOINTS_0, true).data : null, weights: rigid < 0 ? accessor(vrm, p.attributes.WEIGHTS_0).data : null,
+    idx: accessor(vrm, p.indices, true).data, tex, factor: pbr.baseColorFactor || [1, 1, 1, 1], rigid,
   });
+  if (rigid >= 0 || creaturePath) continue;        // (the parts of the body: for the VRM looks only)
   // each vertex's part of the body (by its strongest bone): 0 keep (head, hands), 1 body, 2 arms, 3 legs, 4 feet
   const pr = prims[prims.length - 1], nv = pr.pos.length / 3;
   pr.part = new Uint8Array(nv);
@@ -210,6 +219,59 @@ for (const m of J.meshes) for (const p of m.primitives) {
     let bk = 0; for (let k = 1; k < 4; k++) if (pr.weights[i * 4 + k] > pr.weights[i * 4 + bk]) bk = k;
     const role = roleOfNode.get(skin.joints[pr.joints[i * 4 + bk]]) || '';
     pr.part[i] = /Hand|Thumb|Index|Middle|Ring|Little|head|neck|Eye|jaw/.test(role) ? 0 : /Arm/.test(role) ? 2 : /Foot|Toes/.test(role) ? 4 : /Leg/.test(role) ? 3 : 1;
+  }
+} });
+
+// ---------------------------------------------------------------- a creature: its size, its clips
+let rootBase = new THREE.Matrix4(), rootExtra = new THREE.Matrix4();   // (applied to the whole body, before the turn)
+let crR = 0, crH = 0, crFlier = false;
+function gltfClip(name) {
+  const a = J.animations.find(x => x.name === name);
+  const ch = a.channels.map(c => { const sm = a.samplers[c.sampler]; return { node: c.target.node, path: c.target.path, times: accessor(vrm, sm.input).data, vals: accessor(vrm, sm.output).data }; });
+  const duration = Math.max(...ch.map(c => c.times[c.times.length - 1]));
+  return { duration, worlds: t => {
+    const loc = restT.map(r => ({ p: r.p.clone(), q: r.q.clone(), s: r.s.clone() }));
+    for (const c of ch) {
+      if (c.path === 'rotation') loc[c.node].q.fromArray(sampleTrack(c.times, c.vals, 4, t, true));
+      else if (c.path === 'translation') loc[c.node].p.fromArray(sampleTrack(c.times, c.vals, 3, t, false));
+      else if (c.path === 'scale') loc[c.node].s.fromArray(sampleTrack(c.times, c.vals, 3, t, false));
+    }
+    return worlds(loc.map(l => new THREE.Matrix4().compose(l.p, l.q, l.s)));
+  } };
+}
+function creatureClip(name) {
+  const has = n => (J.animations || []).some(a => a.name === n);
+  const idle = has('Idle') ? 'Idle' : J.animations[0].name;
+  if (name === 'Idle') return gltfClip(idle);
+  if (name === 'Walk') return gltfClip(has('Walk') ? 'Walk' : idle);
+  const base = gltfClip(idle), dur = name === 'Lunge' ? 0.6 : name === 'Recoil' ? 0.3 : 1.2, reach = Math.min(crH, 2.2);
+  const ez = k => k * k * (3 - 2 * k);
+  return { duration: dur, worlds: t => base.worlds(t % base.duration), extra: t => {
+    const k = Math.min(1, t / dur), m = new THREE.Matrix4();
+    if (name === 'Lunge') { const a = Math.pow(Math.sin(Math.PI * k), 1.5); m.makeTranslation(0, 0, 0.3 * reach * a).multiply(new THREE.Matrix4().makeRotationX(0.3 * a)); }
+    else if (name === 'Recoil') { const a = Math.sin(Math.PI * k); m.makeTranslation(0, 0, -0.1 * reach * a).multiply(new THREE.Matrix4().makeRotationX(-0.25 * a)); }
+    else { const e = ez(k), px = crR * 0.7; m.makeTranslation(px, 0, 0).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2 * e)).multiply(new THREE.Matrix4().makeTranslation(-px, 0, 0)); }   // (Fall: onto its side)
+    return m;
+  } };
+}
+if (creaturePath) {
+  // its size at rest (the skinned vertices where the rest skeleton puts them): scaled to the height, centred, on the ground
+  const mn = new THREE.Vector3(Infinity, Infinity, Infinity), mx = new THREE.Vector3(-Infinity, -Infinity, -Infinity), v = new THREE.Vector3(), q = new THREE.Vector3();
+  const rm = skin.joints.map((node, k) => restWorld[node].clone().multiply(ibms[k]));
+  for (const pr of prims) for (let i = 0; i < pr.pos.length / 3; i++) {
+    v.set(0, 0, 0);
+    if (pr.rigid >= 0) v.fromArray(pr.pos, i * 3).applyMatrix4(restWorld[pr.rigid]);
+    else for (let k = 0; k < 4; k++) { const w = pr.weights[i * 4 + k]; if (w > 0) v.addScaledVector(q.fromArray(pr.pos, i * 3).applyMatrix4(rm[pr.joints[i * 4 + k]]), w); }
+    mn.min(v); mx.max(v);
+  }
+  const S = creatureHeight / (mx.y - mn.y), cx = (mn.x + mx.x) / 2, cz = (mn.z + mx.z) / 2;
+  rootBase = new THREE.Matrix4().makeScale(S, S, S).premultiply(new THREE.Matrix4().makeTranslation(-cx * S, -mn.y * S, -cz * S));
+  crH = creatureHeight; crR = Math.max(mx.x - mn.x, mx.z - mn.z) * S / 2;
+  crFlier = !(J.animations || []).some(a => a.name === 'Walk');
+  if (sizeOpt === 'auto') {
+    FW = (Math.ceil(2 * Math.max(crR * 1.3, crH * 1.05 + crR * 0.7) * PPM) + 12 + 1) & ~1;   // (room for it lying on its side)
+    FH = Math.ceil((crH * 0.75 + crR * 1.9) * PPM) + 22;
+    ANCHOR_Y = FH - Math.ceil(crR * 0.9 * PPM) - 8;
   }
 }
 // ---------------------------------------------------------------- --glb: a converted model instead of the VRM
@@ -350,13 +412,16 @@ function renderFrame(world, yaw, out, ox, oy, outW) {
   col.fill(0); cov.fill(0);
   const turn = new THREE.Matrix4().makeRotationY(yaw);
   const turnN = new THREE.Matrix3().setFromMatrix4(turn);
-  const jm = skin.joints.map((node, k) => turn.clone().multiply(world[node]).multiply(ibms[k]));
+  const body = turn.clone().multiply(rootExtra);
+  const jm = skin.joints.map((node, k) => body.clone().multiply(world[node]).multiply(ibms[k]));
   const jn = jm.map(m => new THREE.Matrix3().setFromMatrix4(m));
   const tp = new THREE.Vector3(), tn = new THREE.Vector3();
   for (const pr of prims) {
     const nv = pr.pos.length / 3, sp = new Array(nv), sn = new Array(nv);
+    const rgM = pr.rigid >= 0 ? body.clone().multiply(world[pr.rigid]) : null, rgN = rgM ? new THREE.Matrix3().setFromMatrix4(rgM) : null;
     for (let i = 0; i < nv; i++) {
       const p = new THREE.Vector3(), n = new THREE.Vector3();
+      if (rgM) { p.fromArray(pr.pos, i * 3).applyMatrix4(rgM); n.fromArray(pr.nrm, i * 3).applyMatrix3(rgN); sp[i] = toScreen(p); sn[i] = n.normalize(); continue; }
       for (let k = 0; k < 4; k++) {
         const wgt = pr.weights[i * 4 + k]; if (wgt <= 0) continue;
         const j = pr.joints[i * 4 + k];
@@ -417,12 +482,13 @@ h += `#define SPR_PPM ${PPM}\n#define SPR_DIRS ${DIRS}\n`;
 const meta = [], cells = [], tracks = [];
 let bytes = 0;
 anims.forEach((a, ai) => {
-  const clip = G ? G.clip(a.clip) : a.clip.startsWith('Atk_') ? poseClip(a.clip.slice(4)) : loadClip(a.clip);
-  const loop = /_Loop$/.test(a.clip);
+  const clip = creaturePath ? creatureClip(a.clip) : G ? G.clip(a.clip) : a.clip.startsWith('Atk_') ? poseClip(a.clip.slice(4)) : loadClip(a.clip);
+  const loop = /_Loop$/.test(a.clip) || (creaturePath && /^(Idle|Walk)$/.test(a.clip));
   const sw = FW * a.n, shh = FH * DIRS, sheet = new Uint8Array(sw * shh * 4);
   for (let f = 0; f < a.n; f++) {
     const t = loop ? f / a.n * clip.duration : a.n > 1 ? f / (a.n - 1) * clip.duration : 0;
     const world = poseAt(clip, t);
+    rootExtra = clip.extra ? clip.extra(t).multiply(rootBase) : rootBase;
     for (let d = 0; d < DIRS; d++) renderFrame(world, d * Math.PI * 2 / DIRS, sheet, f * FW, d * FH, sw);
     if (trackBone) {
       const p = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().makeRotationY(trackDir * Math.PI * 2 / DIRS).multiply(world[humanBones[trackBone].node]));
@@ -444,13 +510,14 @@ anims.forEach((a, ai) => {
       cs.set(sheet.subarray(so, so + 4), dO);
     }
     const file = `spr_${outName}_${ai}_${d}.png`;
-    writePNG(path.resolve('out', '_spr.png'), cw * a.n, ch, cs);
-    execFileSync('magick', [path.resolve('out', '_spr.png'), '-dither', 'None', '-colors', '255', `PNG8:${path.resolve('assets', file)}`]);
-    fs.unlinkSync(path.resolve('out', '_spr.png'));
+    const tmp = path.resolve('out', `_spr_${outName}.png`);
+    writePNG(tmp, cw * a.n, ch, cs);
+    execFileSync('magick', [tmp, '-dither', 'None', '-colors', '255', `PNG8:${path.resolve(outDir || 'assets', file)}`]);
+    fs.unlinkSync(tmp);
     cellsOf.push(`{${cw}, ${ch}, ${x0}, ${y0}}`);
     bytes += cw * a.n * ch;
   }
-  fs.rmSync(path.resolve('assets', `spr_${outName}_${ai}.png`), { force: true });   // (the old one-sheet layout)
+  if (!outDir) fs.rmSync(path.resolve('assets', `spr_${outName}_${ai}.png`), { force: true });   // (the old one-sheet layout)
   meta.push(`{${a.n}, ${clip.duration.toFixed(3)}f, ${loop ? 1 : 0}}`);
   cells.push(`{${cellsOf.join(', ')}}`);
   console.log(`  spr_${outName}_${ai}_*.png: ${a.clip}, ${a.n} frames x ${DIRS} directions, ${clip.duration.toFixed(2)} s`);
@@ -463,5 +530,5 @@ if (trackBone) {
   const rows = anims.map((a, ai) => `{${tracks.filter(q => q[0] === ai).map(q => `{${q[2].toFixed(1)}f, ${q[3].toFixed(1)}f}`).join(', ')}}`);
   h += `// ${trackBone} per animation and frame, facing direction ${trackDir}: sprite pixels from the anchor (the feet)\nstatic const float spr_${outName}_track[${anims.length}][${maxF}][2] = {${rows.join(', ')}};\n`;
 }
-fs.writeFileSync(`src/spr_${outName}.h`, h);
-console.log(`wrote src/spr_${outName}.h; about ${Math.round(bytes / 1024)} KB of pixels`);
+fs.writeFileSync(outDir ? path.join(outDir, `spr_${outName}.h`) : `src/spr_${outName}.h`, h);
+console.log(`wrote ${outDir ? path.join(outDir, `spr_${outName}.h`) : `src/spr_${outName}.h`}; about ${Math.round(bytes / 1024)} KB of pixels`);
