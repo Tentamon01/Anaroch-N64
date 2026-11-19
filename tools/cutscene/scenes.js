@@ -177,7 +177,7 @@ export const CUTSCENES = {
         for (const g of dead) { g.mixer.stopAllAction(); const dying = t > g.d, c = dying ? g.clips.Death01 : g.clips.Walk_Loop, a = g.mixer.clipAction(c); a.play(); a.time = dying ? Math.min(c.duration - 0.01, (t - g.d) * 0.9) : t % c.duration; g.mixer.update(0); }
         return {};
       } },
-    walking('a2_dunes.glb', 0x2a1a14, 7),                   // east, over the Golden Dunes, the Traveler leading
+    walking('a2_dunes.glb', 0x2a1a14, 7, 96, 80),                   // east, over the Golden Dunes, the Traveler leading
     overTown('a2_post.glb', 0x2a1a14, [16, 4, 14], [9, 9, 9], [2.5, 1, -4]),   // Sunscar Post, its walls and its well
   ],
 
@@ -187,13 +187,19 @@ export const CUTSCENES = {
       async build() {
         const scene = new THREE.Scene(); night(scene, 0x2a1a14, 14, 46);
         scene.add(await loadPlace('a2_post.glb'));
-        const b = bell(); b.position.set(2.5, 2.0, -5); b.scale.setScalar(0.9); b.children[1].visible = false; scene.add(b);
-        const g = glowSprite(0xffd890, 2.4, 0); g.position.set(2.5, 2.5, -4.8); scene.add(g);
+        // the Sand Bell, dug out of the well beside it, hung from a frame of timbers on the square, ropes and all
+        const f = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x5a3e26 });
+        for (const x of [-1.25, 1.25]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.3, 0.22), wood); p.position.set(x, 1.65, 0); f.add(p);
+          const brace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), wood); brace.position.set(x * 0.8, 2.85, 0); brace.rotation.z = x > 0 ? 0.6 : -0.6; f.add(brace); }
+        const b = bell(); b.position.set(0, 2.25, 0); b.scale.setScalar(1.05); f.add(b);
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 5), new THREE.MeshLambertMaterial({ color: 0x8a7a5a })); rope.position.set(0.15, 1.5, 0.1); f.add(rope);
+        f.position.set(2.5, 0, -8.4); scene.add(f);
+        const g = glowSprite(0xffd890, 1.6, 0); g.position.set(2.5, 2.8, -8.0); scene.add(g);
         return { scene, b, g };
       },
       frame({ b, g }, t, cam) {
-        cam.position.copy(v3([7, 2.6, 2], [5.5, 2.2, -1], ease(t / 6))); cam.lookAt(2.5, 2.2, -5);
-        return ring(b, g, t, 2.8);
+        cam.position.copy(v3([8, 2.4, 0], [6.5, 2.0, -3], ease(t / 6))); cam.lookAt(2.5, 1.8, -7.6);
+        return ring(b, g, t, 2.8, 0);
       } },
     { dur: 6,                                                // the obelisks crack, one by one, down the Vale (the ground shakes)
       async build() {
@@ -208,7 +214,7 @@ export const CUTSCENES = {
         cam.lookAt(18, 2.5, -8);
         return { flash: Math.max(0, Math.sin(t * 3.1) - 0.85) * 3, flashColor: 0xffc070 };
       } },
-    walking('a3_blackmire.glb', 0x283a2a, 7),               // south, into Blackwater Mire, the Traveler leading
+    walking('a3_blackmire.glb', 0x283a2a, 7, 96, 80),               // south, into Blackwater Mire, the Traveler leading
     overTown('a3_mire.glb', 0x283a2a, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Mirewatch on its stilts
   ],
 };
@@ -220,14 +226,14 @@ function highest(place) {
   return top;
 }
 // a bell swinging, a glow at each stroke
-function ring(b, g, t, rate) {
+function ring(b, g, t, rate, glow = 0.3) {
   b.children[0].rotation.z = 0.45 * Math.sin(t * rate) * Math.min(1, t / 0.8);
   const hit = Math.max(0, Math.cos(t * rate * 2) - 0.9) * 10;
-  g.material.opacity = 0.3 + hit * 0.6;
+  g.material.opacity = glow + hit * 0.5;
   return { flash: hit * 0.15, flashColor: 0xffe0a0 };
 }
 // the hero and the Traveler walking east along a place's road (from its east side), the camera ahead of them
-function walking(file, fog, dur) {
+function walking(file, fog, dur, W, H) {
   return {
     dur,
     async build() {
@@ -235,14 +241,40 @@ function walking(file, fog, dur) {
       scene.add(await loadPlace(file));
       const hero = await loadSkinned('hero.glb'); scene.add(hero.obj);
       const trav = await loadPerson('hunter', ['Walk_Loop']); scene.add(trav.obj);
-      return { scene, hero, trav };
+      // their line: the nearest to the middle where nothing stands for either of them, all the way (the place's grid)
+      const grid = new Uint8Array(await (await fetch(`/@fs/G:/GitHub/Anaroch_N64_Sprite/filesystem/${file.replace('.glb', '.grid')}`)).arrayBuffer());
+      const blocked = (x, z) => { const cx = Math.floor(x + W / 2), cz = Math.floor(z + H / 2); return cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] >= 2; };   // (tall things only: a pool, a reed bed, a low wall hide nothing and may be waded)
+      let x0 = 26, x1 = 30 + dur * 1.5 + 4, start = 30;
+      // (first a line whose band toward the camera is clear too, so nothing stands before them; else their own way only)
+      const wide = (x, z) => { for (const ox of [-2, 0, 2]) for (const oz of [-2, 0, 2]) if (blocked(x + ox, z + oz)) return true; return false; };   // (a crown spreads 2 m round its trunk)
+      const clear = (z, dzs, xe, test) => { for (let x = x0; x <= xe; x += 0.5) for (const dz of dzs) if (test(x, z + dz)) return false; return true; };
+      const own = [-1.3, -0.6, 0.1, 0.6, 1.3], toward = [2.0, 2.8, 3.6, 4.4, 5.2];
+      let line = null, side = 1;
+      // (the camera on whichever side of them is clear; where along the road they start; their crowns first kept off)
+      const tries = [];
+      for (const test of [wide, blocked]) for (const sd of [1, -1]) tries.push([own.concat(toward.map(d => d * sd)), test, sd]);
+      tries.push([own, blocked, 1]);
+      for (const [dzs, test, sd] of tries) {
+        for (const st of [30, 28, 26, 24, 22, 20, 18]) {
+          x0 = st - 4; x1 = st + dur * 1.5 + 4;
+          for (let k = 0; k <= 60 && line === null; k++) {
+            const z = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5;
+            if (clear(z, dzs, x1 + 4, test)) { line = z; start = st; side = sd; }
+          }
+          if (line !== null) break;
+        }
+        if (line !== null) break;
+      }
+      if (line === null) line = 0;
+      console.log(`walk ${file}: line ${line}, start ${start}, side ${side}`);
+      return { scene, hero, trav, line, start, side };
     },
-    frame({ hero, trav }, t, cam) {
-      const x = 30 + t * 1.5;
-      trav.obj.position.set(x + 1.6, 0, -0.6); trav.obj.rotation.y = Math.PI / 2; pose(trav, 'Walk_Loop', t);
-      hero.obj.position.set(x, 0, 0.6); hero.obj.rotation.y = Math.PI / 2;
+    frame({ hero, trav, line, start, side }, t, cam) {
+      const x = start + t * 1.5;
+      trav.obj.position.set(x + 1.6, 0, line - 0.6); trav.obj.rotation.y = Math.PI / 2; pose(trav, 'Walk_Loop', t);
+      hero.obj.position.set(x, 0, line + 0.6); hero.obj.rotation.y = Math.PI / 2;
       hero.mixer.stopAllAction(); const a = hero.mixer.clipAction(hero.clips.Walk_Loop); a.play(); a.time = t % hero.clips.Walk_Loop.duration; hero.mixer.update(0);
-      cam.position.set(x + 4.6, 4.4, 6.4); cam.lookAt(x + 0.8, 1.0, 0);
+      cam.position.set(x + 4.2, 5.6, line + 6.0 * side); cam.lookAt(x + 0.8, 1.0, line);
       return {};
     },
   };
