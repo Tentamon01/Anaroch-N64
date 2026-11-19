@@ -37,8 +37,8 @@ import { makeScene, hex, mix, mul, fbm, vnoise } from './meshlib.mjs';
 const AREAS = [
   { id: 'fields', name: 'STORMREACH FIELDS', song: 'ost_39', kind: 'outdoor', theme: 'field', W: 96, H: 80, lvl: [0, 2], exits: { east: 'TOWN', west: 'gloom', north: 'GRAVEYARD', south: 'downs' }, entrance: 'den1', mouth: 'cave' },
   { id: 'den1', name: 'THE WOLF DEN', song: 'ost_19', kind: 'cave', W: 60, H: 60, lvl: [1, 3], up: 'fields', down: null },
-  { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], exits: { east: 'fields', west: 'foot' }, entrance: 'hollow1', mouth: 'cave', wp: true },
-  { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], exits: { east: 'gloom', west: 'abbey', north: 'peak' }, entrance: 'frost1', mouth: 'mountain' },
+  { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], exits: { east: 'fields', west: 'foot', south: 'watch' }, entrance: 'hollow1', mouth: 'cave', wp: true },
+  { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], exits: { east: 'gloom', west: 'abbey', north: 'peak', south: 'quarry' }, entrance: 'frost1', mouth: 'mountain' },
   { id: 'abbey', name: 'THE RUINED ABBEY', song: 'ost_05', kind: 'outdoor', theme: 'ruins', W: 76, H: 72, lvl: [9, 11], exits: { east: 'foot' }, entrance: 'cata1', mouth: 'stairs', wp: true },
   { id: 'crypt1', name: 'FORGOTTEN CRYPT LEVEL 1', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [2, 4], up: 'GRAVEYARD', down: 'crypt2' },
   { id: 'crypt2', name: 'FORGOTTEN CRYPT LEVEL 2', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [3, 5], up: 'crypt1', down: null },
@@ -74,6 +74,8 @@ const AREAS2 = [
 //   the Windshear Peak (north of the Highlands) and the Drowned Shrine: Sister Vexa (Brother Ansel's quest)
 //   the Salt Flats (south of the Dunes) and the Buried Caravan: Khepri the Grave-Robber (Zahra's quest)
 //   the Bitter Well 1-2 (under the Dry Oasis): the Mother of Scorpions (Amun the water-carrier's quest)
+//   the Old Watch Road (south of the Gloomwood) and the Watchtower Cellars: Orsik the Forsworn (Sergeant Bram's quest)
+//   the Broken Quarry (south of the Highlands) and the Deep Pit: Grul the Stone-Eater (Oda the farmer's quest)
 // A house's door in the town leads in (walking north, one comes in by its south wall facing north); its own door back
 // out (walking south, out of the town's door facing south).
 const SIDES = [
@@ -91,6 +93,11 @@ const SIDES = [
   { id: 'i_bazaar', act: 2, name: "ZAHRA'S BAZAAR", song: 'ost_42', kind: 'interior', style: 'bazaar', W: 16, H: 14, town: 'post', door: 0 },
   { id: 'i_nefer', act: 2, name: 'THE HOUSE OF NEFER', song: 'ost_42', kind: 'interior', style: 'scrolls', W: 14, H: 12, town: 'post', door: 1 },
   { id: 'i_cistern', act: 2, name: 'THE CISTERN HOUSE', song: 'ost_42', kind: 'interior', style: 'cistern', W: 18, H: 14, town: 'post', door: 2 },
+  // (more of Act I's: Sergeant Bram's and Oda's quests)
+  { id: 'watch', act: 1, name: 'THE OLD WATCH ROAD', song: 'ost_30', kind: 'outdoor', theme: 'ruins', W: 80, H: 64, lvl: [4, 6], exits: { north: 'gloom' }, entrance: 'tower', mouth: 'stairs' },
+  { id: 'tower', act: 1, name: 'THE WATCHTOWER CELLARS', song: 'ost_24', kind: 'crypt', W: 58, H: 58, lvl: [5, 7], up: 'watch', down: null, quest: 4 },
+  { id: 'quarry', act: 1, name: 'THE BROKEN QUARRY', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 80, H: 64, lvl: [8, 10], exits: { north: 'foot' }, entrance: 'pit', mouth: 'mountain' },
+  { id: 'pit', act: 1, name: 'THE DEEP PIT', song: 'ost_18', kind: 'mine', W: 60, H: 60, lvl: [9, 11], up: 'quarry', down: null, quest: 5 },
 ];
 AREAS.forEach(a => { a.act = 1; }); AREAS2.forEach(a => { a.act = 2; });
 for (const a of [...AREAS, ...AREAS2]) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);

@@ -627,9 +627,9 @@ static void town_people(int id);
 // ---------------------------------------------------------------- the optional quests
 // None is needed to go on (like the original's side quests): each is given by someone in a town, its foe waits at the
 // bottom of a fork off the act's roads, and its giver then offers a choice of two rewards. Four bits each in P.quests.
-enum { Q_BARROW, Q_CODEX, Q_CARAVAN, Q_WELL, Q_COUNT };
+enum { Q_BARROW, Q_CODEX, Q_CARAVAN, Q_WELL, Q_TOWER, Q_QUARRY, Q_COUNT };
 enum { Q_GIVEN = 1, Q_SLAIN = 2, Q_REWARDED = 4, Q_CHOSE_B = 8 };
-#define Q_HIRE_SPENT (1u << 16)          // (the Barrow's free hireling: taken)
+#define Q_HIRE_SPENT (1u << 31)          // (the Barrow's free hireling: taken)
 typedef struct {
   const char *title, *giver, *foe;
   const char *offer[2], *remind[2], *slain[2], *thanks, *choice[2], *after[2];
@@ -668,6 +668,22 @@ static const QuestDef quests[Q_COUNT] = {
     {"Five points for your stats", "One skill point"},
     {"Sweet water again. Drink, friend:", "it's the only thing here that's free."},
     {"The Mother of Scorpions: the Oasis's well", "She has fallen. Back to Amun (the Post)."} },
+  { "THE FORSWORN", "Sergeant Bram", "ORSIK THE FORSWORN",
+    {"Captain Orsik held the old watchtower. He", "broke his oath, and the dead kept him on."},
+    {"South off the Gloomwood: the Old Watch Road.", "He waits in the cellars of the tower."},
+    {"ORSIK THE FORSWORN HAS FALLEN", "Sergeant Bram waits by the town's gate"},
+    "The oath's kept, then. Here's your due.",
+    {"Orsik's shield-arm's gear: a rare piece", "Drill with the guard: five stat points"},
+    {"The tower's quiet. I sleep worse for it.", "Too quiet. Go and make some noise."},
+    {"Orsik: Watchtower Cellars, south of Gloomwood", "Orsik has fallen. Back to Sergeant Bram."} },
+  { "THE QUARRY BOY", "Oda", "GRUL THE STONE-EATER",
+    {"My boy cuts stone at the Broken Quarry,", "south of the Highlands. He's not come home."},
+    {"Something they dug up eats the stone, and", "the men. The Deep Pit, under the quarry."},
+    {"GRUL THE STONE-EATER HAS FALLEN", "Oda waits in Stormreach's square"},
+    "My boy's home, and the quarry's quiet.",
+    {"His wages, saved: 1500 gold", "My father's lesson: one skill point"},
+    {"He's back to cutting stone. Fool boy.", "I'd have kept him home. You can't, though."},
+    {"Grul: the Deep Pit, south of the Highlands", "Grul has fallen. Back to Oda (the square)."} },
 };
 static int q_state(int q) { return (int)(P.quests >> (q * 4)) & 15; }
 static void q_set(int q, int bits) { P.quests |= (uint32_t)bits << (q * 4); }
@@ -2106,7 +2122,7 @@ typedef struct {
 } NpcDef;
 static const NpcDef npcDefs[] = {
   // Stormreach (Act I): in the streets
-  { AREA_TOWN, LOOK_FARMER, NR_TALK, -1, -1, -6.5f, -2.5f, 3.0f, "ODA THE FARMER", 3, {
+  { AREA_TOWN, LOOK_FARMER, NR_TALK, Q_QUARRY, -1, -6.5f, -2.5f, 3.0f, "ODA THE FARMER", 3, {
     {"Gideon trades, Brother Ansel reads runes,", "Marta pours. Their doors face the square."},
     {"Nothing grows past the Graveyard wall.", "Nothing that stays dead, anyway."},
     {"My cows wandered to the Barrow Downs.", "Only their bells came back."} } },
@@ -2114,7 +2130,7 @@ static const NpcDef npcDefs[] = {
     {"Brother Ansel can name a ring before you", "know it's cursed. The Scriptorium, south."},
     {"Marta at the Lantern lost her father twice:", "once to the fever, once to the Barrow."},
     {"The Windshear Peak? North of the Highlands.", "Cold enough to keep a witch fresh."} } },
-  { AREA_TOWN, LOOK_GUARD, NR_TALK, -1, -1, -30.0f, 1.5f, 2.0f, "SERGEANT BRAM", 3, {
+  { AREA_TOWN, LOOK_GUARD, NR_TALK, Q_TOWER, -1, -30.0f, 1.5f, 2.0f, "SERGEANT BRAM", 3, {
     {"The gate's open. The Fields aren't safe.", "Believe whichever you like."},
     {"The Captain hires out swords by the square.", "Cheaper than a grave."},
     {"Wolves in the Den, worse in the Gloomwood,", "worst of all under the Abbey."} } },
@@ -2218,8 +2234,10 @@ static void quest_reward(int q, int b) {
     case 2: say("Bring me what you find, child.", "I will read it for nothing."); break;
     case 4: gold += 3000; sfx_play(SFX_COIN, 0.9f); say("3000 GOLD", "Zahra counts it out twice"); break;
     case 6: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
-    case 3: case 7: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
-    default: {                                         // (1, 5) a rare piece, read already
+    case 3: case 7: case 11: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
+    case 9: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
+    case 10: gold += 1500; sfx_play(SFX_COIN, 0.9f); say("1500 GOLD", "Oda counts it out in copper"); break;
+    default: {                                         // (1, 5, 8) a rare piece, read already
       Item it = {0}; int lv = P.level + 2;
       for (int k = 0; k < 400; k++) if (item_roll_drop(&it, lv, SRC_BOSS, 900) && it.kind == KIND_GEAR && it.rarity >= RAR_RARE) break;
       it.ident = 1;

@@ -208,7 +208,7 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Townsfolk walk about their spot, stop and turn to the hero, and have a few lines each (the pick-up button); their names
   show over their heads within 8 m ("!" when they have a quest to give or to reward). Only the pictures of the people of
   the place the hero is in are loaded (stand and walk, 8 directions).
-- Four optional quests, none needed to go on; each foe waits at the bottom of a fork off the act's roads, and the giver
+- Six optional quests, none needed to go on; each foe waits at the bottom of a fork off the act's roads, and the giver
   then offers a choice of two rewards:
   - The Restless Barrow (Marta): the Barrow Downs, south of the Fields, and the Old Barrow: Hrothgar the Unquiet.
     A free hireling from the Captain, or a rare piece.
@@ -218,6 +218,10 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
     3000 gold, or a rare piece.
   - The Bitter Well (Amun the water-carrier): the Bitter Well 1-2 under the Dry Oasis: the Mother of Scorpions.
     Five stat points, or a skill point.
+  - The Forsworn (Sergeant Bram): the Old Watch Road, south of the Gloomwood, and the Watchtower Cellars: Orsik the
+    Forsworn. A rare piece, or five stat points.
+  - The Quarry Boy (Oda the farmer): the Broken Quarry, south of the Highlands, and the Deep Pit: Grul the Stone-Eater.
+    1500 gold, or a skill point.
 - The pause menu's Quests page lists the quests given and what is left of each. Saves: version 11 (quests); version 10
   games still load, with none.
 - The side places are numbered after Act II's (`src/sides.h`), so the waypoints of older saves keep their places.

@@ -80,12 +80,12 @@ void pause_draw(void) {
   rdpq_set_mode_standard();
   rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
   if (page == PG_QUESTS) {
-    static char lines[8][64]; static uint8_t gold[8];
-    int n = quest_log(lines, gold, 8);
-    panel(20, 50, 280, 150);
+    static char lines[12][64]; static uint8_t gold[12];
+    int n = quest_log(lines, gold, 12);
+    panel(20, 50, 280, 172);
     text_c(FS_GOLD, 40, "QUESTS");
     if (!n) { text_c(FS_GREY, 110, "No quests yet."); text_c(FS_GREY, 126, "The townsfolk may need a hand."); }
-    for (int i = 0; i < n; i++) text(gold[i] ? FS_GOLD : FS_WHITE, 30, 68 + i * 16 + (i / 2) * 4, "%s", lines[i]);
+    for (int i = 0; i < n; i++) text(gold[i] ? FS_GOLD : FS_WHITE, 30, 64 + i * 13 + (i / 2) * 3, "%s", lines[i]);
     text_c(FS_GREY, 230, "B back");
   } else if (page == PG_MAIN) {
     panel(100, 60, 120, 122);
