@@ -227,3 +227,20 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - The side places are numbered after Act II's (`src/sides.h`), so the waypoints of older saves keep their places.
 - Test flags: `QUEST_TEST` (the Barrow's reward and the quest page), `WARP_TO=AREA_...` with `WARP_X`/`WARP_Z`,
   `WALK_FROM_X`/`WALK_FROM_Z` with `WALK_TEST`.
+
+## Act III: the Rotmire (sprite version)
+- Reached by the Traveler from Sunscar Post once the Pharaoh has fallen. Mirewatch (the town, a boardwalk village on
+  stilts round its silent Reed Bell; Rowan's Trading Hut, the Chapel on Stilts, the Leech and Lantern), Blackwater
+  Mire (the Root Crypt 1-2), the Witch's Bower (the Hollow Rot 1-2), the Sunken Causeway (the old road over black
+  water), the Leech Pools (the Drowned Lodge), the Heartwood (giant willows) and the Heartrot 1-4: the Bramble Mother.
+  Monster levels 28 to 40; its monsters are giant toads (the sprite library's frog), with the skeleton archers.
+- Swamp themes in `tools/build_acts.mjs`: black pools, willows (crossed cards, their moss hanging), dead snags, reeds,
+  logs; green-grey stone and mud in its dungeons; a green mist more often than not. Its songs: the Blackwater Mire
+  ones, Gloomwood Hamlet for the town, the Root Crypt and Drowned Grotto for its depths.
+- Optional quests: the Drowned Choir (Father Sallow: the Cantor of Roots, the Root Crypt 2), the Stilt Fever
+  (Barnaby: Mother Gristle, the Hollow Rot 2), the Leech-Fisher's Net (Old Kester: the Drowned Huntsman, the Drowned
+  Lodge, south of the Causeway). Nine quests in all (saves version 12; 10 and 11 still load).
+- Act III's places are numbered after the side places; its waypoints borrow the bits of side places that never have
+  one (`wpBit`), so P.waypoints stays 64 bits. Its hirelings are Act II's spearmen until the crossbowmen have pictures.
+- The places' collision grids are files in the ROM now (`filesystem/*.grid`), read when the hero arrives: they no
+  longer sit in memory (about 1.9 MB free in the Heartwood).

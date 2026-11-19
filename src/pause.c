@@ -81,7 +81,7 @@ void pause_draw(void) {
   rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
   if (page == PG_QUESTS) {
     static char lines[12][64]; static uint8_t gold[12];
-    int n = quest_log(lines, gold, 12);
+    int n = quest_log(lines, gold, 12);                  // (six at most: the open ones first)
     panel(20, 50, 280, 172);
     text_c(FS_GOLD, 40, "QUESTS");
     if (!n) { text_c(FS_GREY, 110, "No quests yet."); text_c(FS_GREY, 126, "The townsfolk may need a hand."); }

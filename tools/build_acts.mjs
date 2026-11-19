@@ -99,13 +99,44 @@ const SIDES = [
   { id: 'quarry', act: 1, name: 'THE BROKEN QUARRY', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 80, H: 64, lvl: [8, 10], exits: { north: 'foot' }, entrance: 'pit', mouth: 'mountain' },
   { id: 'pit', act: 1, name: 'THE DEEP PIT', song: 'ost_18', kind: 'mine', W: 60, H: 60, lvl: [9, 11], up: 'quarry', down: null, quest: 5 },
 ];
+// Act III, the Rotmire (a jungle swamp gone rotten; docs/STORY.md), reached by the Traveler from Sunscar Post:
+//
+//                     The Witch's Bower (its cave: the Hollow Rot 1-2)
+//                           | north
+//   The Heartwood -east- The Sunken Causeway -east- Blackwater Mire -east- Mirewatch (the town, on stilts)
+//   | the Heartrot 1-4        | south                  | the Root Crypt 1-2
+//   (the Bramble Mother)      The Leech Pools: the Drowned Lodge
+//
+// Numbered after the side places (the waypoints of saved games keep their bits; Act III's own waypoints borrow the bits
+// of side places that have none). Its optional quests: the Drowned Choir (the Root Crypt 2), the Stilt Fever (the Hollow
+// Rot 2), the Leech-Fisher's Net (the Drowned Lodge).
+const AREAS3 = [
+  { id: 'mire', name: 'MIREWATCH', song: 'ost_29', kind: 'outdoor', theme: 'stilts', town: true, W: 64, H: 56, lvl: [0, 0], exits: { west: 'blackmire' }, wp: true },
+  { id: 'blackmire', name: 'BLACKWATER MIRE', song: 'ost_05', kind: 'outdoor', theme: 'swamp', W: 96, H: 80, lvl: [28, 30], exits: { east: 'mire', west: 'causeway', north: 'bower' }, entrance: 'rcrypt1', mouth: 'stairs' },
+  { id: 'rcrypt1', name: 'THE ROOT CRYPT LEVEL 1', song: 'ost_24', kind: 'crypt', swamp: true, W: 64, H: 64, lvl: [29, 31], up: 'blackmire', down: 'rcrypt2' },
+  { id: 'rcrypt2', name: 'THE ROOT CRYPT LEVEL 2', song: 'ost_24', kind: 'crypt', swamp: true, W: 66, H: 66, lvl: [30, 32], up: 'rcrypt1', down: null, quest: 6 },
+  { id: 'bower', name: "THE WITCH'S BOWER", song: 'ost_06', kind: 'outdoor', theme: 'swamp', W: 80, H: 72, lvl: [30, 32], exits: { south: 'blackmire' }, entrance: 'rot1', mouth: 'cave' },
+  { id: 'rot1', name: 'THE HOLLOW ROT LEVEL 1', song: 'ost_19', kind: 'cave', swamp: true, W: 70, H: 70, lvl: [31, 33], up: 'bower', down: 'rot2' },
+  { id: 'rot2', name: 'THE HOLLOW ROT LEVEL 2', song: 'ost_19', kind: 'cave', swamp: true, W: 70, H: 70, lvl: [32, 34], up: 'rot1', down: null, quest: 7 },
+  { id: 'causeway', name: 'THE SUNKEN CAUSEWAY', song: 'ost_05', kind: 'outdoor', theme: 'causeway', W: 88, H: 64, lvl: [32, 34], exits: { east: 'blackmire', west: 'heartwood', south: 'pools' }, wp: true },
+  { id: 'pools', name: 'THE LEECH POOLS', song: 'ost_05', kind: 'outdoor', theme: 'swamp', W: 80, H: 64, lvl: [33, 35], exits: { north: 'causeway' }, entrance: 'lodge', mouth: 'stairs' },
+  { id: 'lodge', name: 'THE DROWNED LODGE', song: 'ost_24', kind: 'crypt', swamp: true, W: 58, H: 58, lvl: [34, 36], up: 'pools', down: null, quest: 8 },
+  { id: 'heartwood', name: 'THE HEARTWOOD', song: 'ost_06', kind: 'outdoor', theme: 'swamp', giant: true, W: 88, H: 72, lvl: [34, 36], exits: { east: 'causeway' }, entrance: 'heart1', mouth: 'cave', wp: true },
+  ...[1, 2, 3, 4].map(k => ({ id: `heart${k}`, name: `THE HEARTROT LEVEL ${k}`, song: 'ost_19', kind: 'catacomb', swamp: true, W: 70 + k * 2, H: 70 + k * 2,
+    lvl: [34 + k, 36 + k], up: k === 1 ? 'heartwood' : `heart${k - 1}`, down: k < 4 ? `heart${k + 1}` : null, wp: k === 1 || k === 3, boss: k === 4 })),
+  { id: 'i_rowan', name: "ROWAN'S TRADING HUT", song: 'ost_29', kind: 'interior', style: 'mshop', W: 16, H: 14, town: 'mire', door: 0 },
+  { id: 'i_sallow', name: 'THE CHAPEL ON STILTS', song: 'ost_29', kind: 'interior', style: 'mherbs', W: 14, H: 12, town: 'mire', door: 1 },
+  { id: 'i_leech', name: 'THE LEECH AND LANTERN', song: 'ost_29', kind: 'interior', style: 'mtavern', W: 18, H: 14, town: 'mire', door: 2 },
+];
+AREAS3.forEach(a => { a.act = 3; });
 AREAS.forEach(a => { a.act = 1; }); AREAS2.forEach(a => { a.act = 2; });
-for (const a of [...AREAS, ...AREAS2]) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);
+for (const a of [...AREAS, ...AREAS2, ...AREAS3]) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);
 // the desert's places and dungeons: sandstone, sand, palms
+const MIRE = new Set(['swamp', 'causeway', 'stilts', 'mshop', 'mherbs', 'mtavern']);   // (and the places marked swamp)
 const DESERT = new Set(['post', 'dunes', 'canyon', 'oasis', 'valley', 'obelisk', 'tomb', 'pyramid', 'vault', 'sandcave', 'bazaar', 'scrolls', 'cistern']);
 const FIRST = 2;                                       // AREA_TOWN 0, AREA_GRAVEYARD 1, then these
 const enumName = id => id === 'GRAVEYARD' || id === 'TOWN' ? `AREA_${id}` : `AREA_${id.toUpperCase()}`;
-const byId = Object.fromEntries([...AREAS, ...AREAS2, ...SIDES].map(a => [a.id, a]));
+const byId = Object.fromEntries([...AREAS, ...AREAS2, ...SIDES, ...AREAS3].map(a => [a.id, a]));
 const isSide = id => SIDES.some(a => a.id === id);
 
 // ---------------------------------------------------------------- colours
@@ -124,12 +155,14 @@ function build(def, seed) {
   const { W, H } = def;
   const under = def.kind !== 'outdoor';
   const SAND = DESERT.has(def.theme) || DESERT.has(def.kind) || DESERT.has(def.style);
-  const STONE = SAND ? hex(0xa88c62) : STONE_G, STONE_DARK = SAND ? hex(0x7c6446) : STONE_DARK_G, STONE_PALE = SAND ? hex(0xcdb489) : STONE_PALE_G;
-  const ROCK = SAND ? hex(0xa0764e) : ROCK_G, ROCK_DARK = SAND ? hex(0x74523a) : ROCK_DARK_G, MOSS = SAND ? hex(0xb89466) : MOSS_G;
-  const DIRT = SAND ? hex(0x8e6e46) : DIRT_G, DIRT_DARK = SAND ? hex(0x6e5236) : DIRT_DARK_G;
+  const SWAMP = !!def.swamp || MIRE.has(def.theme) || MIRE.has(def.style);   // the Rotmire: green-grey stone, black water, mud
+  const STONE = SAND ? hex(0xa88c62) : SWAMP ? hex(0x5e6656) : STONE_G, STONE_DARK = SAND ? hex(0x7c6446) : SWAMP ? hex(0x3e4438) : STONE_DARK_G, STONE_PALE = SAND ? hex(0xcdb489) : SWAMP ? hex(0x7e8672) : STONE_PALE_G;
+  const ROCK = SAND ? hex(0xa0764e) : SWAMP ? hex(0x4e5444) : ROCK_G, ROCK_DARK = SAND ? hex(0x74523a) : SWAMP ? hex(0x343a2e) : ROCK_DARK_G, MOSS = SAND ? hex(0xb89466) : SWAMP ? hex(0x4a5a2a) : MOSS_G;
+  const DIRT = SAND ? hex(0x8e6e46) : SWAMP ? hex(0x4a3e2a) : DIRT_G, DIRT_DARK = SAND ? hex(0x6e5236) : SWAMP ? hex(0x34291c) : DIRT_DARK_G;
+  const MUD_A = hex(0x3a3a24), MUD_B = hex(0x4a4a2c), BOG = hex(0x141c16), WILLOW = hex(0x4a5a2c), WILLOW_D = hex(0x34401e);
   // (the desert's night: a warm dusk light, the moon low and amber)
   const inside = def.kind === 'interior';
-  const S = makeScene(W, H, 8, inside ? { ambient: SAND ? [118 / 255, 96 / 255, 74 / 255] : [104 / 255, 88 / 255, 76 / 255], moon: [0, 0, 0] } : under ? { ambient: SAND ? [110 / 255, 92 / 255, 72 / 255] : [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] }
+  const S = makeScene(W, H, 8, SWAMP && !inside ? (under ? { ambient: [80 / 255, 92 / 255, 74 / 255], moon: [0, 0, 0] } : { ambient: [48 / 255, 60 / 255, 50 / 255], moon: [100 / 255, 128 / 255, 108 / 255] }) : inside ? { ambient: SAND ? [118 / 255, 96 / 255, 74 / 255] : [104 / 255, 88 / 255, 76 / 255], moon: [0, 0, 0] } : under ? { ambient: SAND ? [110 / 255, 92 / 255, 72 / 255] : [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] }
     : SAND ? { ambient: [74 / 255, 58 / 255, 54 / 255], moon: [175 / 255, 140 / 255, 108 / 255] } : {});
   const { box, prism, poly, card, chunkAt, state, lights } = S;
   const grid = new Uint8Array(W * H);                  // 0 open; 1 blocked but low (one sees over it); 2 blocked and tall (sight stops)
@@ -162,7 +195,7 @@ function build(def, seed) {
   // One room, the rest of the map solid black. The north and west walls stand tall (the camera looks north-north-west),
   // the south and east ones are low, so the room is seen into; the door is in the middle of the south wall.
   function interior() {
-    const x0 = 2, z0 = 2, x1 = W - 3, z1 = H - 3, st = def.style;
+    const x0 = 2, z0 = 2, x1 = W - 3, z1 = H - 3, st = { mshop: 'shop', mherbs: 'scrolls', mtavern: 'tavern' }[def.style] || def.style;
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if (cx < x0 || cx > x1 || cz < z0 || cz > z1) block(cx, cz);
     const dc = Math.floor(W / 2);                                                          // the door: cells dc-1 and dc
     for (const cx of [dc - 1, dc]) for (let cz = z1 + 1; cz < H; cz++) grid[cz * W + cx] = 0;
@@ -351,9 +384,14 @@ function build(def, seed) {
       const square = (cx, cz) => Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 8;
       const wcx = hub[0], wcz = hub[1] - 3, wX = wx(wcx) + 0.5, wZ = wz(wcz) + 0.5;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) block(wcx + dx, wcz + dz, 1);
+      if (theme === 'stilts') {                            // the Reed Bell, silent, under its frame
+        MAT('planks'); for (const s of [-1, 1]) box(wX + s * 1.2, 0, wZ, 0.2, 3.2, 0.2, hex(0x4a3420)); box(wX, 3.1, wZ, 2.8, 0.2, 0.3, hex(0x5a4028));
+        MAT('plain'); prism(wX, 1.5, wZ, 0.75, 0.38, 1.3, 10, hex(0x5a6a4a)); prism(wX, 2.8, wZ, 0.38, 0.2, 0.3, 10, hex(0x4a5a3a));
+      } else {
       MAT('stonewall'); prism(wX, 0, wZ, 1.2, 1.2, 0.85, 10, STONE);
       MAT('plain'); prism(wX, 0.86, wZ, 0.95, 0.95, 0.01, 10, hex(0x0a0c10));
       MAT('planks'); for (const s of [-1, 1]) box(wX + s * 1.05, 0, wZ, 0.14, 2.3, 0.14, hex(0x5a4028)); box(wX, 2.3, wZ, 2.6, 0.14, 0.9, hex(0x6a4a2e));
+      }
       const houses = [];
       for (let t = 0; t < 900 && houses.length < 11; t++) {
         const w = 5 + Math.floor(rnd() * 4), h = 4 + Math.floor(rnd() * 3), x0 = 3 + Math.floor(rnd() * (W - w - 6)), z0 = 3 + Math.floor(rnd() * (H - h - 6));
@@ -362,9 +400,18 @@ function build(def, seed) {
         if (!ok || houses.some(q => x0 < q.x0 + q.w + 2 && x0 + w + 2 > q.x0 && z0 < q.z0 + q.h + 2 && z0 + h + 2 > q.z0)) continue;
         houses.push({ x0, z0, w, h });
         for (let cz = z0; cz < z0 + h; cz++) for (let cx = x0; cx < x0 + w; cx++) block(cx, cz);
-        const hx = wx(x0) + w / 2, hz = wz(z0) + h / 2, ht = 2.6 + rnd() * 1.3, c = mix(ADOBE_D, ADOBE, 0.45 + rnd() * 0.45);
+        const hx = wx(x0) + w / 2, hz = wz(z0) + h / 2, ht = 2.6 + rnd() * 1.3, c = theme === 'stilts' ? mix(hex(0x4a3824), hex(0x6a5034), 0.3 + rnd() * 0.5) : mix(ADOBE_D, ADOBE, 0.45 + rnd() * 0.45);
+        if (theme === 'stilts') {                          // wood, on stilts over the water, a roof of reeds
+          MAT('planks'); for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(hx + ox * (w / 2 - 0.3), 0, hz + oz * (h / 2 - 0.3), 0.3, 0.7, 0.3, mul(BARK, 0.8));
+          box(hx, 0.6, hz, w - 0.1, ht - 0.6, h - 0.1, c, { top: mul(c, 0.8) });
+          MAT('roof'); const m_ = chunkAt(hx, hz), rc = hex(0x6a6a3a), y0 = ht, y1 = ht + 1.2 + Math.min(w, h) * 0.2;
+          poly(m_, [[hx - w / 2 - 0.3, y0, hz - h / 2 - 0.3], [hx + w / 2 + 0.3, y0, hz - h / 2 - 0.3], [hx + w / 2 + 0.3, y1, hz], [hx - w / 2 - 0.3, y1, hz]], [mul(rc, 0.8), mul(rc, 0.8), rc, rc], [0, 1, -1]);
+          poly(m_, [[hx - w / 2 - 0.3, y0, hz + h / 2 + 0.3], [hx + w / 2 + 0.3, y0, hz + h / 2 + 0.3], [hx + w / 2 + 0.3, y1, hz], [hx - w / 2 - 0.3, y1, hz]], [mul(rc, 0.8), mul(rc, 0.8), rc, rc], [0, 1, 1]);
+          MAT('planks'); for (const sx of [-1, 1]) poly(m_, [[hx + sx * w / 2, ht, hz - h / 2], [hx + sx * w / 2, ht, hz + h / 2], [hx + sx * w / 2, y1 - 0.1, hz]], c, [sx, 0, 0]);
+        } else {
         MAT('plaster'); box(hx, 0, hz, w - 0.1, ht, h - 0.1, c, { top: mul(c, 0.8) });
         for (const [ox, oz, sx, sz] of [[0, -h / 2 + 0.12, w - 0.1, 0.24], [0, h / 2 - 0.12, w - 0.1, 0.24], [-w / 2 + 0.12, 0, 0.24, h - 0.1], [w / 2 - 0.12, 0, 0.24, h - 0.1]]) box(hx + ox, ht, hz + oz, sx, 0.32, sz, mul(c, 1.05));   // the roof's low wall
+        }
         const dX = hx + (rnd() - 0.5) * (w - 3), fz = hz + h / 2 + 0.01;
         out.doors.push({ x: dX, z: fz - 0.01, d: Math.hypot(wx(x0) + w / 2 - wx(hub[0]), wz(z0) + h / 2 - wz(hub[1])) });
         MAT('plain');
@@ -385,7 +432,7 @@ function build(def, seed) {
       for (let k = 0, made = 0; k < 400 && made < 16; k++) {                                 // palms in the corners of the town
         const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
         if (blocked(cx, cz) || isRoad(cx, cz) || square(cx, cz) || nearGate(cx, cz) || blocked(cx, cz + 1)) continue;
-        block(cx, cz); palm(wx(cx) + 0.5, wz(cz) + 0.5, 1 + rnd() * 0.3); made++;
+        block(cx, cz); if (theme === 'stilts') tree(wx(cx) + 0.5, wz(cz) + 0.5, 0.9 + rnd() * 0.3); else palm(wx(cx) + 0.5, wz(cz) + 0.5, 1 + rnd() * 0.3); made++;
       }
       for (const q of houses) if (rnd() < 0.6) { const cx = q.x0 + (rnd() < 0.5 ? -1 : q.w), cz = q.z0 + q.h - 1; if (free1(cx, cz) && !isRoad(cx, cz)) cluster(cx, cz); }
     }
@@ -412,6 +459,19 @@ function build(def, seed) {
       prism(x, 2.75, z, 0.32, 0.1, 0.4, 4, GOLD);                                          // a king's headdress, gilt worn thin
     }
     function tree(x, z, sc = 1) {
+      if (SWAMP) {                                         // the swamp: willows bowed over the water, their moss hanging; dead snags
+        const a = rnd() * Math.PI, k = sc * (def.giant ? 1.7 : 1);
+        if (rnd() < 0.25) { MAT('bark'); prism(x, 0, z, 0.24 * k, 0.08 * k, 3.4 * k, 5, mul(BARK, 0.8), { cap: false, tilt: [(rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.6] }); box(x, 1.8 * k, z, 1.4 * k, 0.12, 0.12, mul(BARK, 0.8), { ry: a }); return; }
+        MAT('bark'); prism(x, 0, z, 0.32 * k, 0.16 * k, 2.4 * k, 6, mul(BARK, 0.85), { cap: false, tilt: [(rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4] });
+        const stand = (b, w, y0, y1, col) => { const dx = Math.cos(b) * w / 2, dz = Math.sin(b) * w / 2;
+          card([x - dx, y0, z - dz], [x + dx, y0, z + dz], [x + dx, y1, z + dz], [x - dx, y1, z - dz], col, [-Math.sin(b) * 0.5, 0.8, Math.cos(b) * 0.5]); };
+        const lie = (b, size, y, col) => { const r = size / Math.SQRT2, P = q => [x + Math.cos(b + q * Math.PI / 2) * r, y, z + Math.sin(b + q * Math.PI / 2) * r]; card(P(0), P(1), P(2), P(3), col, [0, 1, 0]); };
+        const c = mix(WILLOW_D, WILLOW, rnd());
+        MAT('leaves');
+        for (let q = 0; q < 3; q++) stand(a + q * Math.PI / 3, 3.6 * k, 0.6 * k, 3.4 * k, mul(c, 1.2));   // (its hanging moss)
+        lie(a, 3.8 * k, 2.6 * k, mul(c, 1.3)); lie(a + 0.7, 2.6 * k, 3.2 * k, mul(c, 1.5));
+        return;
+      }
       if (SAND) {                                          // the desert: palms only where there is water (the Oasis, the Post)
         if (theme === 'oasis' || theme === 'post') { palm(x, z, sc); return; }
         if (rnd() < 0.15) { palm(x, z, sc * 0.8, true); return; }   // the open sand: now and then a dead palm's trunk, else a boulder
@@ -442,17 +502,19 @@ function build(def, seed) {
     // the edge: two cells deep all round
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (!blocked(cx, cz) || (cx >= 2 && cz >= 2 && cx < W - 2 && cz < H - 2)) continue;
-      if (theme !== 'post' && (cx + cz * 3) % 2) continue;
+      if (theme !== 'post' && theme !== 'stilts' && (cx + cz * 3) % 2) continue;
       const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
       if (theme === 'forest' || theme === 'field') tree(x, z, 1.1 + rnd() * 0.4);
       else if (theme === 'mountain') { if (cz < 3) { MAT('rock'); box(x, 0, z, 2.2, 4 + rnd() * 3, 2.2, mix(ROCK_DARK, ROCK, rnd()), { top: MOSS }); } else if (rnd() < 0.5) tree(x, z, 1.2); else rockPile(x, z, 1.3); }
+      else if (theme === 'swamp' || theme === 'causeway') { if (rnd() < 0.6) tree(x, z, 1.0 + rnd() * 0.3); else { MAT('rock'); box(x, 0, z, 1.8, 0.8 + rnd() * 1.6, 1.8, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: MOSS }); } }
+      else if (theme === 'stilts') { MAT('planks'); box(x, 0, z, 0.3, 2.2 + ((cx * 7 + cz * 13) % 3) * 0.25, 0.3, mul(BARK, 0.9)); }
       else if (theme === 'post') { MAT('plaster'); box(x, 0, z, 1.02, 2.6 + ((cx * 7 + cz * 13) % 3) * 0.1, 1.02, mix(ADOBE_D, ADOBE, 0.35 + rnd() * 0.3), { top: ADOBE_D }); }
       else if (theme === 'canyon') { MAT('rock'); box(x, 0, z, 2.2, 3.5 + rnd() * 4, 2.2, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 0.6, top: SAND_B }); }
       else if (theme === 'dunes' || theme === 'oasis') { if (rnd() < 0.78) { MAT('rock'); box(x, 0, z, 2.0, 1.4 + rnd() * 2.4, 2.0, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: SAND_B }); } else tree(x, z, 1.0 + rnd() * 0.3); }
       else if (rnd() < 0.6) { MAT('stonewall'); box(x, 0, z, 1.25, 1.0 + rnd() * 1.6, 1.25, mix(STONE_DARK, STONE, rnd()), { top: MOSS }); } else tree(x, z, 1.0);
     }
     // ---- the inside: things to walk round, by theme
-    const count = { forest: 150, mountain: 90, ruins: 70, field: 70, dunes: 60, canyon: 80, oasis: 60, valley: 70, obelisk: 60, post: 0 }[theme];
+    const count = { forest: 150, mountain: 90, ruins: 70, field: 70, dunes: 60, canyon: 80, oasis: 60, valley: 70, obelisk: 60, post: 0, swamp: def.giant ? 90 : 110, causeway: 0, stilts: 0 }[theme];
     // the oasis: a pool beside the crossing, reeds round it
     const pool = new Set();
     if (theme === 'oasis') {
@@ -460,6 +522,21 @@ function build(def, seed) {
       for (let cz = pcz - 6; cz <= pcz + 6; cz++) for (let cx = pcx - 9; cx <= pcx + 9; cx++)
         if (Math.hypot((cx - pcx) / 8, (cz - pcz) / 5.5) < 1 + (vnoise(cx * 0.4, cz * 0.4) - 0.5) * 0.3 && !isRoad(cx, cz) && cx > 2 && cz > 2 && cx < W - 3 && cz < H - 3) { pool.add(cz * W + cx); block(cx, cz, 1); }
       for (const i of pool) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cx = i % W + dx * 2, cz = Math.floor(i / W) + dz * 2; if (!blocked(cx, cz) && !isRoad(cx, cz) && rnd() < 0.12) { block(cx, cz, 1); reeds(wx(cx) + 0.5, wz(cz) + 0.5); } }
+    }
+    if (SWAMP && theme === 'swamp') {                      // pools of black water, each a ragged blob
+      for (let k = 0; k < Math.round(W * H / 700); k++) {
+        const pcx = 6 + Math.floor(rnd() * (W - 12)), pcz = 6 + Math.floor(rnd() * (H - 12)), rx = 2.5 + rnd() * 4, rz = 2 + rnd() * 3;
+        for (let cz = pcz - 7; cz <= pcz + 7; cz++) for (let cx = pcx - 8; cx <= pcx + 8; cx++)
+          if (Math.hypot((cx - pcx) / rx, (cz - pcz) / rz) < 1 + (vnoise(cx * 0.5, cz * 0.5) - 0.5) * 0.5 && !keepClear(cx, cz) && cx > 2 && cz > 2 && cx < W - 3 && cz < H - 3 && !blocked(cx, cz)) { pool.add(cz * W + cx); block(cx, cz, 1); }
+      }
+    }
+    if (theme === 'causeway') {                            // the old king's road over the water: everything off it is drowned
+      for (let cz = 2; cz < H - 2; cz++) for (let cx = 2; cx < W - 2; cx++) {
+        if (blocked(cx, cz) || keepClear(cx, cz) || Math.hypot(cx - hub[0], cz - hub[1]) < 4.5) continue;   // (dry ground at the crossing: its waypoint)
+        let nearRoad = false; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (isRoad(cx + dx, cz + dz)) nearRoad = true;
+        if (!nearRoad) { pool.add(cz * W + cx); block(cx, cz, 1); }
+      }
+      for (let cz = 3; cz < H - 3; cz += 5) for (let cx = 3; cx < W - 3; cx += 4) if (isRoad(cx, cz) && pool.has(cz * W + cx + 2) && rnd() < 0.5) { block(cx + 2, cz); MAT('stonewall'); prism(wx(cx + 2) + 0.5, 0, wz(cz) + 0.5, 0.36, 0.3, 1.2 + rnd() * 2.2, 8, mix(STONE_DARK, STONE, rnd())); }   // its broken pillars
     }
     if (def.town) town();
     if (def.stones) for (let i = 0, made = 0; made < 14 && i < 3000; i++) {             // the downs: barrow mounds, standing stones
@@ -486,6 +563,7 @@ function build(def, seed) {
         else { block(cx, cz, 1); MAT('sand'); prism(x, 0, z, 1.1 + rnd() * 0.5, 0.2, 0.45 + rnd() * 0.3, 7, mix(SAND_A, SAND_B, rnd())); }   // a drift of sand
       }
       else if (theme === 'canyon') { block(cx, cz); if (r < 0.6) { rockPile(x, z, 1 + rnd()); block(cx + 1, cz); block(cx, cz + 1); } else { MAT('rock'); prism(x, 0, z, 0.6 + rnd() * 0.3, 0.15, 3 + rnd() * 3, 6, mix(ROCK_DARK, ROCK, rnd())); } }
+      else if (theme === 'swamp') { if (r < 0.5) { block(cx, cz); tree(x, z, 0.9 + rnd() * 0.4); } else if (r < 0.75) { block(cx, cz, 1); reeds(x, z); } else if (r < 0.88) { MAT('bark'); box(x, 0, z, 2.6, 0.45, 0.5, mul(BARK, 0.7), { ry: rnd() * 3, top: MOSS }); block(cx, cz, 1); block(cx + 1, cz, 1); } else { block(cx, cz); rockPile(x, z, 0.7); } }
       else if (theme === 'oasis') { if (r < 0.55) { block(cx, cz); tree(x, z, 1 + rnd() * 0.4); } else if (r < 0.8) { block(cx, cz, 1); reeds(x, z); } else { block(cx, cz); rockPile(x, z, 0.8); } }
       else if (theme === 'obelisk' && r < 0.3) { block(cx, cz); obelisk(x, z, 3 + rnd() * 3); }
       else if (theme === 'valley' && r < 0.18) { block(cx, cz); statue(x, z); }
@@ -498,6 +576,12 @@ function build(def, seed) {
     for (let cx = 8; cx < W - 8; cx += 14) for (let cz = 3; cz < H - 3; cz++) if (isRoad(cx, cz) && !isRoad(cx, cz - 2) && !blocked(cx, cz - 2)) { block(cx, cz - 2, 1); brazier(wx(cx) + 0.5, wz(cz - 2) + 0.5); break; }
     // ---- the ground
     const colour = (x, z, cx, cz) => {
+      if (SWAMP) {
+        if (pool.has(cz * W + cx)) return mix(BOG, hex(0x1e2a20), vnoise(x * 0.7, z * 0.7));
+        if (theme === 'stilts') return mix(hex(0x5a4630), hex(0x6e5838), vnoise(x * 2.1, z * 0.7) * 0.7);   // (the boardwalk)
+        if (isRoad(cx, cz)) return theme === 'causeway' ? mix(STONE_DARK, STONE, vnoise(x * 1.3, z * 1.3) * 0.6) : mix(DIRT, DIRT_DARK, vnoise(x * 0.9, z * 0.9) * 0.6);
+        return mix(MUD_A, MUD_B, fbm(x * 0.22, z * 0.22));
+      }
       if (SAND) {
         let c = mix(SAND_A, SAND_B, fbm(x * 0.18, z * 0.18));
         if (theme === 'canyon' || theme === 'valley') c = mix(c, ROCK, Math.max(0, fbm(x * 0.15 + 5, z * 0.15) - 0.5) * 1.4);
@@ -514,7 +598,8 @@ function build(def, seed) {
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       const x = wx(cx), z = wz(cz);
       const q = [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]].map(([px, pz]) => [px, (vnoise(px * 1.7, pz * 1.7) - 0.5) * 0.06, pz]);
-      if (SAND) MAT(pool.has(cz * W + cx) ? 'water' : def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : 'sand');
+      if (SWAMP) MAT(pool.has(cz * W + cx) ? 'water' : theme === 'stilts' ? 'planks' : isRoad(cx, cz) ? (theme === 'causeway' ? 'cobble' : 'dirt') : fbm(x * 0.3, z * 0.3) > 0.55 ? 'moss' : 'mud');
+      else if (SAND) MAT(pool.has(cz * W + cx) ? 'water' : def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : 'sand');
       else MAT(isRoad(cx, cz) ? 'dirt' : theme === 'mountain' ? 'grass' : theme === 'forest' && fbm(x * 0.3, z * 0.3) > 0.6 ? 'moss' : 'grass');
       const c = colour(x + 0.5, z + 0.5, cx, cz);
       poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(mix(c, colour(px, pz, cx, cz), 0.5), 0.92 + vnoise(px * 2, pz * 2) * 0.16)), [0, 1, 0], true);
@@ -534,12 +619,12 @@ function build(def, seed) {
     if (def.town) out.start = [wx(hub[0]) + 0.5, wz(hub[1]) + 2.5];                    // (the town: on its square)
     if (def.wp) for (let r = 2; r < 12 && !out.wp; r++) for (let k = 0; k < 16 && !out.wp; k++) {
       const cx = hub[0] + Math.round(Math.cos(k / 16 * 6.283) * r), cz = hub[1] + Math.round(Math.sin(k / 16 * 6.283) * r);
-      let ok = true; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (blocked(cx + dx, cz + dz) || isRoad(cx + dx, cz + dz)) ok = false;
+      let ok = true; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (blocked(cx + dx, cz + dz) || (isRoad(cx + dx, cz + dz) && theme !== 'causeway')) ok = false;
       if (ok) out.wp = [wx(cx) + 0.5, wz(cz) + 0.5];
     }
     for (let i = 0; !def.town && out.spawns.length < 64 && i < 6000; i++) {
       const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
-      if (blocked(cx, cz) || nearGate(cx, cz) || (def.id === 'fields' && cx > W - 16) || (def.id === 'dunes' && cx > W - 16)) continue;
+      if (blocked(cx, cz) || nearGate(cx, cz) || (def.id === 'fields' && cx > W - 16) || (def.id === 'dunes' && cx > W - 16) || (def.id === 'blackmire' && cx > W - 16)) continue;
       out.spawns.push([wx(cx) + 0.5, wz(cz) + 0.5]);
     }
   }
@@ -609,7 +694,7 @@ function build(def, seed) {
     const cell = i => [i % W, (i / W) | 0], ctr = i => [wx(i % W) + 0.5, wz((i / W) | 0) + 0.5];
     // ---- walls: every blocked cell next to the floor; tall behind the floor, low in front of it
     const cave = def.kind === 'cave' || def.kind === 'mine' || def.kind === 'sandcave';
-    const WALL = cave ? (def.kind === 'mine' ? mix(ROCK, hex(0x7a5a3a), 0.3) : ROCK) : def.kind === 'vault' ? hex(0x6a5640) : def.kind === 'pyramid' ? hex(0xb89a6a) : def.kind === 'catacomb' ? hex(0x5c564c) : STONE;
+    const WALL = SWAMP ? (cave ? ROCK : hex(0x4c5444)) : cave ? (def.kind === 'mine' ? mix(ROCK, hex(0x7a5a3a), 0.3) : ROCK) : def.kind === 'vault' ? hex(0x6a5640) : def.kind === 'pyramid' ? hex(0xb89a6a) : def.kind === 'catacomb' ? hex(0x5c564c) : STONE;
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (!blocked(cx, cz)) continue;
       let near = false; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (!blocked(cx + dx, cz + dz)) near = true;
@@ -629,8 +714,8 @@ function build(def, seed) {
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (blocked(cx, cz)) continue;
       const x = wx(cx), z = wz(cz);
-      const base = def.kind === 'sandcave' ? mix(hex(0xa07c52), hex(0x7a5a3c), fbm(x * 0.3, z * 0.3)) : cave ? (def.kind === 'mine' ? mix(hex(0x6a5a44), DIRT_DARK, fbm(x * 0.3, z * 0.3)) : mix(ROCK_DARK, hex(0x5a4a38), fbm(x * 0.3, z * 0.3))) : mix(STONE_DARK, STONE, fbm(x * 0.4, z * 0.4) * 0.6);
-      MAT(def.kind === 'sandcave' ? 'sand' : cave ? (def.kind === 'mine' ? 'dirt' : 'mud') : def.kind === 'catacomb' || def.kind === 'vault' ? 'darkstone' : 'cobble');
+      const base = SWAMP ? (cave ? mix(MUD_A, hex(0x2c2c1c), fbm(x * 0.3, z * 0.3)) : mix(hex(0x3c4436), hex(0x4c5444), fbm(x * 0.4, z * 0.4))) : def.kind === 'sandcave' ? mix(hex(0xa07c52), hex(0x7a5a3c), fbm(x * 0.3, z * 0.3)) : cave ? (def.kind === 'mine' ? mix(hex(0x6a5a44), DIRT_DARK, fbm(x * 0.3, z * 0.3)) : mix(ROCK_DARK, hex(0x5a4a38), fbm(x * 0.3, z * 0.3))) : mix(STONE_DARK, STONE, fbm(x * 0.4, z * 0.4) * 0.6);
+      MAT(SWAMP ? (cave ? 'mud' : 'moss') : def.kind === 'sandcave' ? 'sand' : cave ? (def.kind === 'mine' ? 'dirt' : 'mud') : def.kind === 'catacomb' || def.kind === 'vault' ? 'darkstone' : 'cobble');
       const q = [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]].map(([px, pz]) => [px, 0, pz]);
       poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(base, 0.85 + vnoise(px * 1.5, pz * 1.5) * 0.3)), [0, 1, 0], true);
     }
@@ -714,7 +799,7 @@ function build(def, seed) {
     }
   }
 
-  const stem = def.kind === 'interior' ? `sd_${def.id}` : `a${def.act}_${def.id}`;
+  const stem = def.kind === 'interior' ? `sd_${def.id}` : `a${def.act}_${def.id}`;   // (Act III's: a3_*)
   const stats = S.writeTextured(`assets/${stem}.glb`, stem.replace(/_/g, ''), stem.replace(/_/g, ''));
   console.log(`${def.id}: ${stats.chunks} chunks, ${stats.tris} tris, ${lights.length} lights, ${out.spawns.length} spawns, ${out.props.filter(q => !q.type).length} doors, ${out.props.filter(q => q.type === 1 || q.type === 2).length} chests, ${out.props.filter(q => q.type > 2).length} crates and barrels`);
   return { ...out, grid, lights };
@@ -725,10 +810,11 @@ const built = {};
 AREAS.forEach((a, i) => { built[a.id] = build(a, 1234 + i * 977); });
 AREAS2.forEach((a, i) => { built[a.id] = build(a, 4321 + i * 977); });
 SIDES.forEach((a, i) => { built[a.id] = build(a, 7777 + i * 977); });
+AREAS3.forEach((a, i) => { built[a.id] = build(a, 9191 + i * 977); });
 // the doors one can go in by: Stormreach's houses (its map: tools/export_town.mts), Sunscar Post's (the three nearest its
 // square)
 const TOWNMAP = JSON.parse(fs.readFileSync('out/town_stormreach.json', 'utf8'));
-const DOORS = { TOWN: {}, post: built.post.doors.slice().sort((p, q) => p.d - q.d) };
+const DOORS = { TOWN: {}, post: built.post.doors.slice().sort((p, q) => p.d - q.d), mire: built.mire.doors.slice().sort((p, q) => p.d - q.d) };
 for (const b of TOWNMAP.buildings) {
   if (b.face !== 's') continue;
   const x = b.doorX - TOWNMAP.W / 2 + 0.5, z = b.y + b.h - TOWNMAP.H / 2;                // (the door's middle, on the house's front)
@@ -744,6 +830,7 @@ const OPP = { east: 'west', west: 'east', north: 'south', south: 'north' };
 const FACE = { east: Math.PI / 2, west: -Math.PI / 2, north: Math.PI, south: 0 };   // heading when walking that way
 const R = { W: -Math.PI / 2, E: Math.PI / 2, S: 0, N: Math.PI };
 const f = v => `${v.toFixed(2)}f`;
+fs.mkdirSync('filesystem', { recursive: true });
 const gate = (box, dest, at, rot) => `{${box.map(f).join(', ')}, ${enumName(dest)}, ${f(at[0])}, ${f(at[1])}, ${f(rot)}}`;
 // where one arrives in `to` coming from `from`, and facing which way
 function arrival(to, from) {
@@ -764,7 +851,7 @@ let h = '// Generated by tools/build_acts.mjs. Do not edit.\n#pragma once\n#incl
 h += `enum { ${AREAS.map((a, i) => `${enumName(a.id)} = ${FIRST + i}`).join(', ')}, AREA_A1_END };   // (Act II's places follow: act2.h)\n\n`;
 for (const a of AREAS) {
   const b = built[a.id], P = `a1_${a.id}`;
-  h += `static const uint8_t ${P}_grid[${a.W * a.H}] = {${Array.from(b.grid).join(',')}};\n`;
+  fs.writeFileSync(`filesystem/${P}.grid`, Buffer.from(b.grid));   // (its collision grid: read when the hero comes, not kept in memory)
   h += `static const float ${P}_lights[${Math.max(1, b.lights.length)}][3] = {${b.lights.map(l => `{${l.map(f).join(', ')}}`).join(', ') || '{0, 0, 0}'}};\n`;
   h += `static const float ${P}_spawns[${b.spawns.length}][2] = {${b.spawns.map(s => `{${s.map(f).join(', ')}}`).join(', ')}};\n`;
   h += `static const PropDef ${P}_props[${Math.max(1, b.props.length)}] = {${b.props.map(q => `{${q.type}, ${q.axis}, ${q.cx}, ${q.cz}}`).join(', ') || '{0}'}};\n`;
@@ -779,7 +866,7 @@ for (const a of AREAS) {
     gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
     if (a.down) gates.push(gate(b.down.box, a.down, ...arrival(a.down, a.id)));
   }
-  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a1_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = a1_${a.id}_grid,\n`;
+  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a1_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .gridFile = "rom:/a1_${a.id}.grid",\n`;
   h += `    .nLights = ${b.lights.length}, .lights = a1_${a.id}_lights, .nSpawns = ${b.spawns.length}, .spawns = a1_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
   h += `    .nProps = ${b.props.length}, .props = a1_${a.id}_props,\n`;
   h += `    .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
@@ -795,7 +882,7 @@ h = '// Generated by tools/build_acts.mjs. Do not edit.\n#pragma once\n#include 
 h += `enum { ${AREAS2.map((a, i) => `${enumName(a.id)} = AREA_A1_END + ${i}`).join(', ')}, AREA_A2_END };   // (the side places follow: sides.h)\n\n`;
 for (const a of AREAS2) {
   const b = built[a.id], P = `a2_${a.id}`;
-  h += `static const uint8_t ${P}_grid[${a.W * a.H}] = {${Array.from(b.grid).join(',')}};\n`;
+  fs.writeFileSync(`filesystem/${P}.grid`, Buffer.from(b.grid));   // (its collision grid: read when the hero comes, not kept in memory)
   h += `static const float ${P}_lights[${Math.max(1, b.lights.length)}][3] = {${b.lights.map(l => `{${l.map(f).join(', ')}}`).join(', ') || '{0, 0, 0}'}};\n`;
   h += `static const float ${P}_spawns[${Math.max(1, b.spawns.length)}][2] = {${b.spawns.map(s => `{${s.map(f).join(', ')}}`).join(', ') || '{0, 0}'}};\n`;
   h += `static const PropDef ${P}_props[${Math.max(1, b.props.length)}] = {${b.props.map(q => `{${q.type}, ${q.axis}, ${q.cx}, ${q.cz}}`).join(', ') || '{0}'}};\n`;
@@ -810,7 +897,7 @@ for (const a of AREAS2) {
     gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
     if (a.down) gates.push(gate(b.down.box, a.down, ...arrival(a.down, a.id)));
   }
-  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a2_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = a2_${a.id}_grid,\n`;
+  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a2_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .gridFile = "rom:/a2_${a.id}.grid",\n`;
   h += `    .nLights = ${b.lights.length}, .lights = a2_${a.id}_lights, .nSpawns = ${b.spawns.length}, .spawns = a2_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
   h += `    .nProps = ${b.props.length}, .props = a2_${a.id}_props,\n`;
   h += `    .act = 1, .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
@@ -823,7 +910,7 @@ h = '// Generated by tools/build_acts.mjs. Do not edit.\n#pragma once\n#include 
 h += `enum { ${SIDES.map((a, i) => `${enumName(a.id)} = AREA_A2_END + ${i}`).join(', ')}, AREA_COUNT };\n\n`;
 for (const a of SIDES) {
   const b = built[a.id], P = `sd_${a.id}`;
-  h += `static const uint8_t ${P}_grid[${a.W * a.H}] = {${Array.from(b.grid).join(',')}};\n`;
+  fs.writeFileSync(`filesystem/${P}.grid`, Buffer.from(b.grid));   // (its collision grid: read when the hero comes, not kept in memory)
   h += `static const float ${P}_lights[${Math.max(1, b.lights.length)}][3] = {${b.lights.map(l => `{${l.map(f).join(', ')}}`).join(', ') || '{0, 0, 0}'}};\n`;
   h += `static const float ${P}_spawns[${Math.max(1, b.spawns.length)}][2] = {${b.spawns.map(s => `{${s.map(f).join(', ')}}`).join(', ') || '{0, 0}'}};\n`;
   h += `static const PropDef ${P}_props[${Math.max(1, b.props.length)}] = {${b.props.map(q => `{${q.type}, ${q.axis}, ${q.cx}, ${q.cz}}`).join(', ') || '{0}'}};\n`;
@@ -841,7 +928,7 @@ for (const a of SIDES) {
     if (a.down) gates.push(gate(b.down.box, a.down, ...arrival(a.down, a.id)));
   }
   const file = a.kind === 'interior' ? `sd_${a.id}` : `a${a.act}_${a.id}`;
-  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/${file}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = sd_${a.id}_grid,\n`;
+  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/${file}.t3dm", .w = ${a.W}, .h = ${a.H}, .gridFile = "rom:/sd_${a.id}.grid",\n`;
   h += `    .nLights = ${b.lights.length}, .lights = sd_${a.id}_lights, .nSpawns = ${a.kind === 'interior' ? 0 : b.spawns.length}, .spawns = sd_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
   h += `    .nProps = ${b.props.length}, .props = sd_${a.id}_props,${a.kind === 'interior' ? ` .inside = 1, .nSpots = ${b.spots.length}, .spots = {${b.spots.map(q => `{${q.map(f).join(', ')}}`).join(', ')}},` : ''}\n`;
   h += `    .act = ${a.act - 1}, .lvl0 = ${a.lvl ? a.lvl[0] : 0}, .lvl1 = ${a.lvl ? a.lvl[1] : 0}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${a.quest !== undefined ? ` .quest = ${a.quest + 1}, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
@@ -858,6 +945,44 @@ for (const a of SIDES) if (a.kind === 'interior') {
   h += addGate(a.town, gate([o.x - 0.55, o.z - 0.5, o.x + 0.55, o.z + 0.4], a.id, ...arrival(a.id, a.town)));
 }
 h += '}\n';
-fs.writeFileSync('src/sides.h', h);
+fs.writeFileSync('src/sides.h', h.replace('AREA_COUNT };', 'AREA_S_END };   // (Act III follows: act3.h)'));
+
+// Act III: numbered after the side places. Its waypoints (and its town's) borrow the bits of side places that have none.
+const borrow = SIDES.filter(a => a.kind !== 'interior').map(a => enumName(a.id));
+h = '// Generated by tools/build_acts.mjs. Do not edit.\n#pragma once\n#include <stdint.h>\n\n';
+h += `enum { ${AREAS3.map((a, i) => `${enumName(a.id)} = AREA_S_END + ${i}`).join(', ')}, AREA_COUNT };\n\n`;
+for (const a of AREAS3) {
+  const b = built[a.id], P = `a3_${a.id}`;
+  fs.writeFileSync(`filesystem/${P}.grid`, Buffer.from(b.grid));   // (its collision grid: read when the hero comes, not kept in memory)
+  h += `static const float ${P}_lights[${Math.max(1, b.lights.length)}][3] = {${b.lights.map(l => `{${l.map(f).join(', ')}}`).join(', ') || '{0, 0, 0}'}};\n`;
+  h += `static const float ${P}_spawns[${Math.max(1, b.spawns.length)}][2] = {${b.spawns.map(s => `{${s.map(f).join(', ')}}`).join(', ') || '{0, 0}'}};\n`;
+  h += `static const PropDef ${P}_props[${Math.max(1, b.props.length)}] = {${b.props.map(q => `{${q.type}, ${q.axis}, ${q.cx}, ${q.cz}}`).join(', ') || '{0}'}};\n`;
+}
+h += '\n// the places of Act III, and the doors of its town\nstatic void act3_init(Area *areas) {\n';
+let nb = 0;
+for (const a of AREAS3) {
+  const b = built[a.id], gates = [];
+  if (a.kind === 'interior') gates.push(gate(b.exit.box, a.town, ...arrival(a.town, a.id)));
+  else if (a.kind === 'outdoor') {
+    for (const [side, to] of Object.entries(a.exits)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
+    if (a.entrance) gates.push(gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
+  } else {
+    gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
+    if (a.down) gates.push(gate(b.down.box, a.down, ...arrival(a.down, a.id)));
+  }
+  const file = a.kind === 'interior' ? `sd_${a.id}` : `a3_${a.id}`;
+  const wpBit = (b.wp || a.town === true) ? ` .wpBit = ${borrow[nb++]} + 1,` : '';
+  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/${file}.t3dm", .w = ${a.W}, .h = ${a.H}, .gridFile = "rom:/a3_${a.id}.grid",\n`;
+  h += `    .nLights = ${b.lights.length}, .lights = a3_${a.id}_lights, .nSpawns = ${a.kind === 'interior' || a.town ? 0 : b.spawns.length}, .spawns = a3_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
+  h += `    .nProps = ${b.props.length}, .props = a3_${a.id}_props,${a.kind === 'interior' ? ` .inside = 1, .nSpots = ${b.spots.length}, .spots = {${b.spots.map(q => `{${q.map(f).join(', ')}}`).join(', ')}},` : ''}${wpBit}\n`;
+  h += `    .act = 2, .lvl0 = ${a.lvl ? a.lvl[0] : 0}, .lvl1 = ${a.lvl ? a.lvl[1] : 0}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss && a.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''}${a.quest !== undefined ? ` .quest = ${a.quest + 1}, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
+}
+for (const a of AREAS3) if (a.kind === 'interior') {
+  const o = doorOf(a);
+  h += addGate(a.town, gate([o.x - 0.55, o.z - 0.5, o.x + 0.55, o.z + 0.4], a.id, ...arrival(a.id, a.town)));
+}
+h += '}\n';
+fs.writeFileSync('src/act3.h', h);
+console.log(`wrote src/act3.h: ${AREAS3.length} places (waypoint bits borrowed: ${nb})`);
 console.log(`wrote src/sides.h: ${SIDES.length} side places`);
 console.log(`wrote src/act2.h: ${AREAS2.length} places`);

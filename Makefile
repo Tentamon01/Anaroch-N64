@@ -20,6 +20,7 @@ assets_mid = $(wildcard assets/music/*.mid)
 assets_sf2 = $(wildcard assets/sf2/*.sf2)
 assets_ttf = $(wildcard assets/*.ttf)
 assets_ost = $(wildcard filesystem/ost_*.wav64)   # made by tools/build_ost.mjs (the sound test songs)
+assets_grid = $(wildcard filesystem/*.grid)      # the places' collision grids (tools/build_acts.mjs)
 
 assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
               $(addprefix filesystem/,$(notdir $(assets_png:%.png=%.sprite))) \
@@ -30,7 +31,7 @@ assets_conv = $(addprefix filesystem/,$(notdir $(assets_glb:%.glb=%.t3dm))) \
               $(addprefix filesystem/,$(notdir $(assets_ttf:%.ttf=%.font64))) \
               $(addprefix filesystem/icons/,$(notdir $(assets_icons:%.png=%.sprite))) \
               $(addprefix filesystem/skills/,$(notdir $(assets_skills:%.png=%.sprite))) \
-              $(assets_ost)
+              $(assets_ost) $(assets_grid)
 
 all: $(PROJECT_NAME).z64
 
