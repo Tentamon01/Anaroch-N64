@@ -103,8 +103,15 @@ static void tree_draw(int k, float bright, float sx, float sy, float lean) {
     const float *r = titleTreeRoot[k * 2 + p];
     uint8_t v = (uint8_t)(clampf_(bright, 0, 1) * 255);
     rdpq_set_prim_color(RGBA32(v, v, v, 255));
-    rdpq_sprite_blit(lay[i], (L->x + r[0] + sx * L->depth) * S_, (L->y + r[1] + sy * L->depth) * S_,
-                     &(rdpq_blitparms_t){ .cx = (int)r[0], .cy = (int)r[1], .theta = lean * (p ? 2.4f : 1.0f), .scale_x = S_, .scale_y = S_ });
+    // bent, not turned: thin rows, each moved aside by its height over the root (a turned picture is drawn in tiles that
+    // part at their seams; rows moved sideways meet edge to edge)
+    float th = lean * (p ? 2.4f : 1.0f), x0 = L->x + sx * L->depth, y0 = L->y + sy * L->depth;
+    int hgt = lay[i]->height;
+    for (int t = 0; t < hgt; t += 4) {
+      int h = t + 4 > hgt ? hgt - t : 4;
+      float dx = th * (r[1] - (t + h * 0.5f));
+      rdpq_sprite_blit(lay[i], (x0 + dx) * S_, (y0 + t) * S_, &(rdpq_blitparms_t){ .t0 = t, .height = h, .scale_x = S_, .scale_y = S_ });
+    }
   }
 }
 static void glow_mode(void) {
