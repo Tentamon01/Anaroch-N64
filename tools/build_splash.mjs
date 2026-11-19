@@ -1,4 +1,4 @@
-// The studio's splash: TENTA GAMES, bone-white capitals bleeding into crimson, under an emblem: a ring pierced through by
+// The studio's splash: TENTA GAMES, bone-white capitals fading into crimson, under an emblem: a ring pierced through by
 // a tentacle, a drop of blood falling from its tip; a dark red glow behind. The game fades it in after the man is taken.
 // Writes assets/title_tenta.png (RGBA32: shown only on the splash, freed after).
 // usage: node tools/build_splash.mjs
@@ -24,9 +24,8 @@ M('-size', `${W}x${H}`, 'xc:none', '-fill', 'none', '-stroke', '#e8dccb', '-stro
 M('-size', `${W}x${H}`, 'xc:none', ...rounds('#1e0c14', 1.5), ...rounds('#5a1a2a'), ...rounds('#8a3448', -4, 2), T('tent'));
 M('-size', `${W}x${H}`, 'xc:none', ...pts.filter((_, i) => i % 5 === 2 && i < 52).map(([x, y, r]) => ['-fill', '#e0a0b0', '-draw', `circle ${(x + r * 0.3).toFixed(1)},${(y + r * 0.55).toFixed(1)} ${(x + r * 0.3 + r * 0.35).toFixed(1)},${(y + r * 0.55).toFixed(1)}`]).flat(), T('suckers'));
 M('-size', `${W}x${H}`, 'xc:none', '-fill', '#c8101a', '-draw', `circle ${tip[0] + 2},${tip[1] + 14} ${tip[0] + 6},${tip[1] + 14}`, '-draw', `polygon ${tip[0] - 2},${tip[1] + 13} ${tip[0] + 6},${tip[1] + 13} ${tip[0] + 2},${tip[1] + 4}`, T('drop'));
-// the words: bone at the top, crimson at the bottom, a drip from under the A's
-M('-size', `${W}x${H}`, 'xc:black', '-fill', 'white', '-font', 'assets/hud.ttf', '-pointsize', '52', '-gravity', 'north', '-annotate', '+0+128', 'TENTA GAMES',
-  '-gravity', 'northwest', '-draw', `roundrectangle 181,170 186,188 2,2`, '-draw', `circle 183.5,189 183.5,192.5`, T('mask'));
+// the words: bone at the top, crimson at the bottom
+M('-size', `${W}x${H}`, 'xc:black', '-fill', 'white', '-font', 'assets/hud.ttf', '-pointsize', '52', '-gravity', 'north', '-annotate', '+0+128', 'TENTA GAMES', T('mask'));
 M('-size', `${W}x${H}`, 'gradient:#f2e6d4-#8a0a10', T('blood'));
 M(T('blood'), T('mask'), '-alpha', 'off', '-compose', 'copy_opacity', '-composite', T('text'));
 // the glow: dark red, behind all of it
