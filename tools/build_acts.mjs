@@ -617,6 +617,19 @@ function build(def, seed) {
     }
     out.start = out.sides[ex_.east ? 'east' : Object.keys(ex_)[0]].arrive;
     if (def.town) out.start = [wx(hub[0]) + 0.5, wz(hub[1]) + 2.5];                    // (the town: on its square)
+    // the waypoint: a town's by its square; elsewhere anywhere by the roads, away from the ways in and the dungeon's mouth
+    // (open ground round it; the road itself will do), else near the crossing
+    if (def.wp && !def.town) {
+      const cand = [];
+      for (let cz = 4; cz < H - 4; cz++) for (let cx = 4; cx < W - 4; cx++) {
+        if (nearGate(cx, cz) || (def.entrance && Math.hypot(cx - ex, cz - ez) < 10)) continue;
+        let near = false; for (let dz = -3; dz <= 3 && !near; dz++) for (let dx = -3; dx <= 3 && !near; dx++) if (isRoad(cx + dx, cz + dz)) near = true;
+        if (!near) continue;
+        let ok = true; for (let dz = -2; dz <= 2 && ok; dz++) for (let dx = -2; dx <= 2 && ok; dx++) if (blocked(cx + dx, cz + dz) || taken.has((cz + dz) * W + cx + dx)) ok = false;   // (nor on a prop: they block only later)
+        if (ok && Math.min(cx, cz, W - cx, H - cz) > 10) cand.push([cx, cz]);
+      }
+      if (cand.length) { const [cx, cz] = cand[Math.floor(rnd() * cand.length)]; out.wp = [wx(cx) + 0.5, wz(cz) + 0.5]; }
+    }
     if (def.wp) for (let r = 2; r < 12 && !out.wp; r++) for (let k = 0; k < 16 && !out.wp; k++) {
       const cx = hub[0] + Math.round(Math.cos(k / 16 * 6.283) * r), cz = hub[1] + Math.round(Math.sin(k / 16 * 6.283) * r);
       let ok = true; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (blocked(cx + dx, cz + dz) || (isRoad(cx + dx, cz + dz) && theme !== 'causeway')) ok = false;
@@ -816,7 +829,17 @@ function build(def, seed) {
     if (def.down) out.down = { box: [dx - 0.7, dz - 0.7, dx + 0.7, dz + 0.7], arrive: [dx, dz + 1.8] };
     // the stairs' own cells stay open (they are walked into); a step behind the up stairs is solid
     out.start = out.up.arrive;
-    if (def.wp) {
+    if (def.wp) {                                          // somewhere in the middle third of the way down (by walking), in a room
+      let maxD = 0; for (let i = 0; i < W * H; i++) maxD = Math.max(maxD, dist[i]);
+      const cand = [];
+      for (let cz = 3; cz < H - 3; cz++) for (let cx = 3; cx < W - 3; cx++) {
+        const d = dist[cz * W + cx]; if (d < maxD * 0.33 || d > maxD * 0.66) continue;
+        let ok = true; for (let dz = -2; dz <= 2 && ok; dz++) for (let dx = -2; dx <= 2 && ok; dx++) if (blocked(cx + dx, cz + dz) || taken.has((cz + dz) * W + cx + dx)) ok = false;   // (nor on a prop: they block only later)
+        if (ok) cand.push([cx, cz]);
+      }
+      if (cand.length) { const [cx, cz] = cand[Math.floor(rnd() * cand.length)]; out.wp = [wx(cx) + 0.5, wz(cz) + 0.5]; }
+    }
+    if (def.wp && !out.wp) {
       const [ucx, ucz] = cell(upR);
       for (let r = 3; r < 14 && !out.wp; r++) for (let k = 0; k < 20 && !out.wp; k++) {
         const cx = ucx + Math.round(Math.cos(k / 20 * 6.283) * r), cz = ucz + Math.round(Math.sin(k / 20 * 6.283) * r);
