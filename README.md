@@ -283,3 +283,19 @@ version 3, so they never came back after a restart. Test flag CHEAT_TEST.
 - Skeleton archers from monster level 6 (the Highlands, mid Act I); cultists from level 10 (the Ruined Abbey, the
   end of Act I): hooded, frail, they keep their distance and cast slow violet bolts that a shield does not stop
   (`spr_cult`, from the executioner model). Their pictures are loaded only where they walk.
+
+## Cutscenes
+- Pre-rendered videos (MPEG-1, 320 wide, 30 frames a second from 15 rendered) with the game's music and subtitles the
+  game draws itself in the HUD's lettering, played over the game's own screen by libdragon's video player; A or Start
+  skips. The intro (the tale until now: the silent bells, the rite under the crypt, the king who rose, the dead of the
+  Graveyard, the stranger on the road) plays at a new game; `act2` and `act3` play the first time the Traveler takes
+  the hero on, once they exist. A missing cutscene is simply not played.
+- Made in the cutscene studio (`tools/cutscene`), a page that stages each shot with the game's own maps (their baked
+  light), its characters (the medieval VRMs and their clips, the ghoul, the hero) and a few made-up things (the gate of
+  light, the bell), on Vite and the VRM loaders of the web engine:
+  - `node G:/GitHub/Anaroch_Engine/node_modules/vite/bin/vite.js --config tools/cutscene/vite.config.mjs` (or the
+    `cutscene` entry of the web engine's `.claude/launch.json`), then `http://localhost:5199/?play=intro` to watch
+    (`&at=12&still` holds a moment), `?render=intro` to render every frame into out/cs_intro/;
+  - `sh tools/cutscene/encode.sh intro graveyard` (FFmpeg and libdragon's videoconv64): assets/cs/cs_intro.m1v and
+    .wav64 (the build copies them into the ROM), and src/cs_subs.h from tools/cutscene/intro.srt.
+- The shots are in `tools/cutscene/scenes.js`; the intro is about 3.6 MB.

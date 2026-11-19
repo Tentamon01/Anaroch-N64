@@ -50,6 +50,7 @@
 #include "spr_m_big_bunny.h"
 #include "spr_m_blob_orc.h"
 #include "spr_cult.h"
+#include "cs_subs.h"
 #include "merc_rig.h"
 #include "skel_rig.h"
 #include "icons.h"
@@ -795,6 +796,28 @@ static void cult_sheets(bool want);
 // the Revel's gold stacks: each picked up once a visit, 1 to 20 gold
 static uint8_t pileOn[160];
 static T3DMat4FP *pileMat;
+// ---- the cutscenes: pre-rendered videos (tools/cutscene: staged with the game's own maps and characters), their
+// subtitles and their music; played over the game's own screen, A or Start skips. None there: nothing happens
+static void cs_osd(void *ctx, int frame, float t, fmv_control_t *ctrl) {
+  (void)frame;
+  for (const CsCue *c = ctx; c && c->a; c++) if (t >= c->t0 && t < c->t1) {   // its subtitles, in the HUD's lettering
+    float a = fminf(1, fminf((t - c->t0) / 0.4f, (c->t1 - t) / 0.4f));
+    if (a > 0.5f) { text_c(FS_WHITE, 200, "%s", c->a); if (c->b[0]) text_c(FS_WHITE, 214, "%s", c->b); }
+  }
+  joypad_poll();
+  joypad_buttons_t b = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+  if (t > 0.5f && (b.a || b.start)) ctrl->stop(ctrl);
+}
+static void cutscene_play(const char *name) {
+  char fn[40]; snprintf(fn, sizeof fn, "rom:/cs_%s.m1v", name);
+  FILE *f = fopen(fn, "rb"); if (!f) return; fclose(f);
+  music_stop();
+  rspq_wait();
+  npcs_free(); area_drop(); goblin_sheets(false); cult_sheets(false);   // (room for the video: a place is entered right after)
+  const CsCue *cues = NULL;
+  for (int i = 0; csSubs[i].name; i++) if (!strcmp(csSubs[i].name, name)) cues = csSubs[i].cues;
+  fmv_play(fn, &(fmv_parms_t){ .disable_display_init = true, .disable_subtitles = true, .osd_callback = cs_osd, .osd_ctx = (void *)cues });
+}
 static void enter_area(int id, float x, float z, float rot) {
   // (the old place's people and, in another act, its monsters' pictures go first: the new model wants one long free
   // stretch of memory, not the holes between them)
@@ -1726,10 +1749,10 @@ static void trav_go(int town) {
 }
 static void trav_talk(void) {
   if (areaId == AREA_TOWN) {
-    if (P.actDone & 1) { say("East, then, to the Sunscar Wastes.", "Mind the sand: it remembers."); trav_go(AREA_POST); }
+    if (P.actDone & 1) { if (!(P.quests & (1ull << 62))) { P.quests |= 1ull << 62; cutscene_play("act2"); } say("East, then, to the Sunscar Wastes.", "Mind the sand: it remembers."); trav_go(AREA_POST); }
     else say("The roads beyond are death for now.", "Silence what stirs under the Ruined Abbey first.");
   } else if (areaId == AREA_POST) {
-    if (P.actDone & 2) { say("South, then, where the rivers met.", "They call it the Rotmire now. It grows."); trav_go(AREA_MIRE); }
+    if (P.actDone & 2) { if (!(P.quests & (1ull << 61))) { P.quests |= 1ull << 61; cutscene_play("act3"); } say("South, then, where the rivers met.", "They call it the Rotmire now. It grows."); trav_go(AREA_MIRE); }
     else { say("Back to Stormreach, then.", "The Pharaoh will wait. He is good at it."); trav_go(AREA_TOWN); }
   } else {
     if (P.actDone & 4) say("The north is open, but not walked yet.", "(Act IV is still to come) Back to the sand.");
@@ -3120,6 +3143,7 @@ int main(void) {
   // already gives 30: libdragon's limiter on top halves it again (15 shown, 30 made: the pictures queued up, late)
   if (DISPLAY_RES.interlaced != INTERLACE_FULL) display_set_fps_limit(FPS_LIMIT);
   rdpq_init();
+  yuv_init(); video_register_codec(&mpeg1_codec);   // (the cutscenes: MPEG-1 videos, tools/cutscene)
   joypad_init();
   audio_init(32000, AUDIO_DEFAULT_LATENCY); // ~160 ms of buffered audio: plenty of slack at 30 FPS
   mixer_init(MUSIC_VOICES + SFX_VOICES + 1);   // (the last: the rain's loop)
@@ -3322,7 +3346,7 @@ int main(void) {
       int r = title_update(tdt, tdy, tgo, pressed.b, hasSave, &titleCur);
       if (r == TITLE_CHIME) sfx_play(SFX_CHIME, 0.9f);
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (r == 0) { new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; fade = 1; fadeDir = -1; }   // (the game comes out of the black)
+      else if (r == 0) { title_free(); cutscene_play("intro"); new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; fade = 1; fadeDir = -1; }   // (the game comes out of the black)
       else if (r == 1) slots_open(1, 0);
       else if (r == 2) { gameMode = 5; pause_open_options(); titleBack = true; }
       else if (r == 3) { gameMode = 3; stSel = 0; }

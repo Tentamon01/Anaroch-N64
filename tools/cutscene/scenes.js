@@ -1,0 +1,166 @@
+// The cutscenes, shot by shot: each shot has its length (s), build (once: its scene, its actors) and frame (its state at
+// time t of the shot: actors posed, camera placed; may return { flash, black } for the whole screen). Their subtitles and
+// music are in subs.js (tools/cutscene/encode.sh puts them in the video).
+import * as THREE from 'three';
+import { loadPlace, loadSkinned, loadPerson, pose, glowSprite, tex, ease, lerp, v3 } from './main.js';
+
+function night(scene, fogColor, near = 14, far = 46) {
+  scene.background = new THREE.Color(fogColor); scene.fog = new THREE.Fog(fogColor, near, far);
+  scene.add(new THREE.HemisphereLight(0x8090c0, 0x201814, 0.9));
+  const moon = new THREE.DirectionalLight(0xa8b8ff, 0.8); moon.position.set(-6, 10, 5); scene.add(moon);
+}
+const lightning = (t, at) => at.reduce((m, a) => Math.max(m, t > a && t < a + 0.35 ? (1 - (t - a) / 0.35) * (Math.sin((t - a) * 60) > -0.3 ? 0.8 : 0.3) : 0), 0);
+// a bell of bronze (a lathe), hanging from a beam
+function bell() {
+  const g = new THREE.Group();
+  const prof = [[0, 0.9], [0.18, 0.88], [0.3, 0.7], [0.36, 0.35], [0.48, 0.05], [0.55, 0], [0.5, -0.02]].map(([x, y]) => new THREE.Vector2(x, y));
+  const m = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), new THREE.MeshLambertMaterial({ color: 0x8a6a34, side: THREE.DoubleSide }));
+  g.add(m);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 0.18), new THREE.MeshLambertMaterial({ color: 0x3a2a1c })); beam.position.y = 1.0; g.add(beam);
+  return g;
+}
+// a crown: a gold ring of points
+function crown() {
+  const g = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: 0xd8a830, emissive: 0x3a2808 });
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.12, 0.07, 14, 1, true), gold));
+  for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 4), gold); const a = k / 6 * Math.PI * 2; s.position.set(Math.cos(a) * 0.125, 0.07, Math.sin(a) * 0.125); g.add(s); }
+  return g;
+}
+// the gate of light: a ring of stone, a swirling violet inside it, its glow
+function gate() {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.2, 10, 32), new THREE.MeshLambertMaterial({ color: 0x4a4440, map: tex('tex_stonewall.png', { srgb: false }) }));
+  ring.position.y = 1.55; g.add(ring);
+  const swirl = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, k: { value: 1 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform float t, k;
+      void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
+        float s = sin(a * 5.0 + r * 9.0 - t * 4.0) * 0.5 + 0.5, core = smoothstep(1.0, 0.0, r);
+        vec3 c = mix(vec3(0.25, 0.05, 0.45), vec3(0.85, 0.5, 1.0), s * core);
+        gl_FragColor = vec4(c * k, smoothstep(1.0, 0.85, r) * (0.55 + 0.45 * s) * k); }` });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40), swirl); disc.position.y = 1.55; g.add(disc);
+  const glow = glowSprite(0xb060ff, 6, 0.7); glow.position.y = 1.55; g.add(glow);
+  const light = new THREE.PointLight(0xa050ff, 3, 12); light.position.set(0, 1.6, 0.6); g.add(light);
+  g.userData = { swirl, glow, light };
+  return g;
+}
+// the crypt where the rite was done: flagstones, a ring of pillars, braziers
+function crypt(scene) {
+  const stone = tex('tex_darkstone.png', { srgb: false }), wall = tex('tex_stonewall.png', { srgb: false });
+  stone.repeat.set(6, 6);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshLambertMaterial({ color: 0x5a5248, map: stone })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  for (let k = 0; k < 10; k++) {
+    const a = k / 10 * Math.PI * 2, p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 5, 10), new THREE.MeshLambertMaterial({ color: 0x5a5248, map: wall }));
+    p.position.set(Math.cos(a) * 7, 2.5, Math.sin(a) * 7); scene.add(p);
+  }
+  for (const [x, z] of [[-3.5, 1.5], [3.5, 1.5]]) {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 1.1, 8), new THREE.MeshLambertMaterial({ color: 0x2a2624 })); b.position.set(x, 0.55, z); scene.add(b);
+    const f = glowSprite(0xffa040, 1.4, 0.9); f.position.set(x, 1.3, z); scene.add(f);
+    const l = new THREE.PointLight(0xff9040, 1.6, 9); l.position.set(x, 1.5, z); scene.add(l);
+  }
+}
+
+export const CUTSCENES = {
+  // ---- a new game: the tale until now (docs/STORY.md, "Before the game")
+  intro: [
+    { dur: 6.5,                                              // Stormreach at night, the storm, the silent bell on the keep's spire
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x0e1018, 18, 60);
+        const town = await loadPlace('town.glb'); scene.add(town);
+        let top = null; town.updateMatrixWorld(true);
+        town.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position, v = new THREE.Vector3();
+          for (let i = 0; i < p.count; i += 3) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (!top || v.y > top.y) top = v.clone(); } });
+        const b = bell(); b.position.set(top.x, top.y - 4.2, top.z + 0.25); b.scale.setScalar(1.3); scene.add(b);
+        return { scene, top, b };
+      },
+      frame({ top, b }, t, cam) {
+        const k = ease(t / 6.5), a = 0.9 + k * 0.7, r = lerp(26, 13, k);
+        cam.position.set(top.x + Math.cos(a) * r, lerp(16, top.y - 5, k), top.z + Math.sin(a) * r);
+        cam.lookAt(top.x, top.y - 4 - 2 * (1 - k), top.z);
+        b.rotation.z = 0.02 * Math.sin(t * 1.3);           // (it hangs still: silent)
+        return { flash: lightning(t, [1.2, 4.4]) };
+      } },
+    { dur: 8,                                                // the rite: the Order's priests, the gate, the king before it
+      async build() {
+        const scene = new THREE.Scene(); scene.background = new THREE.Color(0x050406); scene.fog = new THREE.Fog(0x050406, 8, 22);
+        scene.add(new THREE.HemisphereLight(0x504860, 0x100c0c, 0.6));
+        crypt(scene);
+        const gt = gate(); gt.position.set(0, 0, -3); scene.add(gt);
+        const king = await loadPerson('knight', ['Idle_Loop', 'Hit_Chest', 'Death01']);
+        king.obj.position.set(0, 0, -1.3); king.obj.rotation.y = Math.PI; scene.add(king.obj);
+        const cr = crown(); king.vrm.humanoid.getNormalizedBoneNode('head').add(cr); cr.position.set(0, 0.17, 0);
+        const priests = [];
+        for (const [i, [file, x, z]] of [['monk_1', -2.4, 0.6], ['priest', -1.1, 1.6], ['monk_2', 1.1, 1.6], ['monk_1', 2.4, 0.6]].entries()) {
+          const p = await loadPerson(file, ['Idle_Talking_Loop', 'Interact', 'Hit_Chest', 'Death01']);
+          p.obj.position.set(x, 0, z); p.obj.rotation.y = Math.atan2(-x, -3 - z) ; scene.add(p.obj); p.i = i; priests.push(p);
+        }
+        return { scene, gt, king, priests };
+      },
+      frame({ gt, king, priests }, t, cam) {
+        const k = ease(t / 8);
+        cam.position.copy(v3([5.5, 2.6, 5.5], [2.2, 1.9, 3.4], k)); cam.lookAt(0, 1.4, -1.8);
+        const flare = t > 6.2 ? Math.max(0, 1 - (t - 6.2) / 1.2) : 0;
+        gt.userData.swirl.uniforms.t.value = t; gt.userData.swirl.uniforms.k.value = 0.8 + 0.6 * flare + 0.1 * Math.sin(t * 7);
+        gt.userData.glow.material.opacity = 0.5 + flare; gt.userData.light.intensity = 2.5 + 6 * flare;
+        if (t < 6.2) pose(king, 'Idle_Loop', t); else pose(king, 'Hit_Chest', t, { loop: false, t0: 6.2 });
+        for (const p of priests) pose(p, p.i % 2 ? 'Interact' : 'Idle_Talking_Loop', t + p.i * 0.7);
+        return { flash: flare * 0.6, flashColor: 0xc080ff };
+      } },
+    { dur: 6.5,                                              // something answers: the king falls, the priests fall, the king rises
+      async build() { return null; },                       // (the same crypt: shared with the shot before)
+      frame(_, t, cam) { return null; } },
+    { dur: 6.5,                                              // the Graveyard: the dead claw up out of the ground
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x0a0c12, 10, 34);
+        scene.add(await loadPlace('graveyard.glb'));
+        const dead = [];
+        for (const [x, z, d] of [[28.5, -2.5, 0], [30.5, 1.5, 0.6], [26.5, 1.0, 1.1], [31.0, -3.5, 1.6], [27.5, -5.0, 2.1]]) {
+          const g = await loadSkinned('ghoul.glb'); g.obj.position.set(x, 0, z); g.obj.rotation.y = Math.atan2(36 - x, 4 - z); g.d = d; scene.add(g.obj); dead.push(g);
+        }
+        return { scene, dead };
+      },
+      frame({ dead }, t, cam) {
+        const k = ease(t / 6.5);
+        cam.position.copy(v3([32.5, 2.0, 5.5], [31.5, 2.8, 3.2], k)); cam.lookAt(28.5, 0.9, -2.0);
+        for (const g of dead) {                           // up out of the earth, then the death played backwards: lying to standing
+          const u = Math.max(0, t - g.d);
+          g.obj.position.y = -1.4 + Math.min(1, u / 1.2) * 1.4;
+          if (u < 1.2) { g.mixer.stopAllAction(); const a = g.mixer.clipAction(g.clips.Death01); a.play(); a.time = g.clips.Death01.duration - 0.01; g.mixer.update(0); }
+          else if (u < 3.6) { g.mixer.stopAllAction(); const a = g.mixer.clipAction(g.clips.Death01); a.play(); a.time = Math.max(0, g.clips.Death01.duration - (u - 1.2) * 1.0 - 0.01); g.mixer.update(0); }
+          else { g.mixer.stopAllAction(); const a = g.mixer.clipAction(g.clips.Walk_Loop); a.play(); a.time = (u - 3.6) % g.clips.Walk_Loop.duration; g.mixer.update(0); g.obj.position.x += 0; }
+        }
+        return { flash: lightning(t, [0.6, 3.9]) };
+      } },
+    { dur: 7,                                                // a stranger on the road from the south: the hero, walking toward the keep
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x10141c, 12, 40);
+        scene.add(await loadPlace('a1_fields.glb'));
+        const hero = await loadSkinned('hero.glb'); scene.add(hero.obj);
+        return { scene, hero };
+      },
+      frame({ hero }, t, cam) {
+        const x = 40 - t * 1.6, z = 0.5;                    // (the Fields' road runs east to the town: he walks it, east)
+        hero.obj.position.set(x - 6, 0, z); hero.obj.rotation.y = Math.PI / 2;
+        hero.mixer.stopAllAction(); const a = hero.mixer.clipAction(hero.clips.Walk_Loop); a.play(); a.time = t % hero.clips.Walk_Loop.duration; hero.mixer.update(0);
+        hero.obj.position.x = 28 + t * 1.6;
+        cam.position.set(hero.obj.position.x + 4.2, 3.4, z + 4.6); cam.lookAt(hero.obj.position.x - 0.6, 1.0, z);
+        return { black: Math.max(0, (t - 5.6) / 1.4) };
+      } },
+  ],
+};
+// shot 3 shares shot 2's crypt: its build and frame point at the same state
+{
+  const s2 = CUTSCENES.intro[1], s3 = CUTSCENES.intro[2];
+  let shared = null;
+  const b2 = s2.build; s2.build = async T => (shared = await b2(T));
+  s3.build = async () => shared;
+  s3.frame = ({ gt, king, priests }, t, cam) => {
+    cam.position.copy(v3([3.4, 1.8, 3.4], [2.8, 1.0, 1.0], ease(t / 6.5))); cam.lookAt(0, 0.9 - 0.4 * ease(t / 3), -1.3);
+    gt.userData.swirl.uniforms.t.value = 8 + t; gt.userData.swirl.uniforms.k.value = Math.max(0.15, 1 - t / 3); gt.userData.light.intensity = 2.5 * Math.max(0.2, 1 - t / 3);
+    if (t < 3.4) pose(king, 'Death01', t, { loop: false, speed: 1.1 });          // he falls
+    else pose(king, 'Death01', t, { loop: false, speed: -0.9, t0: 3.4 });        // he rises: his death played backwards
+    king.obj.traverse(o => { if (o.isMesh && o.material && o.material.color) { const p = t > 3.4 ? Math.min(1, (t - 3.4) / 2) : 0; o.material.color.setRGB(1 - 0.25 * p, 1 - 0.1 * p, 1 + 0.2 * p); } });   // (pale)
+    for (const p of priests) pose(p, 'Death01', t, { loop: false, t0: 0.6 + p.i * 0.35 });
+    return { flash: t < 0.4 ? 0.7 * (1 - t / 0.4) : 0, flashColor: 0xd0a0ff };
+  };
+}
