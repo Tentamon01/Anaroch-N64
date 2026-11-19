@@ -51,6 +51,12 @@ filesystem/skills/%.sprite: assets/skills/%.png
 	@echo "    [SKILL] $@"
 	$(N64_BINDIR)/mksprite -f RGBA32 -c 1 -o $(dir $@) "$<"
 
+# the trees' cards (tools/build_leaves.py): grey with a cut-out alpha (IA8: still 4 KB)
+filesystem/tex_leaves.sprite filesystem/tex_pine.sprite: filesystem/tex_%.sprite: assets/tex_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [TEXTURE] $@"
+	$(N64_BINDIR)/mksprite -f IA8 -c 1 -o $(dir $@) "$<"
+
 # the textures of the areas: grey detail (I8, 64x64 = the 4 KB of texture memory), multiplied by the vertex colours
 filesystem/tex_%.sprite: assets/tex_%.png
 	@mkdir -p $(dir $@)

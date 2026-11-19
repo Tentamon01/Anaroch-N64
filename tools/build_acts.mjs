@@ -124,7 +124,7 @@ function build(def, seed) {
   const inside = def.kind === 'interior';
   const S = makeScene(W, H, 8, inside ? { ambient: SAND ? [118 / 255, 96 / 255, 74 / 255] : [104 / 255, 88 / 255, 76 / 255], moon: [0, 0, 0] } : under ? { ambient: SAND ? [110 / 255, 92 / 255, 72 / 255] : [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] }
     : SAND ? { ambient: [74 / 255, 58 / 255, 54 / 255], moon: [175 / 255, 140 / 255, 108 / 255] } : {});
-  const { box, prism, poly, chunkAt, state, lights } = S;
+  const { box, prism, poly, card, chunkAt, state, lights } = S;
   const grid = new Uint8Array(W * H);                  // 0 open; 1 blocked but low (one sees over it); 2 blocked and tall (sight stops)
   const block = (cx, cz, v = 2) => { if (cx >= 0 && cz >= 0 && cx < W && cz < H) grid[cz * W + cx] = v; };
   const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] !== 0;
@@ -405,11 +405,30 @@ function build(def, seed) {
       prism(x, 2.75, z, 0.32, 0.1, 0.4, 4, GOLD);                                          // a king's headdress, gilt worn thin
     }
     function tree(x, z, sc = 1) {
-      if (SAND) { palm(x, z, sc, (theme === 'dunes' || theme === 'valley' || theme === 'obelisk') && rnd() < 0.5); return; }
-      MAT('bark'); prism(x, 0, z, 0.22 * sc, 0.12 * sc, 2.2 * sc, 5, BARK);
-      MAT('plain');
-      if (theme === 'mountain') { prism(x, 0.8 * sc, z, 1.0 * sc, 0.0, 1.8 * sc, 6, PINE, { cap: false }); prism(x, 1.9 * sc, z, 0.75 * sc, 0.0, 1.6 * sc, 6, mul(PINE, 1.15), { cap: false }); }
-      else { prism(x, 1.4 * sc, z, 1.3 * sc, 0.5 * sc, 1.1 * sc, 6, mix(LEAF_DARK, LEAF, rnd()), { ao: 0.75 }); prism(x, 2.5 * sc, z, 0.9 * sc, 0.0, 1.0 * sc, 6, mix(LEAF, MOSS, rnd() * 0.5), { cap: false }); }
+      if (SAND) {                                          // the desert: palms only where there is water (the Oasis, the Post)
+        if (theme === 'oasis' || theme === 'post') { palm(x, z, sc); return; }
+        if (rnd() < 0.15) { palm(x, z, sc * 0.8, true); return; }   // the open sand: now and then a dead palm's trunk, else a boulder
+        MAT('rock'); box(x, 0, z, (1.3 + rnd() * 0.8) * sc, (0.7 + rnd() * 1.5) * sc, (1.3 + rnd() * 0.8) * sc, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: SAND_B });
+        return;
+      }
+      // like the N64's own trees: a trunk and a few crossed cards of leaves (a fir: of its outline), about 20 triangles
+      // (the solid ones took 46). Turned by where it stands (the random numbers stay as they were: the places keep their
+      // layouts)
+      const ang = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 * Math.PI;
+      const stand = (a, w, y0, y1, col) => { const dx = Math.cos(a) * w / 2, dz = Math.sin(a) * w / 2;
+        card([x - dx, y0, z - dz], [x + dx, y0, z + dz], [x + dx, y1, z + dz], [x - dx, y1, z - dz], col, [-Math.sin(a) * 0.5, 0.8, Math.cos(a) * 0.5]); };
+      const lie = (a, size, y, col) => { const r = size / Math.SQRT2, P = k => [x + Math.cos(a + k * Math.PI / 2) * r, y, z + Math.sin(a + k * Math.PI / 2) * r];
+        card(P(0), P(1), P(2), P(3), col, [0, 1, 0]); };
+      MAT('bark'); prism(x, 0, z, 0.2 * sc, 0.1 * sc, (theme === 'mountain' ? 1.3 : 2.0) * sc, 5, BARK, { cap: false });
+      if (theme === 'mountain') {
+        MAT('pine'); for (let k = 0; k < 3; k++) stand(ang + k * Math.PI / 3, 2.7 * sc, 0.45 * sc, 4.6 * sc, mul(PINE, 1.75));
+        MAT('leaves'); lie(ang, 2.3 * sc, 1.9 * sc, mul(PINE, 1.6)); lie(ang + 0.8, 1.5 * sc, 3.1 * sc, mul(PINE, 1.8));   // (seen from above: its boughs)
+      } else {
+        const c1 = mix(LEAF_DARK, LEAF, rnd()), c2 = mix(LEAF, MOSS, rnd() * 0.5);
+        MAT('leaves');
+        for (let k = 0; k < 3; k++) stand(ang + k * Math.PI / 3, 2.9 * sc, 1.25 * sc, 4.0 * sc, mul(c1, 1.25));
+        lie(ang, 2.7 * sc, 2.9 * sc, mul(c2, 1.3)); lie(ang + 0.7, 2.0 * sc, 3.55 * sc, mul(c2, 1.45));
+      }
     }
     function rockPile(x, z, sc = 1) { MAT('rock'); for (let k = 0; k < 3; k++) box(x + (rnd() - 0.5) * 1.2 * sc, 0, z + (rnd() - 0.5) * 1.2 * sc, (0.8 + rnd()) * sc, (0.6 + rnd() * 1.4) * sc, (0.8 + rnd()) * sc, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: mix(ROCK, MOSS, 0.4) }); }
     function ruinWall(x, z, len, along) { MAT('stonewall'); const n = Math.ceil(len / 1.2); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n - 0.5; box(along === 'x' ? x + t * len : x, 0, along === 'z' ? z + t * len : z, along === 'x' ? 1.25 : 0.7, 0.6 + rnd() * 2.4, along === 'z' ? 1.25 : 0.7, mix(STONE_DARK, STONE, rnd()), { top: MOSS }); } }

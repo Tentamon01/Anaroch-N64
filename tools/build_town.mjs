@@ -99,10 +99,17 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   if (tileAt(x, y) !== T.TREE) continue;
   const cx = wx(x) + 0.5, cz = wz(y) + 0.5, k = 0.9 + hash(x, y) * 0.5, g = mix(PINE, hex(0x3b5a3a), hash(y, x));
-  S.state.mat = 'bark'; S.prism(cx, 0, cz, 0.2 * k, 0.13 * k, 1.3 * k, 6, BARK); S.state.mat = 'moss';
-  S.prism(cx, 0.9 * k, cz, 1.15 * k, 0.05, 1.7 * k, 7, g, { ao: 0.7 });
-  S.prism(cx, 1.8 * k, cz, 0.9 * k, 0.05, 1.5 * k, 7, g, { ao: 0.8 });
-  S.prism(cx, 2.6 * k, cz, 0.62 * k, 0.04, 1.3 * k, 7, g, { ao: 0.9 });
+  S.state.mat = 'bark'; S.prism(cx, 0, cz, 0.2 * k, 0.13 * k, 1.3 * k, 6, BARK, { cap: false });
+  S.state.mat = 'pine';                                    // three crossed cards of a fir's outline (tools/build_leaves.py)
+  for (let q = 0; q < 3; q++) {
+    const a = hash(x * 3, y * 5) * Math.PI + q * Math.PI / 3, dx = Math.cos(a) * 1.35 * k, dz = Math.sin(a) * 1.35 * k;
+    S.card([cx - dx, 0.5 * k, cz - dz], [cx + dx, 0.5 * k, cz + dz], [cx + dx, 4.4 * k, cz + dz], [cx - dx, 4.4 * k, cz - dz], mul(g, 1.75), [-Math.sin(a) * 0.5, 0.8, Math.cos(a) * 0.5]);
+  }
+  S.state.mat = 'leaves';                                  // its boughs, seen from above
+  for (const [sz, y, da, br] of [[2.2, 1.8, 0, 1.6], [1.4, 3.0, 0.8, 1.8]]) {
+    const a = hash(y * 7, x) * Math.PI + da, r = sz * k / Math.SQRT2, P = q => [cx + Math.cos(a + q * Math.PI / 2) * r, y * k, cz + Math.sin(a + q * Math.PI / 2) * r];
+    S.card(P(0), P(1), P(2), P(3), mul(g, br), [0, 1, 0]);
+  }
 }
 
 // ---------- the houses ----------

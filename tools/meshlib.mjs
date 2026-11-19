@@ -3,12 +3,14 @@
 import { GLBWriter, f3dMaterial } from './glb.mjs';
 
 // ---------- textures of the areas (tools/build_textures.py): metres one repeat covers ----------
-export const TEX_SCALE = { grass: 2, dirt: 2, cobble: 2.2, sand: 2, water: 3, rock: 2.5, stonewall: 2.4, plaster: 2.5, roof: 2, slate: 2, planks: 1.6, moss: 2.2, bark: 1.2, darkstone: 2.5, mud: 2 };
+// (leaves, pine: cut-out cards, their texture coordinates given with each corner)
+export const TEX_SCALE = { leaves: 1, pine: 1, grass: 2, dirt: 2, cobble: 2.2, sand: 2, water: 3, rock: 2.5, stonewall: 2.4, plaster: 2.5, roof: 2, slate: 2, planks: 1.6, moss: 2.2, bark: 1.2, darkstone: 2.5, mud: 2 };
 export function areaMaterials(prefix) {
   const mats = { plain: f3dMaterial(prefix, null, 0, 0) };
-  for (const k of Object.keys(TEX_SCALE)) mats[k] = f3dMaterial(`${prefix}_${k}`, `tex_${k}.png`, 64, 64, { oneCycle: true });
+  for (const k of Object.keys(TEX_SCALE)) mats[k] = f3dMaterial(`${prefix}_${k}`, `tex_${k}.png`, 64, 64, CARDS.has(k) ? { oneCycle: true, cutout: true, cull: false } : { oneCycle: true });
   return mats;
 }
+const CARDS = new Set(['leaves', 'pine']);   // seen from both sides, cut where the texture is clear
 const lin = c => Math.pow(Math.min(1, Math.max(0, c)), 2.2);
 // Writes chunks (each { pos, nrm, col, idx, mat: a material name per vertex }) as one mesh per chunk with one primitive
 // per material; textured ones get texture coordinates from their position: the ground (facing up) is mapped from above,
@@ -36,7 +38,8 @@ export function writeArea(file, list, mats) {
           const bright = sc && !(m.emit && m.emit[v]) ? 1.25 : 1;                 // the texture darkens a little on average
           const c = [lin(m.col[v * 3] * bright), lin(m.col[v * 3 + 1] * bright), lin(m.col[v * 3 + 2] * bright)];
           let u = null;
-          if (sc) {
+          if (sc && m.uv && m.uv[v]) u = m.uv[v];                                   // (given: a card)
+          else if (sc) {
             if (Math.abs(ny) >= 0.7) u = [(x - ox) / sc, (z - oz) / sc];
             else if (Math.abs(nx) >= Math.abs(nz)) u = [(z - oz) / sc, -(y - oy) / sc];
             else u = [(x - ox) / sc, -(y - oy) / sc];
@@ -101,7 +104,7 @@ export function makeScene(W, H, CHUNK = 8, opts = {}) {
   }
 
   /** A flat-shaded convex polygon. `outward` (a direction) decides which side is the front, so winding never has to be right by hand. */
-  function poly(m, pts, cols, outward, flat = false) {   // flat: the normal is `outward` itself (ground: corners then bake alike)
+  function poly(m, pts, cols, outward, flat = false, uvs = null) {   // flat: the normal is `outward` itself (ground: corners then bake alike); uvs: given texture coordinates
     let n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
     let order = pts.map((_, i) => i);
     if (outward && dot(n, outward) < 0) { order = order.reverse(); n = n.map(v => -v); }
@@ -112,8 +115,16 @@ export function makeScene(W, H, CHUNK = 8, opts = {}) {
       m.pos.push(...p); m.nrm.push(...n);
       const c = Array.isArray(cols[0]) ? cols[i] : cols;
       m.col.push(c[0], c[1], c[2]); m.emit.push(state.emit ? 1 : 0); m.mat.push(state.emit ? 'plain' : state.mat);
+      if (!m.uv) m.uv = [];
+      m.uv[m.pos.length / 3 - 1] = uvs ? uvs[i] : null;
     });
     for (let i = 1; i < pts.length - 1; i++) m.idx.push(base, base + i, base + i + 1);
+  }
+
+  /** A card: a quad showing the whole texture of the current material (leaves, a fir's outline), corners p0..p3 from
+   *  the texture's bottom left, going round; n: the normal its light is baked with (both sides look alike). */
+  function card(p0, p1, p2, p3, color, n, m = chunkAt((p0[0] + p2[0]) / 2, (p0[2] + p2[2]) / 2)) {
+    poly(m, [p0, p1, p2, p3], [mul(color, 0.8), mul(color, 0.8), color, color], n, true, [[0, 1], [1, 1], [1, 0], [0, 0]]);
   }
 
   /** Box centred at (x, z), from y0 up, rotated by ry. Sides are darker at the bottom (ambient occlusion). */
@@ -198,5 +209,5 @@ export function makeScene(W, H, CHUNK = 8, opts = {}) {
     return { chunks: sorted.length, tris, verts };
   }
 
-  return { chunks, lights, state, chunkAt, poly, box, prism, write, writeTextured, W, H };
+  return { chunks, lights, state, chunkAt, poly, card, box, prism, write, writeTextured, W, H };
 }
