@@ -35,10 +35,10 @@ import { makeScene, hex, mix, mul, fbm, vnoise } from './meshlib.mjs';
 // ---------------------------------------------------------------- the places
 // lvl: the monsters' levels (the field next to the town is 0-2: the original's first zone)
 const AREAS = [
-  { id: 'fields', name: 'STORMREACH FIELDS', song: 'ost_39', kind: 'outdoor', theme: 'field', W: 96, H: 80, lvl: [0, 2], exits: { east: 'TOWN', west: 'gloom', north: 'GRAVEYARD' }, entrance: 'den1', mouth: 'cave' },
+  { id: 'fields', name: 'STORMREACH FIELDS', song: 'ost_39', kind: 'outdoor', theme: 'field', W: 96, H: 80, lvl: [0, 2], exits: { east: 'TOWN', west: 'gloom', north: 'GRAVEYARD', south: 'downs' }, entrance: 'den1', mouth: 'cave' },
   { id: 'den1', name: 'THE WOLF DEN', song: 'ost_19', kind: 'cave', W: 60, H: 60, lvl: [1, 3], up: 'fields', down: null },
   { id: 'gloom', name: 'THE GLOOMWOOD', song: 'ost_30', kind: 'outdoor', theme: 'forest', W: 88, H: 64, lvl: [3, 5], exits: { east: 'fields', west: 'foot' }, entrance: 'hollow1', mouth: 'cave', wp: true },
-  { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], exits: { east: 'gloom', west: 'abbey' }, entrance: 'frost1', mouth: 'mountain' },
+  { id: 'foot', name: 'STORMREACH HIGHLANDS', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 88, H: 72, lvl: [6, 8], exits: { east: 'gloom', west: 'abbey', north: 'peak' }, entrance: 'frost1', mouth: 'mountain' },
   { id: 'abbey', name: 'THE RUINED ABBEY', song: 'ost_05', kind: 'outdoor', theme: 'ruins', W: 76, H: 72, lvl: [9, 11], exits: { east: 'foot' }, entrance: 'cata1', mouth: 'stairs', wp: true },
   { id: 'crypt1', name: 'FORGOTTEN CRYPT LEVEL 1', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [2, 4], up: 'GRAVEYARD', down: 'crypt2' },
   { id: 'crypt2', name: 'FORGOTTEN CRYPT LEVEL 2', song: 'ost_24', kind: 'crypt', W: 64, H: 64, lvl: [3, 5], up: 'crypt1', down: null },
@@ -54,13 +54,13 @@ const AREAS = [
 // Act II: the desert. Its monsters' levels go on from Act I's (its last, the Catacombs' bottom, is 17)
 const AREAS2 = [
   { id: 'post', name: 'SUNSCAR POST', song: 'ost_42', kind: 'outdoor', theme: 'post', town: true, W: 64, H: 56, lvl: [0, 0], exits: { west: 'dunes' }, wp: true },
-  { id: 'dunes', name: 'THE GOLDEN DUNES', song: 'ost_43', kind: 'outdoor', theme: 'dunes', W: 96, H: 80, lvl: [16, 18], exits: { east: 'post', west: 'oasis', north: 'canyon' }, entrance: 'tomb1', mouth: 'stairs' },
+  { id: 'dunes', name: 'THE GOLDEN DUNES', song: 'ost_43', kind: 'outdoor', theme: 'dunes', W: 96, H: 80, lvl: [16, 18], exits: { east: 'post', west: 'oasis', north: 'canyon', south: 'flats' }, entrance: 'tomb1', mouth: 'stairs' },
   { id: 'tomb1', name: 'THE SAND TOMBS LEVEL 1', song: 'ost_25', kind: 'tomb', W: 64, H: 64, lvl: [17, 19], up: 'dunes', down: 'tomb2' },
   { id: 'tomb2', name: 'THE SAND TOMBS LEVEL 2', song: 'ost_25', kind: 'tomb', W: 66, H: 66, lvl: [18, 20], up: 'tomb1', down: null },
   { id: 'canyon', name: 'THE SCORCHED CANYON', song: 'ost_44', kind: 'outdoor', theme: 'canyon', W: 80, H: 80, lvl: [18, 20], exits: { south: 'dunes' }, entrance: 'nest1', mouth: 'mountain' },
   { id: 'nest1', name: 'SCORPION HOLLOW LEVEL 1', song: 'ost_18', kind: 'sandcave', W: 72, H: 72, lvl: [19, 21], up: 'canyon', down: 'nest2' },
   { id: 'nest2', name: 'SCORPION HOLLOW LEVEL 2', song: 'ost_18', kind: 'sandcave', W: 72, H: 72, lvl: [20, 22], up: 'nest1', down: null },
-  { id: 'oasis', name: 'THE DRY OASIS', song: 'ost_43', kind: 'outdoor', theme: 'oasis', W: 88, H: 72, lvl: [19, 21], exits: { east: 'dunes', west: 'valley' }, wp: true },
+  { id: 'oasis', name: 'THE DRY OASIS', song: 'ost_43', kind: 'outdoor', theme: 'oasis', W: 88, H: 72, lvl: [19, 21], exits: { east: 'dunes', west: 'valley' }, entrance: 'well1', mouth: 'stairs', wp: true },
   { id: 'valley', name: 'THE VALE OF KINGS', song: 'ost_44', kind: 'outdoor', theme: 'valley', W: 88, H: 72, lvl: [21, 23], exits: { east: 'oasis', west: 'obelisk' }, entrance: 'pyr1', mouth: 'pyramid' },
   ...[1, 2, 3].map(k => ({ id: `pyr${k}`, name: `THE GREAT PYRAMID LEVEL ${k}`, song: 'ost_20', kind: 'pyramid', W: 68 + k * 2, H: 68 + k * 2,
     lvl: [21 + k, 23 + k], up: k === 1 ? 'valley' : `pyr${k - 1}`, down: k < 3 ? `pyr${k + 1}` : null })),
@@ -68,13 +68,38 @@ const AREAS2 = [
   ...[1, 2, 3, 4, 5].map(k => ({ id: `vault${k}`, name: `THE OBELISK VAULTS LEVEL ${k}`, song: 'ost_25', kind: 'vault', W: 72 + k * 2, H: 72 + k * 2,
     lvl: [24 + k, 26 + k], up: k === 1 ? 'obelisk' : `vault${k - 1}`, down: k < 5 ? `vault${k + 1}` : null, wp: k === 1 || k === 3, boss: k === 5 })),
 ];
+// The side places (numbered after Act II's, so the waypoints of saved games keep their bits): forks off the acts' roads
+// that nothing needs walked (each holds an optional quest's foe), and the houses one can go into in the two towns.
+//   the Barrow Downs (south of the Fields) and the Old Barrow: Hrothgar the Unquiet (Marta's quest, the Storm Lantern)
+//   the Windshear Peak (north of the Highlands) and the Drowned Shrine: Sister Vexa (Brother Ansel's quest)
+//   the Salt Flats (south of the Dunes) and the Buried Caravan: Khepri the Grave-Robber (Zahra's quest)
+//   the Bitter Well 1-2 (under the Dry Oasis): the Mother of Scorpions (Amun the water-carrier's quest)
+// A house's door in the town leads in (walking north, one comes in by its south wall facing north); its own door back
+// out (walking south, out of the town's door facing south).
+const SIDES = [
+  { id: 'downs', act: 1, name: 'THE BARROW DOWNS', song: 'ost_39', kind: 'outdoor', theme: 'field', W: 80, H: 64, lvl: [2, 4], exits: { north: 'fields' }, entrance: 'barrow', mouth: 'stairs', stones: true },
+  { id: 'barrow', act: 1, name: 'THE OLD BARROW', song: 'ost_24', kind: 'crypt', W: 56, H: 56, lvl: [3, 5], up: 'downs', down: null, quest: 0 },
+  { id: 'peak', act: 1, name: 'THE WINDSHEAR PEAK', song: 'ost_38', kind: 'outdoor', theme: 'mountain', W: 80, H: 64, lvl: [7, 9], exits: { south: 'foot' }, entrance: 'shrine', mouth: 'cave' },
+  { id: 'shrine', act: 1, name: 'THE DROWNED SHRINE', song: 'ost_19', kind: 'cave', W: 60, H: 60, lvl: [8, 10], up: 'peak', down: null, quest: 1 },
+  { id: 'flats', act: 2, name: 'THE SALT FLATS', song: 'ost_43', kind: 'outdoor', theme: 'dunes', W: 88, H: 64, lvl: [17, 19], exits: { north: 'dunes' }, entrance: 'caravan', mouth: 'stairs' },
+  { id: 'caravan', act: 2, name: 'THE BURIED CARAVAN', song: 'ost_25', kind: 'tomb', W: 58, H: 58, lvl: [18, 20], up: 'flats', down: null, quest: 2 },
+  { id: 'well1', act: 2, name: 'THE BITTER WELL LEVEL 1', song: 'ost_18', kind: 'sandcave', W: 60, H: 60, lvl: [20, 22], up: 'oasis', down: 'well2' },
+  { id: 'well2', act: 2, name: 'THE BITTER WELL LEVEL 2', song: 'ost_18', kind: 'sandcave', W: 62, H: 62, lvl: [21, 23], up: 'well1', down: null, quest: 3 },
+  { id: 'i_trade', act: 1, name: "GIDEON'S TRADING HOUSE", song: 'town', kind: 'interior', style: 'shop', W: 16, H: 14, town: 'TOWN', door: 'market' },
+  { id: 'i_scrip', act: 1, name: 'THE SCRIPTORIUM', song: 'town', kind: 'interior', style: 'chapel', W: 16, H: 14, town: 'TOWN', door: 'library' },
+  { id: 'i_inn', act: 1, name: 'THE STORM LANTERN', song: 'town', kind: 'interior', style: 'tavern', W: 18, H: 14, town: 'TOWN', door: 'tavern' },
+  { id: 'i_bazaar', act: 2, name: "ZAHRA'S BAZAAR", song: 'ost_42', kind: 'interior', style: 'bazaar', W: 16, H: 14, town: 'post', door: 0 },
+  { id: 'i_nefer', act: 2, name: 'THE HOUSE OF NEFER', song: 'ost_42', kind: 'interior', style: 'scrolls', W: 14, H: 12, town: 'post', door: 1 },
+  { id: 'i_cistern', act: 2, name: 'THE CISTERN HOUSE', song: 'ost_42', kind: 'interior', style: 'cistern', W: 18, H: 14, town: 'post', door: 2 },
+];
 AREAS.forEach(a => { a.act = 1; }); AREAS2.forEach(a => { a.act = 2; });
 for (const a of [...AREAS, ...AREAS2]) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);
 // the desert's places and dungeons: sandstone, sand, palms
-const DESERT = new Set(['post', 'dunes', 'canyon', 'oasis', 'valley', 'obelisk', 'tomb', 'pyramid', 'vault', 'sandcave']);
+const DESERT = new Set(['post', 'dunes', 'canyon', 'oasis', 'valley', 'obelisk', 'tomb', 'pyramid', 'vault', 'sandcave', 'bazaar', 'scrolls', 'cistern']);
 const FIRST = 2;                                       // AREA_TOWN 0, AREA_GRAVEYARD 1, then these
 const enumName = id => id === 'GRAVEYARD' || id === 'TOWN' ? `AREA_${id}` : `AREA_${id.toUpperCase()}`;
-const byId = Object.fromEntries([...AREAS, ...AREAS2].map(a => [a.id, a]));
+const byId = Object.fromEntries([...AREAS, ...AREAS2, ...SIDES].map(a => [a.id, a]));
+const isSide = id => SIDES.some(a => a.id === id);
 
 // ---------------------------------------------------------------- colours
 const GRASS_A = hex(0x3c4a2a), GRASS_B = hex(0x4f5a32), DIRT_G = hex(0x6b5638), DIRT_DARK_G = hex(0x4a3c2a), MOSS_G = hex(0x4a5a34);
@@ -91,12 +116,13 @@ function build(def, seed) {
   const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const { W, H } = def;
   const under = def.kind !== 'outdoor';
-  const SAND = DESERT.has(def.theme) || DESERT.has(def.kind);
+  const SAND = DESERT.has(def.theme) || DESERT.has(def.kind) || DESERT.has(def.style);
   const STONE = SAND ? hex(0xa88c62) : STONE_G, STONE_DARK = SAND ? hex(0x7c6446) : STONE_DARK_G, STONE_PALE = SAND ? hex(0xcdb489) : STONE_PALE_G;
   const ROCK = SAND ? hex(0xa0764e) : ROCK_G, ROCK_DARK = SAND ? hex(0x74523a) : ROCK_DARK_G, MOSS = SAND ? hex(0xb89466) : MOSS_G;
   const DIRT = SAND ? hex(0x8e6e46) : DIRT_G, DIRT_DARK = SAND ? hex(0x6e5236) : DIRT_DARK_G;
   // (the desert's night: a warm dusk light, the moon low and amber)
-  const S = makeScene(W, H, 8, under ? { ambient: SAND ? [110 / 255, 92 / 255, 72 / 255] : [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] }
+  const inside = def.kind === 'interior';
+  const S = makeScene(W, H, 8, inside ? { ambient: SAND ? [118 / 255, 96 / 255, 74 / 255] : [104 / 255, 88 / 255, 76 / 255], moon: [0, 0, 0] } : under ? { ambient: SAND ? [110 / 255, 92 / 255, 72 / 255] : [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] }
     : SAND ? { ambient: [74 / 255, 58 / 255, 54 / 255], moon: [175 / 255, 140 / 255, 108 / 255] } : {});
   const { box, prism, poly, chunkAt, state, lights } = S;
   const grid = new Uint8Array(W * H);                  // 0 open; 1 blocked but low (one sees over it); 2 blocked and tall (sight stops)
@@ -104,7 +130,7 @@ function build(def, seed) {
   const blocked = (cx, cz) => cx < 0 || cz < 0 || cx >= W || cz >= H || grid[cz * W + cx] !== 0;
   const wx = cx => cx - W / 2, wz = cz => cz - H / 2;
   const cxOf = x => Math.floor(x + W / 2), czOf = z => Math.floor(z + H / 2);
-  const out = { gates: [], spawns: [], props: [] };   // props: { type: 0 door, 1 chest, 2 locked chest, 3 crate, 4 barrel, cx, cz, axis }
+  const out = { gates: [], spawns: [], props: [], doors: [], spots: [] };   // props: { type: 0 door, 1 chest, 2 locked chest, 3 crate, 4 barrel, cx, cz, axis }
   const MAT = m => { state.mat = m; };
   function fire(x, y, z, big = 1) {
     state.emit = true;
@@ -120,10 +146,111 @@ function build(def, seed) {
   function prop(type, cx, cz, axis = 0) { out.props.push({ type, cx, cz, axis }); taken.add(cz * W + cx); if (type === 0) taken.add(axis ? (cz + 1) * W + cx : cz * W + cx + 1); }
   function chestAt(cx, cz) { prop(rnd() < 0.25 ? 2 : 1, cx, cz); }
   function cluster(cx, cz) { for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (rnd() < 0.7 && free1(cx + dx, cz + dz)) prop(rnd() < 0.5 ? 3 : 4, cx + dx, cz + dz); }
-  if (!under) outdoor(); else dungeon();
+  if (inside) interior(); else if (!under) outdoor(); else dungeon();
   for (const q of out.props) { block(q.cx, q.cz, q.type === 0 ? 2 : 1); if (q.type === 0) block(q.cx + (q.axis ? 0 : 1), q.cz + (q.axis ? 1 : 0)); }   // (closed doors stop sight; chests, crates and barrels do not)
   const propCell = new Set(out.props.flatMap(q => q.type === 0 ? [q.cz * W + q.cx, (q.cz + (q.axis ? 1 : 0)) * W + q.cx + (q.axis ? 0 : 1)] : [q.cz * W + q.cx]));
   out.spawns = out.spawns.filter(([x, z]) => !propCell.has(czOf(z) * W + cxOf(x)));
+
+  // ---------------------------------------------------------------- a house's inside
+  // One room, the rest of the map solid black. The north and west walls stand tall (the camera looks north-north-west),
+  // the south and east ones are low, so the room is seen into; the door is in the middle of the south wall.
+  function interior() {
+    const x0 = 2, z0 = 2, x1 = W - 3, z1 = H - 3, st = def.style;
+    for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) if (cx < x0 || cx > x1 || cz < z0 || cz > z1) block(cx, cz);
+    const dc = Math.floor(W / 2);                                                          // the door: cells dc-1 and dc
+    for (const cx of [dc - 1, dc]) for (let cz = z1 + 1; cz < H; cz++) grid[cz * W + cx] = 0;
+    const WALL = SAND ? ADOBE : hex(0x8a7a62), TIMBER = hex(0x3e2c1e), WOODF = SAND ? hex(0x9a7a52) : hex(0x6a4a30);
+    // the floor: boards (sandstone flags in the desert)
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      const x = wx(cx), z = wz(cz), q = [[x, 0, z], [x, 0, z + 1], [x + 1, 0, z + 1], [x + 1, 0, z]];
+      MAT(SAND ? 'cobble' : 'planks');
+      poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(WOODF, 0.82 + vnoise(px * 1.7, pz * 0.6) * 0.3)), [0, 1, 0], true);
+    }
+    for (const cx of [dc - 1, dc]) { const x = wx(cx), z = wz(z1 + 1), q = [[x, 0, z], [x, 0, z + 1], [x + 1, 0, z + 1], [x + 1, 0, z]]; MAT(SAND ? 'cobble' : 'planks'); poly(chunkAt(x + 0.5, z + 0.5), q, mul(WOODF, 0.7), [0, 1, 0], true); }
+    // the walls
+    MAT('plaster');
+    const xa = wx(x0), xb = wx(x1 + 1), za = wz(z0), zb = wz(z1 + 1);
+    box((xa + xb) / 2, 0, za - 0.3, xb - xa + 1.2, 3.2, 0.6, WALL, { top: mul(WALL, 0.5) });                       // north, tall
+    box(xa - 0.3, 0, (za + zb) / 2, 0.6, 3.2, zb - za, WALL, { top: mul(WALL, 0.5) });                                  // west, tall
+    box(xb + 0.3, 0, (za + zb) / 2, 0.6, 0.7, zb - za + 1.2, mul(WALL, 0.9), { top: TIMBER });                          // east, low
+    const dl = wx(dc - 1), dr = wx(dc + 1);
+    box((xa - 0.6 + dl) / 2, 0, zb + 0.3, dl - xa + 0.6, 0.7, 0.6, mul(WALL, 0.9), { top: TIMBER });                    // south, low, the door between
+    box((dr + xb + 0.6) / 2, 0, zb + 0.3, xb + 0.6 - dr, 0.7, 0.6, mul(WALL, 0.9), { top: TIMBER });
+    MAT('planks');
+    for (let x = xa + 1.5; x < xb - 0.5; x += 3) box(x, 0, za - 0.02, 0.28, 3.2, 0.2, TIMBER);                         // the timbers of the tall walls
+    for (let z = za + 1.5; z < zb - 0.5; z += 3) box(xa - 0.02, 0, z, 0.2, 3.2, 0.28, TIMBER);
+    box((xa + xb) / 2, 2.9, za + 0.05, xb - xa, 0.22, 0.2, TIMBER); box(xa + 0.05, 2.9, (za + zb) / 2, 0.2, 0.22, zb - za, TIMBER);
+    for (const x of [dl - 0.15, dr + 0.15]) box(x, 0, zb + 0.3, 0.3, 1.2, 0.7, TIMBER);                                // the door posts
+    MAT('plain'); state.emit = true;                                                                                     // windows in the tall walls, the night outside
+    for (let x = xa + 3; x < xb - 1.5; x += 4) poly(chunkAt(x, za), [[x - 0.4, 1.4, za + 0.01], [x + 0.4, 1.4, za + 0.01], [x + 0.4, 2.3, za + 0.01], [x - 0.4, 2.3, za + 0.01]], hex(0x1a2234), [0, 0, 1]);
+    state.emit = false;
+    const C = (cx, cz) => [wx(cx) + 0.5, wz(cz) + 0.5];
+    const solid = (cxa, cza, cxb, czb, v = 1) => { for (let cz = cza; cz <= czb; cz++) for (let cx = cxa; cx <= cxb; cx++) block(cx, cz, v); };
+    const candle = (x, y, z) => { MAT('plain'); prism(x, y, z, 0.05, 0.05, 0.22, 5, hex(0xe8dcc0)); fire(x, y + 0.22, z, 0.18); };
+    const shelf = (cxa, cxb, goods) => {                                                  // against the north wall
+      solid(cxa, z0, cxb, z0, 2);
+      const xs = wx(cxa), xe = wx(cxb + 1), z = wz(z0) + 0.32;
+      MAT('planks'); box((xs + xe) / 2, 0, z, xe - xs, 2.4, 0.6, mul(TIMBER, 1.2));
+      for (let y = 0.5; y < 2.3; y += 0.6) { box((xs + xe) / 2, y, z + 0.05, xe - xs - 0.1, 0.06, 0.55, mul(WOODF, 1.1)); MAT('plain'); for (let x = xs + 0.25; x < xe - 0.2; x += 0.32) if (rnd() < 0.8) box(x, y + 0.06, z + 0.1, 0.22, 0.18 + rnd() * 0.22, 0.3, goods[Math.floor(rnd() * goods.length)]); MAT('planks'); }
+    };
+    const table = (cx, cz) => { solid(cx, cz, cx + 1, cz); const [x, z] = C(cx, cz); MAT('planks'); box(x + 0.5, 0.72, z, 1.8, 0.08, 0.9, WOODF); for (const [ox, oz] of [[-0.75, -0.35], [1.75, -0.35], [-0.75, 0.35], [1.75, 0.35]]) box(x + ox, 0, z + oz, 0.1, 0.72, 0.1, TIMBER); for (const ox of [-0.2, 1.2]) { box(x + ox, 0, z + 0.8, 0.35, 0.45, 0.35, TIMBER); box(x + ox, 0, z - 0.8, 0.35, 0.45, 0.35, TIMBER); } candle(x + 0.5, 0.8, z); };
+    const barrel = (cx, cz) => { block(cx, cz); const [x, z] = C(cx, cz); MAT('planks'); prism(x, 0, z, 0.38, 0.33, 0.95, 8, mul(WOODF, 0.9), { ao: 0.7 }); };
+    const crate = (cx, cz) => { block(cx, cz); const [x, z] = C(cx, cz); MAT('planks'); box(x, 0, z, 0.8, 0.8, 0.8, mul(WOODF, 0.95), { ry: rnd() * 0.5 }); };
+    const rug = (x, z, w, h, c) => { MAT('plain'); box(x, 0, z, w, 0.02, h, c); box(x, 0.01, z, w - 0.4, 0.02, h - 0.4, mul(c, 1.3)); };
+    const hearth = (cx) => { solid(cx - 1, z0, cx + 1, z0, 2); const x = wx(cx) + 0.5, z = wz(z0) + 0.35; MAT('stonewall'); box(x, 0, z, 2.4, 1.3, 0.8, STONE_DARK, { top: STONE }); box(x, 1.3, z - 0.1, 1.8, 1.9, 0.6, STONE); MAT('plain'); state.emit = true; box(x, 0.05, z + 0.2, 1.3, 0.8, 0.3, hex(0x140a06)); state.emit = false; fire(x, 0.1, z + 0.25, 0.8); };
+    const lamp = (x, z) => { MAT('plain'); box(x, 2.6, z, 0.05, 0.5, 0.05, IRON); box(x, 2.3, z, 0.3, 0.3, 0.3, IRON); fire(x, 2.25, z, 0.3); };
+    const GOODS = [hex(0x8a4a2a), hex(0x4a6a3a), hex(0xb08a4a), hex(0x6a3a5a), hex(0x8a8a8a), hex(0x3a4a7a)];
+    const mid = Math.floor((x0 + x1) / 2);
+    if (st === 'shop' || st === 'bazaar') {
+      // goods on shelves behind, a counter across the room, the keeper between them
+      shelf(x0 + 1, x1 - 1, SAND ? [hex(0xb06a2a), hex(0xd8b048), hex(0x8a2a22), hex(0x2a3a6a)] : GOODS);
+      const cz = z0 + 3;
+      solid(x0 + 2, cz, x1 - 2, cz);
+      MAT('planks'); box((wx(x0 + 2) + wx(x1 - 1)) / 2, 0, wz(cz) + 0.5, wx(x1 - 1) - wx(x0 + 2), 1.0, 0.8, mul(WOODF, 0.85), { top: mul(WOODF, 1.15) });
+      MAT('plain'); for (let x = wx(x0 + 2) + 0.4; x < wx(x1 - 1) - 0.3; x += 0.9) if (rnd() < 0.6) box(x, 1.0, wz(cz) + 0.5, 0.3, 0.2, 0.3, GOODS[Math.floor(rnd() * GOODS.length)]);
+      if (st === 'bazaar') { for (const [x, c] of [[wx(x0) + 1.2, CLOTHS[0]], [wx(x1) - 0.2, CLOTHS[1]]]) { MAT('plain'); box(x, 0, wz(z0) + 2, 0.08, 2.8, 2.0, c); } rug(wx(mid) + 0.5, wz(z1) - 1.5, 4.5, 2.6, CLOTHS[2]); for (let k = 0; k < 5; k++) { const cx = x0 + 1 + k * 2, cz2 = z1 - (k % 2); if (k !== 2 && cx < dc - 2 || cx > dc + 1) { block(cx, cz2); const [x, z] = C(cx, cz2); MAT('plain'); prism(x, 0, z, 0.32, 0.2, 0.7, 7, mix(hex(0xa0603a), hex(0xc08a4a), rnd())); } } }
+      else { barrel(x0, z1); barrel(x0 + 1, z1); crate(x1, z1); crate(x1, z1 - 1); rug(wx(mid) + 0.5, wz(cz + 3) + 0.5, 4, 2.4, hex(0x6a2a22)); }
+      lamp(wx(mid) + 0.5, wz(z0 + 2)); lamp(wx(mid) + 0.5, wz(z1 - 1));
+      out.spots.push(C(mid, z0 + 2), C(x0 + 2, z1 - 2));
+    } else if (st === 'chapel' || st === 'scrolls') {
+      // shelves of books (jars and scroll racks), a reading desk, candles, benches
+      shelf(x0, x0 + 3, SAND ? [hex(0xd8c8a0), hex(0xb89a6a), hex(0x8a6a4a)] : [hex(0x5a2a1a), hex(0x2a3a5a), hex(0x4a4a2a), hex(0x6a2a3a)]);
+      shelf(x1 - 3, x1, SAND ? [hex(0xd8c8a0), hex(0xa0603a)] : [hex(0x5a2a1a), hex(0x2a3a5a), hex(0x6a5a2a)]);
+      const dx = mid, dz = z0 + 2;
+      solid(dx - 1, dz, dx + 1, dz);
+      MAT('planks'); box(wx(dx) + 0.5, 0, wz(dz) + 0.5, 2.6, 0.85, 0.9, mul(WOODF, 0.8), { top: mul(WOODF, 1.1) });
+      MAT('plain'); box(wx(dx) + 0.1, 0.85, wz(dz) + 0.5, 0.7, 0.06, 0.5, hex(0xe8dcc0)); candle(wx(dx) + 1.2, 0.85, wz(dz) + 0.4); candle(wx(dx) - 0.6, 0.85, wz(dz) + 0.3);
+      if (st === 'chapel') {
+        for (const cz of [z1 - 3, z1 - 1]) for (const [a, b] of [[x0 + 1, dc - 3], [dc + 2, x1 - 1]]) { solid(a, cz, b, cz); MAT('planks'); box((wx(a) + wx(b + 1)) / 2, 0, wz(cz) + 0.5, wx(b + 1) - wx(a) - 0.2, 0.5, 0.45, TIMBER); }
+        for (const cx of [x0, x1]) { block(cx, z0 + 4); const [x, z] = C(cx, z0 + 4); MAT('stonewall'); prism(x, 0, z, 0.2, 0.16, 1.2, 6, STONE); candle(x, 1.2, z); }
+        lamp(wx(mid) + 0.5, wz(z0 + 5));
+      } else {
+        rug(wx(mid) + 0.5, wz(z1) - 2, 4, 2.6, CLOTHS[3]);
+        for (const [cx, cz] of [[x0, z1], [x0 + 1, z1], [x1, z1 - 1], [x1, z1]]) { block(cx, cz); const [x, z] = C(cx, cz); MAT('plain'); prism(x, 0, z, 0.3, 0.18, 0.8, 7, mix(hex(0xa0603a), hex(0xc8a474), rnd())); }
+        brazier(wx(x0 + 1) + 0.5, wz(z0 + 4) + 0.5); block(x0 + 1, z0 + 4);
+      }
+      out.spots.push(C(dx, dz + 1), C(x1 - 1, z1 - 2));
+    } else {
+      // the tavern (the cistern house): a hearth (a pool), the bar down one side, tables
+      if (st === 'cistern') {
+        const pcx = mid, pcz = Math.floor((z0 + z1) / 2) + 1;
+        solid(pcx - 1, pcz - 1, pcx + 1, pcz + 1);
+        const [px, pz] = C(pcx, pcz);
+        MAT('stonewall'); prism(px, 0, pz, 1.7, 1.7, 0.55, 10, STONE); MAT('plain'); prism(px, 0.56, pz, 1.4, 1.4, 0.02, 10, hex(0x2a4a5a));
+        brazier(wx(x0) + 0.5, wz(z0) + 0.5); block(x0, z0); brazier(wx(x1) + 0.5, wz(z0) + 0.5); block(x1, z0);
+      } else hearth(mid);
+      const bx = x1 - 2;
+      solid(bx, z0 + 1, bx, z0 + 5);
+      MAT('planks'); box(wx(bx) + 0.5, 0, (wz(z0 + 1) + wz(z0 + 6)) / 2, 0.8, 1.05, 5, mul(WOODF, 0.85), { top: mul(WOODF, 1.15) });
+      for (let k = 0; k < 4; k++) barrel(x1, z0 + k);
+      table(x0 + 1, z1 - 2); table(x0 + 1, z0 + 3);
+      if (st !== 'cistern') table(mid + 1, z1 - 2);
+      lamp(wx(mid) + 0.5, wz(z0 + 3)); if (st === 'cistern') lamp(wx(x0 + 2), wz(z1 - 1));
+      out.spots.push(C(x1 - 1, z0 + 3), C(x0 + 3, z1 - 1));
+    }
+    out.exit = { box: [dl, zb + 0.25, dr, zb + 3] };                                   // (walking out through the door)
+    out.start = [wx(dc), zb - 0.6];
+  }
 
   // ---------------------------------------------------------------- outdoor
   function outdoor() {
@@ -232,6 +359,7 @@ function build(def, seed) {
         MAT('plaster'); box(hx, 0, hz, w - 0.1, ht, h - 0.1, c, { top: mul(c, 0.8) });
         for (const [ox, oz, sx, sz] of [[0, -h / 2 + 0.12, w - 0.1, 0.24], [0, h / 2 - 0.12, w - 0.1, 0.24], [-w / 2 + 0.12, 0, 0.24, h - 0.1], [w / 2 - 0.12, 0, 0.24, h - 0.1]]) box(hx + ox, ht, hz + oz, sx, 0.32, sz, mul(c, 1.05));   // the roof's low wall
         const dX = hx + (rnd() - 0.5) * (w - 3), fz = hz + h / 2 + 0.01;
+        out.doors.push({ x: dX, z: fz - 0.01, d: Math.hypot(wx(x0) + w / 2 - wx(hub[0]), wz(z0) + h / 2 - wz(hub[1])) });
         MAT('plain');
         poly(chunkAt(dX, fz), [[dX - 0.5, 0.02, fz], [dX + 0.5, 0.02, fz], [dX + 0.5, 1.75, fz], [dX - 0.5, 1.75, fz]], hex(0x0a0806), [0, 0, 1]);   // its door, dark
         for (const wxo of [-1.6, 1.6]) if (Math.abs(dX + wxo - hx) < w / 2 - 0.6) poly(chunkAt(dX + wxo, fz), [[dX + wxo - 0.25, 1.3, fz], [dX + wxo + 0.25, 1.3, fz], [dX + wxo + 0.25, 1.8, fz], [dX + wxo - 0.25, 1.8, fz]], hex(0x140c08), [0, 0, 1]);
@@ -308,6 +436,15 @@ function build(def, seed) {
       for (const i of pool) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cx = i % W + dx * 2, cz = Math.floor(i / W) + dz * 2; if (!blocked(cx, cz) && !isRoad(cx, cz) && rnd() < 0.12) { block(cx, cz, 1); reeds(wx(cx) + 0.5, wz(cz) + 0.5); } }
     }
     if (def.town) town();
+    if (def.stones) for (let i = 0, made = 0; made < 14 && i < 3000; i++) {             // the downs: barrow mounds, standing stones
+      const cx = 5 + Math.floor(rnd() * (W - 10)), cz = 5 + Math.floor(rnd() * (H - 10));
+      let ok = true; for (let dz = -2; dz <= 2 && ok; dz++) for (let dx = -2; dx <= 2 && ok; dx++) if (blocked(cx + dx, cz + dz) || keepClear(cx + dx, cz + dz)) ok = false;
+      if (!ok) continue;
+      made++;
+      const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
+      if (made % 2) { MAT('moss'); prism(x, 0, z, 2.3, 1.2, 1.3, 9, mix(GRASS_A, MOSS, rnd()), { ao: 0.8 }); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) block(cx + dx, cz + dz); }
+      else { MAT('stonewall'); for (let k = 0; k < 3; k++) { const a = rnd() * 6.283; box(x + Math.cos(a) * 1.2, 0, z + Math.sin(a) * 1.2, 0.6, 1.6 + rnd() * 1.4, 0.45, mix(STONE_DARK, STONE_PALE, rnd()), { ry: a, top: MOSS }); } for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) block(cx + dx, cz + dz, 1); }
+    }
     for (let i = 0, made = 0; made < count && i < 8000; i++) {
       const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
       if (blocked(cx, cz) || keepClear(cx, cz)) continue;
@@ -543,7 +680,7 @@ function build(def, seed) {
         if (ok) out.wp = [wx(cx) + 0.5, wz(cz) + 0.5];
       }
     }
-    if (def.boss) out.boss = [dx, dz];
+    if (def.boss || def.quest !== undefined) out.boss = [dx, dz];
     for (let i = 0; out.spawns.length < 64 && i < 9000; i++) {
       const cx = 2 + Math.floor(rnd() * (W - 4)), cz = 2 + Math.floor(rnd() * (H - 4));
       if (blocked(cx, cz) || dist[cz * W + cx] < 8) continue;
@@ -551,7 +688,8 @@ function build(def, seed) {
     }
   }
 
-  const stats = S.writeTextured(`assets/a${def.act}_${def.id}.glb`, `a${def.act}${def.id}`, `a${def.act}${def.id}`);
+  const stem = def.kind === 'interior' ? `sd_${def.id}` : `a${def.act}_${def.id}`;
+  const stats = S.writeTextured(`assets/${stem}.glb`, stem.replace(/_/g, ''), stem.replace(/_/g, ''));
   console.log(`${def.id}: ${stats.chunks} chunks, ${stats.tris} tris, ${lights.length} lights, ${out.spawns.length} spawns, ${out.props.filter(q => !q.type).length} doors, ${out.props.filter(q => q.type === 1 || q.type === 2).length} chests, ${out.props.filter(q => q.type > 2).length} crates and barrels`);
   return { ...out, grid, lights };
 }
@@ -560,6 +698,17 @@ function build(def, seed) {
 const built = {};
 AREAS.forEach((a, i) => { built[a.id] = build(a, 1234 + i * 977); });
 AREAS2.forEach((a, i) => { built[a.id] = build(a, 4321 + i * 977); });
+SIDES.forEach((a, i) => { built[a.id] = build(a, 7777 + i * 977); });
+// the doors one can go in by: Stormreach's houses (its map: tools/export_town.mts), Sunscar Post's (the three nearest its
+// square)
+const TOWNMAP = JSON.parse(fs.readFileSync('out/town_stormreach.json', 'utf8'));
+const DOORS = { TOWN: {}, post: built.post.doors.slice().sort((p, q) => p.d - q.d) };
+for (const b of TOWNMAP.buildings) {
+  if (b.face !== 's') continue;
+  const x = b.doorX - TOWNMAP.W / 2 + 0.5, z = b.y + b.h - TOWNMAP.H / 2;                // (the door's middle, on the house's front)
+  DOORS.TOWN[b.id] = { x, z };
+}
+const doorOf = d => DOORS[d.town][d.door];
 const gy = fs.readFileSync('src/area_graveyard.h', 'utf8');
 const gyVal = n => gy.match(new RegExp(`${n}\\[\\d\\] = \\{([^}]*)\\}`))[1].split(',').map(v => parseFloat(v));
 const GY = { southArrive: gyVal('gy_south_arrive'), cryptArrive: gyVal('gy_crypt_arrive') };
@@ -572,7 +721,9 @@ const f = v => `${v.toFixed(2)}f`;
 const gate = (box, dest, at, rot) => `{${box.map(f).join(', ')}, ${enumName(dest)}, ${f(at[0])}, ${f(at[1])}, ${f(rot)}}`;
 // where one arrives in `to` coming from `from`, and facing which way
 function arrival(to, from) {
+  if (byId[from] && byId[from].kind === 'interior') { const o = doorOf(byId[from]); return [[o.x, o.z + 1.15], R.S]; }   // out of a house: before its door, walking on
   if (to === 'TOWN') return [TN_ARRIVE, FACE.east];
+  if (byId[to] && byId[to].kind === 'interior') return [built[to].start, R.N];
   if (to === 'GRAVEYARD') return from === 'crypt1' ? [GY.cryptArrive, R.S] : [GY.southArrive, FACE.north];
   const b = built[to], d = byId[to];
   if (d.kind === 'outdoor') {
@@ -596,7 +747,7 @@ h += '\n// the places of Act 1 (the town and the Graveyard are made in areas_ini
 for (const a of AREAS) {
   const b = built[a.id], gates = [];
   if (a.kind === 'outdoor') {
-    for (const [side, to] of Object.entries(a.exits)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
+    for (const [side, to] of Object.entries(a.exits)) if (!isSide(to)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
     gates.push(gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
   } else {
     gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
@@ -615,7 +766,7 @@ console.log(`wrote src/act1.h: ${AREAS.length} places`);
 
 // Act II: its places numbered on from Act I's; its town is one of them (AREA_POST)
 h = '// Generated by tools/build_acts.mjs. Do not edit.\n#pragma once\n#include <stdint.h>\n\n';
-h += `enum { ${AREAS2.map((a, i) => `${enumName(a.id)} = AREA_A1_END + ${i}`).join(', ')}, AREA_COUNT };\n\n`;
+h += `enum { ${AREAS2.map((a, i) => `${enumName(a.id)} = AREA_A1_END + ${i}`).join(', ')}, AREA_A2_END };   // (the side places follow: sides.h)\n\n`;
 for (const a of AREAS2) {
   const b = built[a.id], P = `a2_${a.id}`;
   h += `static const uint8_t ${P}_grid[${a.W * a.H}] = {${Array.from(b.grid).join(',')}};\n`;
@@ -627,8 +778,8 @@ h += '\n// the places of Act II\nstatic void act2_init(Area *areas) {\n';
 for (const a of AREAS2) {
   const b = built[a.id], gates = [];
   if (a.kind === 'outdoor') {
-    for (const [side, to] of Object.entries(a.exits)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
-    if (a.entrance) gates.push(gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
+    for (const [side, to] of Object.entries(a.exits)) if (!isSide(to)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
+    if (a.entrance && !isSide(a.entrance)) gates.push(gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
   } else {
     gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
     if (a.down) gates.push(gate(b.down.box, a.down, ...arrival(a.down, a.id)));
@@ -636,8 +787,51 @@ for (const a of AREAS2) {
   h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/a2_${a.id}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = a2_${a.id}_grid,\n`;
   h += `    .nLights = ${b.lights.length}, .lights = a2_${a.id}_lights, .nSpawns = ${b.spawns.length}, .spawns = a2_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
   h += `    .nProps = ${b.props.length}, .props = a2_${a.id}_props,\n`;
-  h += `    .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
+  h += `    .act = 1, .lvl0 = ${a.lvl[0]}, .lvl1 = ${a.lvl[1]}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${b.wp ? ` .hasWp = 1, .wp = {${b.wp.map(f).join(', ')}},` : ''}${b.boss ? ` .hasBoss = 1, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
 }
 h += '}\n';
 fs.writeFileSync('src/act2.h', h);
+
+// the side places: numbered after Act II's; the ways to them from the acts' places are added here
+h = '// Generated by tools/build_acts.mjs. Do not edit.\n#pragma once\n#include <stdint.h>\n\n';
+h += `enum { ${SIDES.map((a, i) => `${enumName(a.id)} = AREA_A2_END + ${i}`).join(', ')}, AREA_COUNT };\n\n`;
+for (const a of SIDES) {
+  const b = built[a.id], P = `sd_${a.id}`;
+  h += `static const uint8_t ${P}_grid[${a.W * a.H}] = {${Array.from(b.grid).join(',')}};\n`;
+  h += `static const float ${P}_lights[${Math.max(1, b.lights.length)}][3] = {${b.lights.map(l => `{${l.map(f).join(', ')}}`).join(', ') || '{0, 0, 0}'}};\n`;
+  h += `static const float ${P}_spawns[${Math.max(1, b.spawns.length)}][2] = {${b.spawns.map(s => `{${s.map(f).join(', ')}}`).join(', ') || '{0, 0}'}};\n`;
+  h += `static const PropDef ${P}_props[${Math.max(1, b.props.length)}] = {${b.props.map(q => `{${q.type}, ${q.axis}, ${q.cx}, ${q.cz}}`).join(', ') || '{0}'}};\n`;
+}
+const addGate = (id, g) => `  areas[${enumName(id)}].gates[areas[${enumName(id)}].nGates++] = (Gate)${g};\n`;
+h += '\n// the side places, and the ways to them\nstatic void sides_init(Area *areas) {\n';
+for (const a of SIDES) {
+  const b = built[a.id], gates = [];
+  if (a.kind === 'interior') gates.push(gate(b.exit.box, a.town, ...arrival(a.town, a.id)));
+  else if (a.kind === 'outdoor') {
+    for (const [side, to] of Object.entries(a.exits)) gates.push(gate(b.sides[side].box, to, ...arrival(to, a.id)));
+    if (a.entrance) gates.push(gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
+  } else {
+    gates.push(gate(b.up.box, a.up, ...arrival(a.up, a.id)));
+    if (a.down) gates.push(gate(b.down.box, a.down, ...arrival(a.down, a.id)));
+  }
+  const file = a.kind === 'interior' ? `sd_${a.id}` : `a${a.act}_${a.id}`;
+  h += `  areas[${enumName(a.id)}] = (Area){ .name = "${a.name}", .song = "${a.song}", .file = "rom:/${file}.t3dm", .w = ${a.W}, .h = ${a.H}, .grid = sd_${a.id}_grid,\n`;
+  h += `    .nLights = ${b.lights.length}, .lights = sd_${a.id}_lights, .nSpawns = ${a.kind === 'interior' ? 0 : b.spawns.length}, .spawns = sd_${a.id}_spawns, .start = {${b.start.map(f).join(', ')}},\n`;
+  h += `    .nProps = ${b.props.length}, .props = sd_${a.id}_props,${a.kind === 'interior' ? ` .inside = 1, .nSpots = ${b.spots.length}, .spots = {${b.spots.map(q => `{${q.map(f).join(', ')}}`).join(', ')}},` : ''}\n`;
+  h += `    .act = ${a.act - 1}, .lvl0 = ${a.lvl ? a.lvl[0] : 0}, .lvl1 = ${a.lvl ? a.lvl[1] : 0}, .dark = ${a.kind === 'outdoor' ? 0 : 1},${a.quest !== undefined ? ` .quest = ${a.quest + 1}, .boss = {${b.boss.map(f).join(', ')}},` : ''} .nGates = ${gates.length}, .gates = {${gates.join(', ')}} };\n`;
+}
+// the ways in: the acts' places' exits and entrances to side places, the towns' doors
+for (const a of [...AREAS, ...AREAS2]) {
+  if (a.kind !== 'outdoor') continue;
+  const b = built[a.id];
+  for (const [side, to] of Object.entries(a.exits)) if (isSide(to)) h += addGate(a.id, gate(b.sides[side].box, to, ...arrival(to, a.id)));
+  if (a.entrance && isSide(a.entrance)) h += addGate(a.id, gate(b.entrance.box, a.entrance, ...arrival(a.entrance, a.id)));
+}
+for (const a of SIDES) if (a.kind === 'interior') {
+  const o = doorOf(a);
+  h += addGate(a.town, gate([o.x - 0.55, o.z - 0.5, o.x + 0.55, o.z + 0.4], a.id, ...arrival(a.id, a.town)));
+}
+h += '}\n';
+fs.writeFileSync('src/sides.h', h);
+console.log(`wrote src/sides.h: ${SIDES.length} side places`);
 console.log(`wrote src/act2.h: ${AREAS2.length} places`);

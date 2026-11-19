@@ -31,6 +31,15 @@
 #include "spr_npca1.h"
 #include "spr_npcm2.h"
 #include "spr_npca2.h"
+#include "spr_tf_inn.h"
+#include "spr_tf_bard.h"
+#include "spr_tf_farmer.h"
+#include "spr_tf_oldw.h"
+#include "spr_tf_guard.h"
+#include "spr_tf_water.h"
+#include "spr_tf_naila.h"
+#include "spr_tf_sefu.h"
+#include "spr_tf_pilgrim.h"
 #include "merc_rig.h"
 #include "skel_rig.h"
 #include "icons.h"
@@ -105,24 +114,30 @@ typedef struct {
   int nLights; const float (*lights)[3];
   int nSpawns; const float (*spawns)[2];
   float start[2];
-  int nGates; Gate gates[4];
+  int nGates; Gate gates[6];
   const char *file;            // its model; only the place the hero is in is loaded (see area_load)
   uint8_t lvl0, lvl1;          // the levels of its monsters
   uint8_t dark;                // underground: no moon, no weather, black fog
   uint8_t hasWp, hasBoss;      // a waypoint here (at wp); the act's boss waits here (at boss)
   int nProps; const struct PropDef *props;   // its doors, chests, crates and barrels (by cell)
   float wp[2], boss[2];
+  uint8_t act;                 // its act (0 Act I, 1 Act II)
+  uint8_t inside, nSpots;      // a house's inside: no monsters, no weather; its people stand at its spots
+  uint8_t quest;               // an optional quest's foe waits here (at boss): the quest's number + 1
+  float spots[2][2];
   T3DModel *model;
 } Area;
 enum { AREA_TOWN, AREA_GRAVEYARD };
 #include "act1.h"              // (the places of Act I, tools/build_acts.mjs: AREA_FIELDS ... AREA_A1_END)
-#include "act2.h"              // (Act II, the desert: AREA_POST, its town ... AREA_COUNT)
+#include "act2.h"              // (Act II, the desert: AREA_POST, its town ... AREA_A2_END)
+#include "sides.h"             // (the side places: the quests' forks, the towns' houses ... AREA_COUNT)
 static Area areas[AREA_COUNT];
 static const Area *A;          // the place the hero is in
-static int areaId = AREA_TOWN;
-static int act_of(int id) { return id >= AREA_A1_END ? 1 : 0; }      // the act a place is in: 0 Act I, 1 Act II
+static int areaId = AREA_TOWN, prevArea = AREA_TOWN;   // (prevArea: where the hero came from)
+static int act_of(int id) { return areas[id].act; }                   // the act a place is in: 0 Act I, 1 Act II
 static int town_of(int act) { return act == 1 ? AREA_POST : AREA_TOWN; }
 static bool is_town(int id) { return id == AREA_TOWN || id == AREA_POST; }
+static bool is_safe(int id) { return is_town(id) || areas[id].inside; }   // a town or one of its houses: no monsters
 
 static void areas_init(void) {
   areas[AREA_TOWN] = (Area){
@@ -143,6 +158,7 @@ static void areas_init(void) {
   areas[AREA_GRAVEYARD].nGates = 2;
   act1_init(areas);
   act2_init(areas);
+  sides_init(areas);
   A = &areas[AREA_TOWN];
 }
 
@@ -297,6 +313,8 @@ static void weather_roll(int area) {
   if (act_of(area) == 1) fogCol = weather == WX_FOG ? RGBA32(72, 54, 38, 255) : RGBA32(26, 18, 16, 255);
 #else
   float r = frand();
+  static float townR;                                    // (out of one of its houses: the town's weather as it was)
+  if (is_town(area)) { if (areas[prevArea].inside) r = townR; townR = r; }
   if (act_of(area) == 1) {                               // the desert: clear, or dust on the wind (no rain)
     weather_set(r < (is_town(area) ? 0.8f : 0.6f) ? WX_CLEAR : WX_FOG);
     fogCol = weather == WX_FOG ? RGBA32(72, 54, 38, 255) : RGBA32(26, 18, 16, 255);
@@ -383,6 +401,7 @@ typedef struct {
   bool alert;          // has seen (or been struck by) the hero or his mercenary: hunts; otherwise wanders near home
   float homeX, homeZ, wanderX, wanderZ, wanderT, lostT, callT;
   bool boss;           // the act's boss (bigger, stronger, does not come back)
+  uint8_t questFoe;    // an optional quest's foe (the quest's number + 1)
   Rig rig;
   T3DMat4FP *mat, *shadowMat;
 } Actor;
@@ -568,7 +587,7 @@ static void ghoul_spawn(Actor *g) {
   if (g->champion) { g->maxHp *= 3; g->str = g->str * 13 / 10; }
   if (g->kind == KIND_ARCHER) { g->maxHp = g->maxHp * 7 / 10; g->str = g->str * 8 / 10; }   // bones: brittle, but they shoot
   g->rot = frand() * 6.28f; g->hp = g->maxHp; g->cooldown = 1.0f; g->flash = 0; g->stun = g->chill = 0;
-  g->alert = false; g->lostT = 0; g->callT = 0; g->wanderT = frand() * 3; g->boss = false;
+  g->alert = false; g->lostT = 0; g->callT = 0; g->wanderT = frand() * 3; g->boss = false; g->questFoe = 0;
   g->homeX = g->wanderX = g->x; g->homeZ = g->wanderZ = g->z;
   actor_set_state(g, ST_IDLE);
   g->sprT = frand() * 3;
@@ -576,6 +595,7 @@ static void ghoul_spawn(Actor *g) {
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
 static bool merc_offer(void); static void hire_open(void); static void merc_place(void);   // (below)
+static int npc_nearest(void); static void npc_talk(int i); static void place_free(float *q, float x, float z, float step);
 static const T3DMaterial *groundKnown[48]; static bool groundIs[48]; static int groundN;
 static void ground_cache_reset(void) { groundN = 0; }
 static bool is_ground(const T3DMaterial *m) {
@@ -604,6 +624,68 @@ static void gore_clear(void);
 static void props_load(void);
 static void monster_sheets(int act);   // (below)
 static void town_people(int id);
+// ---------------------------------------------------------------- the optional quests
+// None is needed to go on (like the original's side quests): each is given by someone in a town, its foe waits at the
+// bottom of a fork off the act's roads, and its giver then offers a choice of two rewards. Four bits each in P.quests.
+enum { Q_BARROW, Q_CODEX, Q_CARAVAN, Q_WELL, Q_COUNT };
+enum { Q_GIVEN = 1, Q_SLAIN = 2, Q_REWARDED = 4, Q_CHOSE_B = 8 };
+#define Q_HIRE_SPENT (1u << 16)          // (the Barrow's free hireling: taken)
+typedef struct {
+  const char *title, *giver, *foe;
+  const char *offer[2], *remind[2], *slain[2], *thanks, *choice[2], *after[2];
+  const char *log[2];                    // what the quest page says: while it is open, once its foe has fallen
+} QuestDef;
+static const QuestDef quests[Q_COUNT] = {
+  { "THE RESTLESS BARROW", "Marta", "HROTHGAR THE UNQUIET",
+    {"My father lies in the Old Barrow, past the", "Fields' south road. Something wears his mail."},
+    {"Hrothgar the Unquiet, folk call it now.", "South of the Fields: the Barrow Downs."},
+    {"HROTHGAR THE UNQUIET IS AT REST", "Marta waits at the Storm Lantern"},
+    "Father sleeps. Take what you will.",
+    {"The Captain owes me: one hireling, free", "Father's war-gear: a rare piece"},
+    {"Father sleeps, and so does the Lantern.", "Sit by the fire, friend. It's on me."},
+    {"Hrothgar: the Old Barrow, south of the Fields", "Hrothgar rests. Back to Marta (the Lantern)."} },
+  { "THE INK-WITCH", "Brother Ansel", "SISTER VEXA",
+    {"A witch reads stolen books in the Drowned", "Shrine, up the Windshear Peak. Stop her."},
+    {"Sister Vexa. North of the Highlands, up", "the Windshear Peak. Mind the cold."},
+    {"SISTER VEXA HAS FALLEN", "Brother Ansel waits in the Scriptorium"},
+    "Her ink is dry. What shall I give you?",
+    {"I read your finds for free, always", "A lesson: one skill point"},
+    {"The books are safe. Bring me your finds,", "child: I read them gladly."},
+    {"Vexa: Drowned Shrine, north of the Highlands", "Vexa has fallen. Back to Brother Ansel."} },
+  { "THE BURIED CARAVAN", "Zahra", "KHEPRI THE GRAVE-ROBBER",
+    {"My caravan went south to the Salt Flats and", "the sand closed over it. Find who robs it."},
+    {"Khepri the Grave-Robber. South of the Dunes,", "under the Salt Flats: the Buried Caravan."},
+    {"KHEPRI THE GRAVE-ROBBER HAS FALLEN", "Zahra waits in her bazaar"},
+    "My caravan is avenged. Choose, friend.",
+    {"Three thousand gold", "The best piece I saved: a rare one"},
+    {"The camels still won't go south. Wise", "beasts. Now, buy something."},
+    {"Khepri: the Buried Caravan, south of the Dunes", "Khepri has fallen. Back to Zahra."} },
+  { "THE BITTER WELL", "Amun", "THE MOTHER OF SCORPIONS",
+    {"The Oasis well tastes of poison. Something", "breeds down there. Go down the Bitter Well."},
+    {"The Mother of Scorpions, two levels down.", "The well's mouth is by the Oasis pool."},
+    {"THE MOTHER OF SCORPIONS HAS FALLEN", "Amun waits by the well of Sunscar Post"},
+    "The water will run sweet. Take this.",
+    {"Five points for your stats", "One skill point"},
+    {"Sweet water again. Drink, friend:", "it's the only thing here that's free."},
+    {"The Mother of Scorpions: the Oasis's well", "She has fallen. Back to Amun (the Post)."} },
+};
+static int q_state(int q) { return (int)(P.quests >> (q * 4)) & 15; }
+static void q_set(int q, int bits) { P.quests |= (uint32_t)bits << (q * 4); }
+// the pause menu's quest page: a title and a line for each quest given
+int quest_log(char lines[][64], uint8_t *gold, int max) {
+  int n = 0;
+  for (int q = 0; q < Q_COUNT && n + 2 <= max; q++) {
+    int st = q_state(q);
+    if (!(st & Q_GIVEN)) continue;
+    snprintf(lines[n], 64, "%s%s", quests[q].title, st & Q_REWARDED ? "  (done)" : ""); gold[n++] = 1;
+    if (st & Q_REWARDED) snprintf(lines[n], 64, "%s", quests[q].after[0]);
+    else if (st & Q_SLAIN) snprintf(lines[n], 64, "%s", quests[q].log[1]);
+    else snprintf(lines[n], 64, "%s", quests[q].log[0]);
+    gold[n++] = 0;
+  }
+  return n;
+}
+static void npcs_enter(int id);        // (below: the townsfolk of the place)
 static void area_load(int id) {
   if (loadedArea == id) return;
   rspq_wait();                                         // (the last frames may still draw the old one)
@@ -627,9 +709,10 @@ static void area_load(int id) {
 // the hero stands at (x, z) in area `id`, facing `rot`
 static void enter_area(int id, float x, float z, float rot) {
   area_load(id);
-  areaId = id; A = &areas[id];
+  prevArea = areaId; areaId = id; A = &areas[id];
   monster_sheets(act_of(id));                          // (each act its own dead: one set in memory)
   if (is_town(id)) { town_people(id); P.waypoints |= 1ull << id; }   // (an act's town: its waypoint known on arriving)
+  npcs_enter(id);
   hero.x = x; hero.z = z; hero.rot = rot; hero.flash = 0;
   if (hero.state != ST_DEAD) actor_set_state(&hero, ST_IDLE);
   t3d_skeleton_reset(&hero.rig.skel);
@@ -641,6 +724,14 @@ static void enter_area(int id, float x, float z, float rot) {
     b->boss = true; b->champion = true; b->level = A->lvl1 + 2;
     int sp = (int)sp_total[b->level];
     b->maxHp = (10 + (int)(sp * GHOUL_HP_SHARE)) * 8; b->str = (10 + (int)(sp * GHOUL_STR_SHARE)) * 3 / 2; b->def = 10 + (int)(sp * GHOUL_DEF_SHARE) * 2;
+    b->hp = b->maxHp;
+  }
+  if (A->quest && !(q_state(A->quest - 1) & Q_SLAIN) && ghoulCount) {   // an optional quest's foe (it comes back until it falls)
+    Actor *b = &ghouls[0];
+    b->x = b->homeX = b->wanderX = A->boss[0]; b->z = b->homeZ = b->wanderZ = A->boss[1];
+    b->questFoe = A->quest; b->champion = true; b->level = A->lvl1 + 1;
+    int sp = (int)sp_total[b->level];
+    b->maxHp = (10 + (int)(sp * GHOUL_HP_SHARE)) * 6; b->str = (10 + (int)(sp * GHOUL_STR_SHARE)) * 4 / 3; b->def = 10 + (int)(sp * GHOUL_DEF_SHARE) * 2;
     b->hp = b->maxHp;
   }
   for (int i = 0; i < MAX_DROPS; i++) drops[i].on = false;
@@ -754,6 +845,14 @@ static void ghoul_killed(Actor *g) {
     sfx_play(SFX_LEVELUP, 1.0f);
     for (int k = 0; k < 3; k++) { Item it; if (item_roll_drop(&it, g->level, SRC_BOSS, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x + (frand() - 0.5f), g->z + (frand() - 0.5f)); }
     drop_spawn(DROP_GOLD, 400 + g->level * 30, g->x, g->z);
+  }
+  if (g->questFoe) {                                   // an optional quest's foe: its giver waits
+    int q = g->questFoe - 1; g->questFoe = 0;
+    q_set(q, Q_SLAIN);
+    say(quests[q].slain[0], quests[q].slain[1]);
+    sfx_play(SFX_LEVELUP, 0.8f);
+    for (int k = 0; k < 2; k++) { Item it; if (item_roll_drop(&it, g->level, SRC_BOSS, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x + (frand() - 0.5f), g->z + (frand() - 0.5f)); }
+    drop_spawn(DROP_GOLD, 200 + g->level * 20, g->x, g->z);
   }
   kills++;
   float lm = 1 + g->level * 0.06f;                    // rewards grow 6 % a level (hunt.js rewardFor)
@@ -991,7 +1090,7 @@ static void arrows_update(float dt) {
 static struct { int area; float x, z, rot; bool closePortal; } travelTo;   // where a fade to black leads
 
 static bool read_portal_scroll(void) {
-  if (is_town(areaId)) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "ALREADY IN TOWN"); return false; }
+  if (is_safe(areaId)) { float_add(hero.x, 1.9f, hero.z, FS_GREY, "ALREADY IN TOWN"); return false; }
   portal.on = true; portal.area = areaId; portal.t = 0;
   portal.x = hero.x + sinf(hero.rot) * 1.4f; portal.z = hero.z + cosf(hero.rot) * 1.4f;
   sfx_play(SFX_LEVELUP, 0.5f);
@@ -1437,14 +1536,16 @@ static void slots_draw(void) {
 // ---------------------------------------------------------------- the Traveler (in the town)
 // He takes the hero on to the next act, once this one is done (its boss fallen).
 static Actor traveler;
-static Actor merchant, appraiser;
-static bool npc_near(const Actor *a, float r) { if (!is_town(areaId)) return false; float dx = hero.x - a->x, dz = hero.z - a->z; return dx * dx + dz * dz < r * r; }
 static float appraiseT;             // the appraiser has named his price: asking again within this pays it
 static void appraise(void) {
   int n = 0, cost = 0;
   for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used && P.bag[i].kind == KIND_GEAR && !P.bag[i].ident && P.bag[i].rarity >= RAR_MAGIC) { n++; cost += item_identify_cost(&P.bag[i]); }
   char a[64], b[64];
   if (!n) { say(act_of(areaId) ? "Nothing in your pack hides its name." : "Your pack holds no secrets, child.", NULL); return; }
+  if (act_of(areaId) == 0 && (q_state(Q_CODEX) & (Q_REWARDED | Q_CHOSE_B)) == Q_REWARDED) {   // (Ansel's thanks: for nothing)
+    for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used && P.bag[i].kind == KIND_GEAR && !P.bag[i].ident && P.bag[i].rarity >= RAR_MAGIC) P.bag[i].ident = 1;
+    snprintf(a, sizeof a, "%d identified, freely given.", n); say(a, NULL); sfx_play(SFX_COIN, 0.6f); return;
+  }
   if (appraiseT <= 0) {
     snprintf(a, sizeof a, "%d piece%s to read: %d gold.", n, n > 1 ? "s" : "", cost);
     say(a, "Ask again and I will read them."); appraiseT = 5.0f; return;
@@ -1710,8 +1811,7 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && prop_near() >= 0) prop_use(prop_near());
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && wp_near(1.3f) && (P.waypoints & (1ull << areaId))) wp_open();
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && trav_near()) trav_talk();
-  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && npc_near(&merchant, 1.9f)) { gameMode = 4; menu_open_shop(); }
-  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && npc_near(&appraiser, 1.9f)) appraise();
+  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && npc_nearest() >= 0) npc_talk(npc_nearest());
   nearDrop = -1;
   float nearD = PICKUP_REACH * PICKUP_REACH;
   for (int i = 0; i < MAX_DROPS; i++) {
@@ -1942,7 +2042,6 @@ typedef struct { int cw, ch, x0, y0; } SprCell;   // a direction's cell: its siz
 // a character's pictures: a sheet per animation and direction (each cropped to what its frames fill: memory is short)
 typedef struct { sprite_t *sheet[SA_COUNT][SPR_DIRS]; SprAnim anim[SA_COUNT]; SprCell cell[SA_COUNT][SPR_DIRS]; int w, h, ay; } SprChar;
 static SprChar sprHero, sprGhoul, sprMerc, sprSkel, sprTrav;
-static SprChar sprNpc[4];          // the towns' merchants and appraisers: Act I's two, Act II's two
 static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta, const void *cells) {
   const SprAnim *m = meta; const SprCell (*cl)[SPR_DIRS] = cells;
   c->w = w; c->h = h; c->ay = ay;
@@ -1984,6 +2083,197 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
   const SprCell *C_ = &c->cell[anim][dir];
   rdpq_sprite_blit(c->sheet[anim][dir], p0.v[0] + (C_->x0 - c->w * 0.5f) * sc, p0.v[1] + (C_->y0 - c->ay) * sc, &(rdpq_blitparms_t){
     .s0 = frame * C_->cw, .t0 = 0, .width = C_->cw, .height = C_->ch, .scale_x = sc, .scale_y = sc });
+}
+
+// ---------------------------------------------------------------- the townsfolk
+// In the towns and their houses: each walks about its spot, turns to the hero when he comes near, and says its piece
+// (the pick-up button). The merchants trade, the appraisers read unknown gear, some give optional quests. Their names
+// show over their heads when the hero is near. Only the pictures of the people of the place the hero is in are loaded
+// (stand and walk; the place's people change, their pictures with them).
+enum { LOOK_GIDEON, LOOK_ANSEL, LOOK_ZAHRA, LOOK_NEFER, LOOK_INN, LOOK_BARD, LOOK_FARMER, LOOK_OLDW, LOOK_GUARD, LOOK_WATER, LOOK_NAILA, LOOK_SEFU, LOOK_PILGRIM, LOOK_COUNT };
+#define LOOK(N, n) { #n, SPR_##N##_W, SPR_##N##_H, SPR_##N##_ANCHOR_Y, spr_##n##_anim, spr_##n##_cell }
+static const struct { const char *file; int w, h, ay; const void *anim, *cell; } looks[LOOK_COUNT] = {
+  LOOK(NPCM1, npcm1), LOOK(NPCA1, npca1), LOOK(NPCM2, npcm2), LOOK(NPCA2, npca2), LOOK(TF_INN, tf_inn), LOOK(TF_BARD, tf_bard),
+  LOOK(TF_FARMER, tf_farmer), LOOK(TF_OLDW, tf_oldw), LOOK(TF_GUARD, tf_guard), LOOK(TF_WATER, tf_water), LOOK(TF_NAILA, tf_naila),
+  LOOK(TF_SEFU, tf_sefu), LOOK(TF_PILGRIM, tf_pilgrim),
+};
+enum { NR_TALK, NR_SHOP, NR_APPRAISE };
+typedef struct {
+  uint8_t area, look, role; int8_t quest, spot;   // spot: one of a house's (-1: outdoors, x z from the place's start)
+  float x, z, roam;                              // how far it wanders from its spot
+  const char *name;
+  uint8_t nTalk; const char *talk[3][2];         // its small talk, in turn
+} NpcDef;
+static const NpcDef npcDefs[] = {
+  // Stormreach (Act I): in the streets
+  { AREA_TOWN, LOOK_FARMER, NR_TALK, -1, -1, -6.5f, -2.5f, 3.0f, "ODA THE FARMER", 3, {
+    {"Gideon trades, Brother Ansel reads runes,", "Marta pours. Their doors face the square."},
+    {"Nothing grows past the Graveyard wall.", "Nothing that stays dead, anyway."},
+    {"My cows wandered to the Barrow Downs.", "Only their bells came back."} } },
+  { AREA_TOWN, LOOK_OLDW, NR_TALK, -1, -1, 8.0f, 2.0f, 2.5f, "OLD WILMA", 3, {
+    {"Brother Ansel can name a ring before you", "know it's cursed. The Scriptorium, south."},
+    {"Marta at the Lantern lost her father twice:", "once to the fever, once to the Barrow."},
+    {"The Windshear Peak? North of the Highlands.", "Cold enough to keep a witch fresh."} } },
+  { AREA_TOWN, LOOK_GUARD, NR_TALK, -1, -1, -30.0f, 1.5f, 2.0f, "SERGEANT BRAM", 3, {
+    {"The gate's open. The Fields aren't safe.", "Believe whichever you like."},
+    {"The Captain hires out swords by the square.", "Cheaper than a grave."},
+    {"Wolves in the Den, worse in the Gloomwood,", "worst of all under the Abbey."} } },
+  // its houses
+  { AREA_I_TRADE, LOOK_GIDEON, NR_SHOP, -1, 0, 0, 0, 1.4f, "GIDEON THE MERCHANT", 0, {{0}} },
+  { AREA_I_SCRIP, LOOK_ANSEL, NR_APPRAISE, Q_CODEX, 0, 0, 0, 1.2f, "BROTHER ANSEL", 0, {{0}} },
+  { AREA_I_INN, LOOK_INN, NR_TALK, Q_BARROW, 0, 0, 0, 1.0f, "MARTA THE INNKEEPER", 2, {
+    {"Ale or stew, and both taste of smoke.", "Sit by the fire: it's the warm side."},
+    {"Hirelings drink here when the Captain pays.", "Which is never, so they drink here less."} } },
+  { AREA_I_INN, LOOK_BARD, NR_TALK, -1, 1, 0, 0, 1.6f, "FINN THE BARD", 3, {
+    {"A song of the Carrion Warden? It ends badly.", "All the good ones do."},
+    {"Marta pours the only honest ale this side", "of the mountains. Don't tell her I said so."},
+    {"The Barrow Downs were farms, once. Now the", "dead keep the fields and the living keep away."} } },
+  // Sunscar Post (Act II): in the streets
+  { AREA_POST, LOOK_WATER, NR_TALK, Q_WELL, -1, 2.5f, -5.5f, 1.5f, "AMUN THE WATER-CARRIER", 2, {
+    {"Water! Clean water, from the Post's well.", "The Oasis's is bitter now."},
+    {"A skin of water costs more than wine here.", "Ask Zahra. She sells both."} } },
+  { AREA_POST, LOOK_NAILA, NR_TALK, -1, -1, -5.0f, 1.0f, 3.0f, "NAILA", 3, {
+    {"Zahra's bazaar, Old Nefer's house and the", "cistern: the doors nearest the square."},
+    {"The Salt Flats lie south of the Dunes,", "white as bone and as friendly."},
+    {"The Pharaoh had no name, so they gave him", "none. The priests are thorough here."} } },
+  { AREA_POST, LOOK_SEFU, NR_TALK, -1, -1, 4.5f, 3.0f, 0.6f, "OLD SEFU", 3, {
+    {"A coin for an old man? No? The sand takes", "everything anyway."},
+    {"I walked the Vale of Kings once. The kings", "were walking too."},
+    {"The well went bitter. Amun knows why,", "but nobody pays him to say."} } },
+  // its houses
+  { AREA_I_BAZAAR, LOOK_ZAHRA, NR_SHOP, Q_CARAVAN, 0, 0, 0, 1.4f, "ZAHRA THE TRADER", 0, {{0}} },
+  { AREA_I_NEFER, LOOK_NEFER, NR_APPRAISE, -1, 0, 0, 0, 1.0f, "OLD NEFER", 0, {{0}} },
+  { AREA_I_CISTERN, LOOK_PILGRIM, NR_TALK, -1, 1, 0, 0, 1.5f, "BROTHER IDRIS", 3, {
+    {"Cool here, by the cistern: the only cool", "thing in all the Wastes."},
+    {"I came for the Obelisks. I stay for the", "shade."},
+    {"Rest, friend. The sand will be just as hot", "tomorrow."} } },
+};
+#define NPC_DEFS (int)(sizeof npcDefs / sizeof npcDefs[0])
+#define MAX_NPC 4
+typedef struct { Actor a; int def, talkN; float homeX, homeZ, tx, tz, wait; } Npc;
+static Npc npcs[MAX_NPC];
+static int npcN;
+static SprChar sprLook[MAX_NPC];
+static int lookOf[MAX_NPC] = {-1, -1, -1, -1};
+static void npcs_enter(int id) {
+  rspq_wait();                                         // (the last frames may still draw the old pictures)
+  for (int k = 0; k < MAX_NPC; k++) if (lookOf[k] >= 0) {
+    for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprLook[k].sheet[i][d]);
+    lookOf[k] = -1;
+  }
+  npcN = 0;
+  for (int i = 0; i < NPC_DEFS && npcN < MAX_NPC; i++) {
+    const NpcDef *d = &npcDefs[i];
+    if (d->area != id) continue;
+    Npc *n = &npcs[npcN];
+    float q[2];
+    if (d->spot >= 0 && d->spot < areas[id].nSpots) { q[0] = areas[id].spots[d->spot][0]; q[1] = areas[id].spots[d->spot][1]; }
+    else place_free(q, areas[id].start[0] + d->x, areas[id].start[1] + d->z, 0.6f);
+    memset(n, 0, sizeof *n);
+    n->a.x = n->homeX = n->tx = q[0]; n->a.z = n->homeZ = n->tz = q[1];
+    n->a.rot = d->spot >= 0 ? 0 : frand() * 6.28f; n->a.state = ST_IDLE; n->a.hp = 1;
+    n->def = i; n->wait = 0.5f + frand() * 3;
+    const typeof(looks[0]) *L = &looks[d->look];
+    spr_load(&sprLook[npcN], L->file, L->w, L->h, L->ay, L->anim, L->cell); lookOf[npcN] = d->look;
+    npcN++;
+  }
+}
+static void npcs_update(float dt) {
+  for (int i = 0; i < npcN; i++) {
+    Npc *n = &npcs[i]; Actor *a = &n->a; const NpcDef *d = &npcDefs[n->def];
+    float hx = hero.x - a->x, hz = hero.z - a->z;
+    a->spd = 0;
+    if (hx * hx + hz * hz < 2.6f * 2.6f) {             // the hero is near: it stops and turns to him
+      a->rot += wrap_angle(atan2f(hx, hz) - a->rot) * clampf(dt * 4, 0, 1);
+    } else if (n->wait > 0) {
+      n->wait -= dt;
+      if (n->wait <= 0) { float ang = frand() * 6.283f, r = d->roam * (0.3f + 0.7f * frand()); n->tx = n->homeX + cosf(ang) * r; n->tz = n->homeZ + sinf(ang) * r; }
+    } else {
+      float dx = n->tx - a->x, dz = n->tz - a->z, dl = sqrtf(dx * dx + dz * dz);
+      if (dl < 0.12f) n->wait = 2.0f + frand() * 4.0f;
+      else {
+        float st = 0.85f * dt, ox = a->x, oz = a->z;
+        move_slide(&a->x, &a->z, dx / dl * st, dz / dl * st, 0.28f);
+        float mv = sqrtf((a->x - ox) * (a->x - ox) + (a->z - oz) * (a->z - oz));
+        if (mv < st * 0.3f) n->wait = 1.0f + frand() * 2.0f;   // (blocked: it thinks of somewhere else)
+        else { a->spd = 0.85f; a->rot += wrap_angle(atan2f(dx, dz) - a->rot) * clampf(dt * 6, 0, 1); }
+      }
+    }
+    sprite_tick(a, dt, 0);
+  }
+}
+static int npc_nearest(void) {
+  if (!is_safe(areaId)) return -1;
+  int best = -1; float bd = 2.4f * 2.4f;
+  for (int i = 0; i < npcN; i++) { float dx = hero.x - npcs[i].a.x, dz = hero.z - npcs[i].a.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = i; } }
+  return best;
+}
+// ---- the quests' talk and rewards
+static int choiceQ = -1, choiceCur;
+static void quest_reward(int q, int b) {
+  q_set(q, Q_REWARDED | (b ? Q_CHOSE_B : 0));
+  sfx_play(SFX_LEVELUP, 0.6f);
+  switch (q * 2 + b) {
+    case 0: say("The Captain will give you a man, free.", "Ask him when you want a sword at your side."); break;
+    case 2: say("Bring me what you find, child.", "I will read it for nothing."); break;
+    case 4: gold += 3000; sfx_play(SFX_COIN, 0.9f); say("3000 GOLD", "Zahra counts it out twice"); break;
+    case 6: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
+    case 3: case 7: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
+    default: {                                         // (1, 5) a rare piece, read already
+      Item it = {0}; int lv = P.level + 2;
+      for (int k = 0; k < 400; k++) if (item_roll_drop(&it, lv, SRC_BOSS, 900) && it.kind == KIND_GEAR && it.rarity >= RAR_RARE) break;
+      it.ident = 1;
+      if (!bag_add(&it)) drop_item(&it, hero.x + sinf(hero.rot) * 0.8f, hero.z + cosf(hero.rot) * 0.8f);
+      char buf[48]; item_title(&it, buf, sizeof buf); say("A GIFT", buf);
+    }
+  }
+}
+static bool quest_talk(int q, bool talker) {          // true: the quest had something to say
+  int st = q_state(q);
+  if (st & Q_REWARDED) { if (talker) { say(quests[q].after[0], quests[q].after[1]); return true; } return false; }
+  if (!(st & Q_GIVEN)) { q_set(q, Q_GIVEN); say(quests[q].offer[0], quests[q].offer[1]); sfx_play(SFX_COIN, 0.3f); return true; }
+  if (st & Q_SLAIN) { choiceQ = q; choiceCur = 0; gameMode = 11; return true; }
+  if (talker) { say(quests[q].remind[0], quests[q].remind[1]); return true; }
+  return false;
+}
+static void npc_talk(int i) {
+  Npc *n = &npcs[i]; const NpcDef *d = &npcDefs[n->def];
+  if (d->quest >= 0 && quest_talk(d->quest, d->role == NR_TALK)) return;
+  if (d->role == NR_SHOP) { gameMode = 4; menu_open_shop(); return; }
+  if (d->role == NR_APPRAISE) { appraise(); return; }
+  if (d->nTalk) { int k = n->talkN++ % d->nTalk; say(d->talk[k][0], d->talk[k][1]); }
+}
+static void choice_input(joypad_inputs_t in, joypad_buttons_t pressed) {
+  int dy = menu_dy(in, pressed);
+  if (dy) choiceCur ^= 1;
+  if (pressed.b || pressed.start) { gameMode = 1; return; }   // (later: the choice waits)
+  if (pressed.a) { gameMode = 1; quest_reward(choiceQ, choiceCur); }
+}
+static void choice_draw(void) {
+  const QuestDef *Q = &quests[choiceQ];
+  hud_dim(140);
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  hud_rect(29, 69, 262, 92, (color_t){96, 74, 40, 255}); hud_rect(30, 70, 260, 90, (color_t){22, 19, 17, 240});
+  hud_rect(34, 104 + choiceCur * 20, 252, 18, (color_t){70, 54, 30, 255});
+  text_c(FS_GOLD, 62, "%s", Q->title);
+  text_c(FS_WHITE, 88, "%s", Q->thanks);
+  for (int k = 0; k < 2; k++) text_c(k == choiceCur ? FS_GOLD : FS_WHITE, 117 + k * 20, "%s", Q->choice[k]);
+  text_c(FS_GREY, 176, "A choose    B later");
+}
+static const char *npc_hint(int i) {                    // what the pick-up button does by it
+  const NpcDef *d = &npcDefs[npcs[i].def]; static char buf[64];
+  int st = d->quest >= 0 ? q_state(d->quest) : Q_REWARDED;
+  if (d->quest >= 0 && (!(st & Q_GIVEN) || ((st & Q_SLAIN) && !(st & Q_REWARDED)))) snprintf(buf, sizeof buf, "talk to %s", d->name);
+  else if (d->role == NR_SHOP) snprintf(buf, sizeof buf, "trade with %s", d->name);
+  else if (d->role == NR_APPRAISE) snprintf(buf, sizeof buf, "%s identifies, for gold", d->name);
+  else snprintf(buf, sizeof buf, "talk to %s", d->name);
+  return buf;
+}
+static bool npc_news(int i) {                           // a quest to give or to reward: "!" over its head
+  const NpcDef *d = &npcDefs[npcs[i].def];
+  if (d->quest < 0) return false;
+  int st = q_state(d->quest);
+  return !(st & Q_GIVEN) || ((st & Q_SLAIN) && !(st & Q_REWARDED));
 }
 
 // ---------------------------------------------------------------- the mercenary
@@ -2052,7 +2342,7 @@ static void merc_place(void) {
     if (solid_at(merc.x, merc.z, 0.3f)) { merc.x = hero.x; merc.z = hero.z; }
     merc.rot = hero.rot;
     if (merc.hp <= 0 || merc.hp > merc.maxHp) merc.hp = merc.maxHp;
-    if (is_town(areaId)) merc.hp = merc.maxHp;          // the town heals him
+    if (is_safe(areaId)) merc.hp = merc.maxHp;          // the town heals him
   } else mercMode = MERC_ABSENT;                         // (hirelings wait with the Captain, in the town)
   if (mercMode != MERC_ABSENT) { actor_set_state(&merc, ST_IDLE); t3d_skeleton_reset(&merc.rig.skel); }
 }
@@ -2108,11 +2398,9 @@ static void merc_sheets(void) {
 }
 // ---- the Captain of the guard (in the town, at the post): his list of hirelings
 static Actor captain;
-static float townPeople[2][8];      // per act's town: the Traveler's x, z, the Captain's post x, z (Act I's: set at the start),
-                                    // the merchant's and the appraiser's x, z (set the first time the hero comes)
+static float townPeople[2][4];      // per act's town: the Traveler's x, z, the Captain's post x, z (Act I's: set at the start)
 static const char *const merchantNames[2] = {"GIDEON THE MERCHANT", "ZAHRA THE TRADER"};
-static const char *const appraiserNames[2] = {"BROTHER ANSEL", "OLD NEFER"};
-static void place_free(float *q, float x, float z, float step) {
+static void place_free(float *q, float x, float z, float step) {   // (the nearest free ground along x)
   q[0] = x; q[1] = z;
   for (int i = 0; i < 40 && solid_at(q[0], q[1], 0.45f); i++) { q[0] += step * ((i & 1) ? 1 : -1) * (i / 2 + 1); }
 }
@@ -2125,19 +2413,13 @@ static void town_people(int id) {
     q[2] = areas[id].start[0] - 3.0f; q[3] = areas[id].start[1] + 0.5f;
     for (int i = 0; i < 30 && solid_at(q[2], q[3], 0.4f); i++) q[2] -= 0.6f;
   }
-  if (townPeople[k][4] == 0 && townPeople[k][5] == 0) {   // the merchant and the appraiser: by the square
-    float sx = areas[id].start[0], sz = areas[id].start[1];
-    if (k == 0) { place_free(&townPeople[k][4], sx - 4.0f, sz - 1.0f, 0.6f); place_free(&townPeople[k][6], sx - 0.5f, sz - 4.0f, 0.6f); }
-    else { place_free(&townPeople[k][4], sx + 3.0f, sz - 2.5f, 0.6f); place_free(&townPeople[k][6], sx - 3.5f, sz - 3.0f, 0.6f); }
-  }
   traveler.x = townPeople[k][0]; traveler.z = townPeople[k][1];
   mercPost[0] = captain.x = townPeople[k][2]; mercPost[1] = captain.z = townPeople[k][3];
-  merchant.x = townPeople[k][4]; merchant.z = townPeople[k][5]; appraiser.x = townPeople[k][6]; appraiser.z = townPeople[k][7];
-  merchant.state = appraiser.state = ST_IDLE; merchant.hp = appraiser.hp = 1;
-  shop_stock(merchantNames[k], k == 1 && P.level < 18 ? 18 : P.level);   // (his wares are new each time the hero comes)
+  if (!areas[prevArea].inside) shop_stock(merchantNames[k], k == 1 && P.level < 18 ? 18 : P.level);   // (not on coming out of a house)   // (his wares are new each time the hero comes)
 }
 typedef struct { uint8_t name, skills, cls; int8_t var; int cost; } MercOffer;
 static MercOffer offers[4];
+static bool q_free_hire(void) { return (q_state(Q_BARROW) & (Q_REWARDED | Q_CHOSE_B)) == Q_REWARDED && !(P.quests & Q_HIRE_SPENT); }
 static int offersLevel = -1, hireCur, hireN;
 static char hireNote[48]; static float hireNoteT;
 static bool merc_offer(void) {                           // the hero stands by the Captain with nothing to pick up
@@ -2164,8 +2446,11 @@ static void hire_open(void) {
 }
 static void hire_take(const MercOffer *o, bool revive) {
   int cost = revive ? merc_cost() : o->cost;
+  bool free_ = !revive && q_free_hire();
+  if (free_) cost = 0;
   if (gold < cost) { snprintf(hireNote, sizeof hireNote, "Not enough gold (%d)", cost); hireNoteT = 2.5f; return; }
   gold -= cost;
+  if (free_) P.quests |= Q_HIRE_SPENT;
   if (!revive) { P.mercName = o->name; P.mercSkills = o->skills; P.mercVar = o->var; P.mercClass = o->cls; merc_sheets(); }
   P.merc = 1; merc.hp = 0;
   merc_place();
@@ -2202,7 +2487,7 @@ static void hire_draw(void) {
     int hp, str, def; merc_stats_of(o->var, &hp, &str, &def);
     text(FS_WHITE, 30, y + 11, "%s", mercNames[o->name]);
     text(FS_GREY, 90, y + 11, "Lv %d  Life %d  Str %d  Def %d", P.level, hp, str, def);
-    text(gold >= o->cost ? FS_GOLD : FS_RED, 246, y + 11, "%d", o->cost);
+    if (q_free_hire()) text(FS_GOLD, 246, y + 11, "FREE"); else text(gold >= o->cost ? FS_GOLD : FS_RED, 246, y + 11, "%d", o->cost);
     text(FS_BLUE, 30, y + 23, "%s  -  %s, %s", mercClasses[o->cls].name, merc_skill_name(o->cls, o->skills, 0), merc_skill_name(o->cls, o->skills, 1));
   }
   int cur = P.merc == 2 ? hireCur - 1 : hireCur;
@@ -2353,10 +2638,23 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   { static float pt; static bool put;
     if (gameMode == 1 || gameMode == 4) pt += 1.0f / FPS_LIMIT;
     if (gameMode == 1 && !put) { put = true; gold = 900; Item it; for (int k = 0; k < 8; k++) if (item_roll_drop(&it, 12, SRC_CHAMPION, 400)) bag_add(&it);
-      const Actor *q = SHOP_TEST == 1 ? &merchant : &appraiser; hero.x = q->x; hero.z = q->z + 1.3f; hero.rot = T3D_PI; }
+      enter_area(SHOP_TEST == 1 ? AREA_I_TRADE : AREA_I_SCRIP, 0, 0, T3D_PI); hero.x = npcs[0].a.x; hero.z = npcs[0].a.z + 1.8f; hero.rot = T3D_PI; }
     if (gameMode == 4 && pt > 5 && pt < 5.05f) { pressed->a = 1; return; }
     if (gameMode == 1 && put && ((pt > 3 && pt < 3.05f) || (pt > 7 && pt < 7.05f))) { pressed->a = 1; return; }
     if (gameMode == 1 && put) return; }
+#endif
+#ifdef QUEST_TEST
+  // test (frames of play): the Barrow's foe slain; in the Storm Lantern by Marta: talk at 90 (the choice), take the
+  // second at 165; the quest page at 240
+  { static int f; static bool put; if (gameMode == 1 || gameMode == 11 || gameMode == 5) f++;
+    if (gameMode == 1 && !put) { put = true; P.quests = Q_GIVEN | Q_SLAIN | ((Q_GIVEN) << 4); enter_area(AREA_I_INN, 0, 0, T3D_PI); hero.x = npcs[0].a.x; hero.z = npcs[0].a.z + 1.6f; return; }
+    if (f == 90 && gameMode == 1) { pressed->a = 1; return; }
+    if (f == 150 && gameMode == 11) { pressed->d_down = 1; return; }
+    if (f == 165 && gameMode == 11) { pressed->a = 1; return; }
+    if (f == 240 && gameMode == 1) { gameMode = 5; pause_open(); return; }
+    if (f == 255 && gameMode == 5) { in->stick_y = -80; return; }
+    if (f == 276 && gameMode == 5) { pressed->a = 1; return; }
+    if (put) return; }
 #endif
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
 #ifdef MERC_VIEW
@@ -2375,12 +2673,19 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 #endif
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.1f && t > 2.0f) pressed->start = 1; return; }   // (0.1: a frame can be two steps long)
 #ifdef WARP_TO
-  { static bool warped; if (!warped && t > 6.0f) { warped = true; enter_area(WARP_TO, areas[WARP_TO].start[0], areas[WARP_TO].start[1], T3D_PI); weather_roll(WARP_TO); return; } }   // test: go there once in play (the title's memory freed)
+  { static bool warped; if (!warped && t > 6.0f) { warped = true; enter_area(WARP_TO, areas[WARP_TO].start[0], areas[WARP_TO].start[1], T3D_PI); weather_roll(WARP_TO);
+#ifdef WARP_X
+    hero.x = WARP_X; hero.z = WARP_Z;                    // (and stand here)
+#endif
+    return; } }   // test: go there once in play (the title's memory freed)
 #endif
 #ifdef WALK_TEST
   ghoulCount = 0;
 #ifdef STAND_X
   hero.x = STAND_X; hero.z = STAND_Z; return;            // test: stand here
+#endif
+#ifdef WALK_FROM_X
+  { static bool put; if (!put) { put = true; hero.x = WALK_FROM_X; hero.z = WALK_FROM_Z; } }   // test: walk from here
 #endif
   in->stick_x = WALK_X; in->stick_y = WALK_Y; return;   // test: walk one way through an empty place
 #endif
@@ -2591,10 +2896,6 @@ int main(void) {
   for (int k = 0; k < PM_COUNT; k++) { char fn[32]; snprintf(fn, sizeof fn, "rom:/%s.t3dm", propFiles[k]); T3DModel *pm = t3d_model_load(fn); rspq_block_begin(); t3d_model_draw(pm); dplProp[k] = rspq_block_end(); }
   rspq_block_t *dplWaypoint; { T3DModel *wm = t3d_model_load("rom:/waypoint.t3dm"); rspq_block_begin(); t3d_model_draw(wm); dplWaypoint = rspq_block_end(); }
   spr_load(&sprTrav, "trav", SPR_TRAV_W, SPR_TRAV_H, SPR_TRAV_ANCHOR_Y, spr_trav_anim, spr_trav_cell);
-  spr_load(&sprNpc[0], "npcm1", SPR_NPCM1_W, SPR_NPCM1_H, SPR_NPCM1_ANCHOR_Y, spr_npcm1_anim, spr_npcm1_cell);   // Gideon (Act I)
-  spr_load(&sprNpc[1], "npca1", SPR_NPCA1_W, SPR_NPCA1_H, SPR_NPCA1_ANCHOR_Y, spr_npca1_anim, spr_npca1_cell);   // Brother Ansel
-  spr_load(&sprNpc[2], "npcm2", SPR_NPCM2_W, SPR_NPCM2_H, SPR_NPCM2_ANCHOR_Y, spr_npcm2_anim, spr_npcm2_cell);   // Zahra (Act II)
-  spr_load(&sprNpc[3], "npca2", SPR_NPCA2_W, SPR_NPCA2_H, SPR_NPCA2_ANCHOR_Y, spr_npca2_anim, spr_npca2_cell);   // Old Nefer
   {   // the town's waypoint and the traveler: on free ground near where the hero starts
     A = &areas[AREA_TOWN];
     float wx = areas[AREA_TOWN].start[0] - 3.5f, wz = areas[AREA_TOWN].start[1] + 3.0f;
@@ -2747,7 +3048,8 @@ int main(void) {
     if (gameMode == 6) { wp_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
     if (gameMode == 8) { slots_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
     if (gameMode == 9) { hire_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
-    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6 || gameMode == 8 || gameMode == 9;
+    if (gameMode == 11) { choice_input(in, pressed); in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0}; }
+    bool menuOpen = gameMode == 4 || gameMode == 5 || gameMode == 6 || gameMode == 8 || gameMode == 9 || gameMode == 11;
     if (gameMode == 4) {
       joypad_buttons_t held = joypad_get_buttons_held(JOYPAD_PORT_1);
 #ifdef AUTOPLAY_MENU
@@ -2852,10 +3154,10 @@ int main(void) {
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
     if (sayT > 0) sayT -= realDt;
     if (appraiseT > 0) appraiseT -= realDt;
+    if (gameMode == 1) npcs_update(dt);
     if (gameMode == 1) title_free();
     if (is_town(areaId)) {                                  // the traveler idles, turned to the hero when he comes
-      sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0); sprite_tick(&merchant, dt, 0); sprite_tick(&appraiser, dt, 0);
-      for (int k = 0; k < 2; k++) { Actor *q = k ? &appraiser : &merchant; float qx = hero.x - q->x, qz = hero.z - q->z; if (qx * qx + qz * qz < 25) q->rot += wrap_angle(atan2f(qx, qz) - q->rot) * clampf(dt * 3, 0, 1); }
+      sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0);
       float dx = hero.x - traveler.x, dz = hero.z - traveler.z;
       if (dx * dx + dz * dz < 25) traveler.rot += wrap_angle(atan2f(dx, dz) - traveler.rot) * clampf(dt * 3, 0, 1);
       dx = hero.x - captain.x; dz = hero.z - captain.z;
@@ -3112,7 +3414,7 @@ int main(void) {
     rdpq_mode_zbuf(true, true);
     rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
     {
-      Actor *order[MAX_GHOULS + 4]; float key[MAX_GHOULS + 4]; int n = 0;
+      Actor *order[MAX_GHOULS + 4 + MAX_NPC]; float key[MAX_GHOULS + 4 + MAX_NPC]; int n = 0;
       float fx = -sinf(CAM_YAW), fz = -cosf(CAM_YAW);
       for (int i = 0; i < ghoulCount; i++) {
         Actor *g = &ghouls[i];
@@ -3127,8 +3429,7 @@ int main(void) {
       if (gameMode != 0 && gameMode != 7) { order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz; }
       if (is_town(areaId) && ON_SCREEN(traveler.x, traveler.z)) { order[n] = &traveler; key[n++] = traveler.x * fx + traveler.z * fz; }
       if (is_town(areaId) && ON_SCREEN(captain.x, captain.z)) { order[n] = &captain; key[n++] = captain.x * fx + captain.z * fz; }
-      if (is_town(areaId) && ON_SCREEN(merchant.x, merchant.z)) { order[n] = &merchant; key[n++] = merchant.x * fx + merchant.z * fz; }
-      if (is_town(areaId) && ON_SCREEN(appraiser.x, appraiser.z)) { order[n] = &appraiser; key[n++] = appraiser.x * fx + appraiser.z * fz; }
+      for (int i = 0; i < npcN; i++) if (ON_SCREEN(npcs[i].a.x, npcs[i].a.z)) { order[n] = &npcs[i].a; key[n++] = npcs[i].a.x * fx + npcs[i].a.z * fz; }
       if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) { order[n] = &merc; key[n++] = merc.x * fx + merc.z * fz; }
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
         float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
@@ -3140,8 +3441,8 @@ int main(void) {
           spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
         } else if (a == &captain) {                     // the Captain: a guard's picture, in his darker colours
           spr_draw(&viewport, &camPos, &sprMerc, a, -1, 1.05f, RGBA32(190, 160, 150, 255));
-        } else if (a == &merchant || a == &appraiser) {
-          spr_draw(&viewport, &camPos, &sprNpc[act_of(areaId) * 2 + (a == &appraiser)], a, -1, 1.0f, RGBA32(235, 228, 215, 255));
+        } else if (a >= &npcs[0].a && a <= &npcs[MAX_NPC - 1].a) {   // the townsfolk, warm in the light of their homes
+          spr_draw(&viewport, &camPos, &sprLook[(Npc *)a - npcs], a, -1, 1.0f, A->inside ? RGBA32(255, 236, 210, 255) : RGBA32(240, 232, 220, 255));
         } else if (a == &traveler) {
           spr_draw(&viewport, &camPos, &sprTrav, a, -1, 1.0f, RGBA32(235, 228, 215, 255));
         } else if (a == &merc) {
@@ -3152,7 +3453,8 @@ int main(void) {
           if (a->kind == KIND_ARCHER && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(230, 225, 210, 255);   // bone, not dead skin
           else if (act_of(areaId) == 1 && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(255, 240, 212, 255);   // (a mummy: old linen, not dead skin)
           if (a->boss && !(a->flash > 0)) t = act_of(areaId) == 1 ? RGBA32(255, 215, 120, 255) : RGBA32(200, 130, 115, 255);   // (the Pharaoh: gilded)
-          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, a->boss ? 1.6f : a->champion ? 1.15f : 1.0f, t);
+          if (a->questFoe && !(a->flash > 0)) t = RGBA32(200, 175, 255, 255);
+          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f, t);
         }
       }
     }
@@ -3184,6 +3486,22 @@ int main(void) {
       text_raw(f->style, (int)sp.v[0] - w / 2, (int)sp.v[1], "%s", f->text);
     }
 
+    // the names of the townsfolk over their heads, when the hero is near ("!": a quest to give or to reward)
+    if (gameMode == 1) for (int i = -2; i < npcN; i++) {
+      const Actor *a; const char *nm; bool news = false;
+      if (i == -2) { if (!is_town(areaId)) continue; a = &traveler; nm = "THE TRAVELER"; }
+      else if (i == -1) { if (!is_town(areaId)) continue; a = &captain; nm = "CAPTAIN OF THE GUARD"; }
+      else { a = &npcs[i].a; nm = npcDefs[npcs[i].def].name; news = npc_news(i); }
+      float dx = a->x - hero.x, dz = a->z - hero.z;
+      if (dx * dx + dz * dz > 8.0f * 8.0f) continue;
+      T3DVec3 sp;
+      t3d_viewport_calc_viewspace_pos(&viewport, &sp, &(T3DVec3){{a->x * U, 2.15f * U, a->z * U}});
+      char buf[40]; snprintf(buf, sizeof buf, news ? "! %s" : "%s", nm);
+      int w = (int)(strlen(buf) * 6 * hs);
+      if (sp.v[0] < -60 || sp.v[0] > display_get_width() + 60 || sp.v[1] < 0 || sp.v[1] > display_get_height()) continue;
+      text_raw(news ? FS_GOLD : FS_WHITE, (int)sp.v[0] - w / 2, (int)sp.v[1], "%s", buf);
+    }
+
     // the name of the piece the hero stands on (the one he would pick up), in the colour of its quality
     for (int i = 0; i < MAX_DROPS; i++) {
       Drop *d = &drops[i];
@@ -3209,10 +3527,8 @@ int main(void) {
     }
     if (merc_offer()) {
       text_c(FS_GOLD, 186, "%s  talk to the Captain of the guard", btn_names[S.binds[ACT_PICKUP]]);
-    } else if (gameMode == 1 && nearDrop < 0 && sayT <= 0 && npc_near(&merchant, 1.9f)) {
-      text_c(FS_GOLD, 186, "%s  trade with %s", btn_names[S.binds[ACT_PICKUP]], merchantNames[act_of(areaId)]);
-    } else if (gameMode == 1 && nearDrop < 0 && sayT <= 0 && npc_near(&appraiser, 1.9f)) {
-      text_c(FS_GOLD, 186, "%s  %s identifies, for gold", btn_names[S.binds[ACT_PICKUP]], appraiserNames[act_of(areaId)]);
+    } else if (gameMode == 1 && nearDrop < 0 && sayT <= 0 && npc_nearest() >= 0) {
+      text_c(FS_GOLD, 186, "%s  %s", btn_names[S.binds[ACT_PICKUP]], npc_hint(npc_nearest()));
     }
     if (gameMode == 1 && nearDrop >= 0 && drops[nearDrop].on) {
       Drop *d = &drops[nearDrop];
@@ -3277,12 +3593,12 @@ int main(void) {
 #endif
 
     if (areaBanner > 0 && gameMode == 1) text_c(FS_GOLD, 60, "%s", A->name);
-    for (int i = 0; i < ghoulCount && gameMode == 1; i++) if (ghouls[i].boss && alive(&ghouls[i]) && ghouls[i].alert) {
+    for (int i = 0; i < ghoulCount && gameMode == 1; i++) if ((ghouls[i].boss || ghouls[i].questFoe) && alive(&ghouls[i]) && ghouls[i].alert) {
       rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
       int x = (int)(100 * hs), y = (int)(22 * hs), w = (int)(120 * hs), h = (int)(4 * hs);
       rdpq_set_prim_color(RGBA32(20, 16, 14, 220)); rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
       rdpq_set_prim_color(RGBA32(170, 24, 20, 255)); rdpq_fill_rectangle(x, y, x + w * ghouls[i].hp / ghouls[i].maxHp, y + h);
-      text_c(FS_RED, 18, act_of(areaId) == 1 ? "THE NAMELESS PHARAOH" : "THE CARRION WARDEN");
+      text_c(FS_RED, 18, "%s", ghouls[i].questFoe ? quests[ghouls[i].questFoe - 1].foe : act_of(areaId) == 1 ? "THE NAMELESS PHARAOH" : "THE CARRION WARDEN");
     }
     if (sayT > 0 && gameMode == 1) { text_c(FS_GOLD, 150, "%s", sayText[0]); if (sayText[1][0]) text_c(FS_WHITE, 164, "%s", sayText[1]); }
     if (gameMode == 1 && nearDrop < 0 && sayT <= 0) {
@@ -3296,6 +3612,7 @@ int main(void) {
     if (gameMode == 6) wp_draw();
     if (gameMode == 8) slots_draw();
     if (gameMode == 9) hire_draw();
+    if (gameMode == 11) choice_draw();
     if (fade > 0.001f) {   // the black of a change of place
       rdpq_set_mode_standard();
       rdpq_mode_combiner(RDPQ_COMBINER_FLAT);

@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdio.h>
+#include <stddef.h>
 #include <libdragon.h>
 #include "save.h"
 #include "settings.h"
@@ -19,14 +20,17 @@ typedef struct {
   uint64_t waypoints;
   uint8_t merc, actDone, mercName, mercSkills, mercClass; int8_t mercVar;
   Item bag[BAG_SIZE], equip[SLOT_COUNT], belt[BELT_SIZE];
+  uint32_t quests;                       // (from version 11: the games saved before load with none)
 } SaveData;
-#define SAVE_VERSION 10
+#define SAVE_VERSION 11
+#define V10_SIZE ((offsetof(SaveData, quests) + 7) & ~(size_t)7)   // (the old struct ended there, padded to its 8-byte alignment)
 
-static uint8_t sum_of(const SaveData *d) {
+static uint8_t sum_n(const SaveData *d, unsigned size) {
   const uint8_t *b = (const uint8_t *)d + 4; uint8_t s = 0xA5;
-  for (unsigned i = 0; i < sizeof *d - 4; i++) s = (uint8_t)(s * 31 + b[i]);
+  for (unsigned i = 0; i < size - 4; i++) s = (uint8_t)(s * 31 + b[i]);
   return s;
 }
+static uint8_t sum_of(const SaveData *d) { return sum_n(d, sizeof *d); }
 
 // ---- the pak
 static bool mounted;
@@ -48,9 +52,13 @@ static bool read_slot(int slot, SaveData *d) {
   char fn[48]; note_name(slot, fn, sizeof fn);
   FILE *f = fopen(fn, "rb");
   if (!f) { lastError = SAVE_EMPTY; return false; }
+  memset(d, 0, sizeof *d);
   int got = fread(d, 1, sizeof *d, f);
   fclose(f);
-  if (got != (int)sizeof *d || d->tag[0] != 'A' || d->tag[1] != 'G' || d->version != SAVE_VERSION || d->sum != sum_of(d)) { lastError = SAVE_EMPTY; return false; }
+  bool v10 = got == (int)V10_SIZE && d->version == 10 && d->sum == sum_n(d, V10_SIZE);   // (saved before the quests: none)
+  if (!v10 && (got != (int)sizeof *d || d->version != SAVE_VERSION || d->sum != sum_of(d))) { lastError = SAVE_EMPTY; return false; }
+  if (d->tag[0] != 'A' || d->tag[1] != 'G') { lastError = SAVE_EMPTY; return false; }
+  if (v10) d->quests = 0;
   return true;
 }
 
@@ -73,7 +81,7 @@ bool save_game(int slot, int gold) {
   static SaveData d; memset(&d, 0, sizeof d);
   d.tag[0] = 'A'; d.tag[1] = 'G'; d.version = SAVE_VERSION;
   d.gold = gold; d.hp = P.hp; d.str = P.str; d.def = P.def; d.dex = P.dex; d.ene = P.ene; d.level = P.level; d.points = P.points; d.xp = P.xp;
-  d.merc = P.merc; d.mercName = P.mercName; d.mercClass = P.mercClass; d.mercSkills = P.mercSkills; d.mercVar = P.mercVar; d.waypoints = P.waypoints; d.actDone = P.actDone; d.skillPoints = P.skillPoints; memcpy(d.skill, P.skill, sizeof d.skill); d.activeSkill = P.activeSkill;
+  d.merc = P.merc; d.mercName = P.mercName; d.mercClass = P.mercClass; d.mercSkills = P.mercSkills; d.mercVar = P.mercVar; d.waypoints = P.waypoints; d.actDone = P.actDone; d.skillPoints = P.skillPoints; memcpy(d.skill, P.skill, sizeof d.skill); d.activeSkill = P.activeSkill; d.quests = P.quests;
   memcpy(d.bag, P.bag, sizeof d.bag); memcpy(d.equip, P.equip, sizeof d.equip); memcpy(d.belt, P.belt, sizeof d.belt);
   d.sum = sum_of(&d);
   char fn[48]; note_name(slot, fn, sizeof fn);
@@ -90,7 +98,7 @@ bool load_game(int slot, int *gold) {
   if (!read_slot(slot, &d)) return false;
   items_new_player();
   P.hp = d.hp; P.str = d.str; P.def = d.def; P.dex = d.dex; P.ene = d.ene; P.level = d.level; P.points = d.points; P.xp = d.xp;
-  P.merc = d.merc; P.mercName = d.mercName; P.mercClass = d.mercClass; P.mercSkills = d.mercSkills; P.mercVar = d.mercVar; P.waypoints = d.waypoints; P.actDone = d.actDone; P.skillPoints = d.skillPoints; memcpy(P.skill, d.skill, sizeof d.skill); P.activeSkill = d.activeSkill;
+  P.merc = d.merc; P.mercName = d.mercName; P.mercClass = d.mercClass; P.mercSkills = d.mercSkills; P.mercVar = d.mercVar; P.waypoints = d.waypoints; P.actDone = d.actDone; P.skillPoints = d.skillPoints; memcpy(P.skill, d.skill, sizeof d.skill); P.activeSkill = d.activeSkill; P.quests = d.quests;
   memcpy(P.bag, d.bag, sizeof d.bag); memcpy(P.equip, d.equip, sizeof d.equip); memcpy(P.belt, d.belt, sizeof d.belt);
   stats_recalc();
   P.stamina = P.maxStamina;

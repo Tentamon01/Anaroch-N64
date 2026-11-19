@@ -40,8 +40,11 @@ if [ "$1" = "assets" ]; then
   node tools/build_sprites.mjs merc1 --model guard_2_crested_helm --size 64x64 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_spear:12,Hit_Chest:3,Death01:12 --weapon gear_w6_3   # Act II hirelings: spearmen
   node tools/build_sprites.mjs skel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 48x60 --weapon gear_w8_1 --anims Idle_Loop:6,Walk_Loop:12,Atk_bow:12,Hit_Chest:3,Death01:12
   node tools/build_sprites.mjs trav --model hunter --size 48x60 --anims Idle_Loop:4,Walk_Loop:1,Idle_Loop:1,Hit_Chest:1,Death01:1   # the Traveler (stands)
-  # the towns' merchants and appraisers (they stand): Gideon, Brother Ansel (Act I); Zahra, Old Nefer (Act II)
-  for M in "npcm1 merchant" "npca1 monk_1" "npcm2 peasant_woman_2" "npca2 old_woman"; do set -- $M; node tools/build_sprites.mjs $1 --model $2 --size 48x60 --anims Idle_Loop:4,Walk_Loop:1,Idle_Loop:1,Hit_Chest:1,Death01:1; done
+  # the townsfolk (they stand and walk about): Gideon, Brother Ansel, Marta, Finn, Oda, Wilma, Sergeant Bram (Act I);
+  # Zahra, Old Nefer, Amun, Naila, Old Sefu, Brother Idris (Act II)
+  for M in "npcm1 merchant" "npca1 monk_1" "npcm2 peasant_woman_2" "npca2 old_woman" "tf_inn innkeeper" "tf_bard bard" "tf_farmer farmer"            "tf_oldw fishwife" "tf_guard guard_4_wide_brim_morion" "tf_water villager_3_strap" "tf_naila peasant_woman_1" "tf_sefu beggar" "tf_pilgrim monk_2"; do
+    set -- $M; node tools/build_sprites.mjs $1 --model $2 --size 48x60 --anims Idle_Loop:4,Walk_Loop:8,Idle_Loop:1,Hit_Chest:1,Death01:1
+  done
 fi
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
 exec /c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain; cd '$(pwd)' && make -j8"

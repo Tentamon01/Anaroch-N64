@@ -196,3 +196,28 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - Its dead are mummies (they do not bleed); skeleton archers walk in both acts. Monster levels 16 to 31.
 - No rain in the desert: clear nights under an amber moon, or dust on the wind. Respawning, the Town Portal and loading
   a game all lead to the town of the act (loading: the furthest act reached).
+
+## Townsfolk, houses and optional quests (sprite version)
+- The towns' houses can be walked into: walk into a door facing the square and you are inside (and back out by the
+  house's own door, facing the street). Stormreach: Gideon's Trading House (the merchant), the Scriptorium (Brother
+  Ansel, the appraiser), the Storm Lantern (Marta the innkeeper, Finn the bard). Sunscar Post: Zahra's Bazaar, the House
+  of Nefer, the Cistern House. Each is its own small place (`tools/build_acts.mjs`, kind `interior`): one room, its tall
+  walls north and west, its door in the low south wall.
+- Townsfolk walk about their spot, stop and turn to the hero, and have a few lines each (the pick-up button); their names
+  show over their heads within 8 m ("!" when they have a quest to give or to reward). Only the pictures of the people of
+  the place the hero is in are loaded (stand and walk, 8 directions).
+- Four optional quests, none needed to go on; each foe waits at the bottom of a fork off the act's roads, and the giver
+  then offers a choice of two rewards:
+  - The Restless Barrow (Marta): the Barrow Downs, south of the Fields, and the Old Barrow: Hrothgar the Unquiet.
+    A free hireling from the Captain, or a rare piece.
+  - The Ink-Witch (Brother Ansel): the Windshear Peak, north of the Highlands, and the Drowned Shrine: Sister Vexa.
+    Identification free for good, or a skill point.
+  - The Buried Caravan (Zahra): the Salt Flats, south of the Dunes, and the Buried Caravan: Khepri the Grave-Robber.
+    3000 gold, or a rare piece.
+  - The Bitter Well (Amun the water-carrier): the Bitter Well 1-2 under the Dry Oasis: the Mother of Scorpions.
+    Five stat points, or a skill point.
+- The pause menu's Quests page lists the quests given and what is left of each. Saves: version 11 (quests); version 10
+  games still load, with none.
+- The side places are numbered after Act II's (`src/sides.h`), so the waypoints of older saves keep their places.
+- Test flags: `QUEST_TEST` (the Barrow's reward and the quest page), `WARP_TO=AREA_...` with `WARP_X`/`WARP_Z`,
+  `WALK_FROM_X`/`WALK_FROM_Z` with `WALK_TEST`.
