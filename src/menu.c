@@ -22,7 +22,9 @@ static const int8_t dollNext[SLOT_COUNT][4] = {
   /* shield */ {SLOT_AMULET, SLOT_LEGS, SLOT_CHEST, -1}, /* ring */ {SLOT_WEAPON, SLOT_RING, SLOT_RING, SLOT_LEGS},
   /* amulet */ {SLOT_AMULET, SLOT_SHIELD, SLOT_HEAD, -1}};
 
-enum { Z_DOLL, Z_GRID, Z_BELT };
+enum { Z_DOLL, Z_GRID, Z_BELT, Z_SHOP };
+static bool shopMode;                    // the bag page opened by a merchant (his table where the doll is)
+
 static int tab, zone = Z_GRID, dslot, cx, cy, bx, ccur, scur;   // scur: the skill under the cursor on the SKILLS page
 static Item hand;                        // the piece being carried (hand.used = 0: nothing)
 static int handFrom, handA, handB;       // where it came from (zone, then slot / cell / belt index), to put it back
@@ -37,8 +39,44 @@ static void say(const char *s) { strncpy(note, s, sizeof note - 1); note[sizeof 
 #ifndef TEST_TAB
 #define TEST_TAB 0      // (a test build may open the bag on another page)
 #endif
-void menu_open(void) { repeat = 0.25f; noteTime = 0; identifyFrom = -2; tab = TEST_TAB; }
+void menu_open(void) { repeat = 0.25f; noteTime = 0; identifyFrom = -2; tab = TEST_TAB; shopMode = false; if (zone == Z_SHOP) zone = Z_GRID; }
 void menu_open_identify(int b) { menu_open(); identifyFrom = b; say("choose a piece to identify"); }
+
+// ---------------------------------------------------------------- the merchant's table (the bag page, opened by a merchant)
+// His wares lie on a grid where the paper doll is: the first row is what he never runs out of (potions, scrolls, keys),
+// the rest gear; what the hero sells him lies there too and can be bought back. A buys; on the bag, A twice sells.
+#define SHOP_COLS 9
+#define SHOP_ROWS 8
+#define SHOP_X 11
+#define SHOP_Y 27
+#define SHOP_SIZE (SHOP_COLS * SHOP_ROWS)
+static Item shop[SHOP_SIZE];
+static bool shopEndless[SHOP_SIZE];      // never runs out (the first row)
+static char shopName[32];
+static int sx_, sy_, sellArm = -1;       // the cursor on his table; the bag piece A was pressed on once (to sell)
+static int shop_at(int x, int y) {
+  for (int i = 0; i < SHOP_SIZE; i++) if (shop[i].used) { int w, h; item_size(&shop[i], &w, &h); if (x >= shop[i].gx && x < shop[i].gx + w && y >= shop[i].gy && y < shop[i].gy + h) return i; }
+  return -1;
+}
+static bool shop_place(const Item *it, int x, int y, bool endless) {
+  int w, h; item_size(it, &w, &h);
+  if (x < 0 || y < 0 || x + w > SHOP_COLS || y + h > SHOP_ROWS) return false;
+  for (int yy = y; yy < y + h; yy++) for (int xx = x; xx < x + w; xx++) if (shop_at(xx, yy) >= 0) return false;
+  for (int i = 0; i < SHOP_SIZE; i++) if (!shop[i].used) { shop[i] = *it; shop[i].gx = x; shop[i].gy = y; shopEndless[i] = endless; return true; }
+  return false;
+}
+static bool shop_add(const Item *it, int row0) {         // the first place it fits, from row0 down
+  for (int y = row0; y < SHOP_ROWS; y++) for (int x = 0; x < SHOP_COLS; x++) if (shop_place(it, x, y, false)) return true;
+  return false;
+}
+void shop_stock(const char *name, int level) {
+  memset(shop, 0, sizeof shop); memset(shopEndless, 0, sizeof shopEndless);
+  strncpy(shopName, name, sizeof shopName - 1);
+  Item c[5] = { item_make_potion(), item_make_stamina_potion(), item_make_scroll(SCROLL_PORTAL), item_make_scroll(SCROLL_IDENTIFY), item_make_key() };
+  for (int k = 0; k < 5; k++) shop_place(&c[k], k, 0, true);
+  for (int k = 0, made = 0; k < 40 && made < 12; k++) { Item g; if (item_roll_shop(&g, level) && shop_add(&g, 1)) made++; }
+}
+void menu_open_shop(void) { menu_open(); shopMode = true; zone = Z_SHOP; sx_ = 0; sy_ = 0; sellArm = -1; tab = 0; }
 
 // puts the carried piece back where it was taken from (or anywhere in the bag); false if there is no room
 static bool hand_return(void) {
@@ -55,6 +93,7 @@ static void take(Item *src, int from, int a, int b) { hand = *src; memset(src, 0
 
 // the piece the cursor points at (NULL: an empty place)
 static Item *pointed(void) {
+  if (zone == Z_SHOP) { int k = shop_at(sx_, sy_); return k >= 0 ? &shop[k] : NULL; }
   if (zone == Z_DOLL) return P.equip[dslot].used ? &P.equip[dslot] : NULL;
   if (zone == Z_BELT) return P.belt[bx].used ? &P.belt[bx] : NULL;
   int k = bag_at(cx, cy); return k >= 0 ? &P.bag[k] : NULL;
@@ -71,16 +110,24 @@ static void identify_with(Item *it) {
 static void move_cursor(int dx, int dy) {
   int w = 1, h = 1;
   if (hand.used) item_size(&hand, &w, &h);
+  if (zone == Z_SHOP) {
+    sx_ += dx; sy_ += dy;
+    if (sy_ < 0) sy_ = 0; else if (sy_ >= SHOP_ROWS) sy_ = SHOP_ROWS - 1;
+    if (sx_ < 0) sx_ = 0;
+    else if (sx_ >= SHOP_COLS) { zone = Z_GRID; cx = 0; cy = sy_ * BAG_ROWS / SHOP_ROWS; }
+    return;
+  }
   if (zone == Z_DOLL) {
     int d = dy < 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3, n = dollNext[dslot][d];
     if (n < 0) { zone = Z_GRID; cx = 0; cy = dslot == SLOT_AMULET ? 0 : 1; }
     else dslot = n;
   } else if (zone == Z_BELT) {
     if (dy < 0) { zone = Z_GRID; cy = BAG_ROWS - h; cx = 2 + bx; }
-    else if (dx) { bx += dx; if (bx < 0) { zone = Z_DOLL; dslot = SLOT_SHIELD; bx = 0; } else if (bx >= BELT_SIZE) bx = BELT_SIZE - 1; }
+    else if (dx) { bx += dx; if (bx < 0) { if (shopMode) { zone = Z_SHOP; sx_ = SHOP_COLS - 1; sy_ = SHOP_ROWS - 1; } else { zone = Z_DOLL; dslot = SLOT_SHIELD; } bx = 0; } else if (bx >= BELT_SIZE) bx = BELT_SIZE - 1; }
   } else {
     cx += dx; cy += dy;
-    if (cx < 0) { zone = Z_DOLL; dslot = cy < 2 ? SLOT_AMULET : SLOT_SHIELD; cx = 0; }
+    if (cx < 0 && shopMode) { zone = Z_SHOP; sx_ = SHOP_COLS - 1; sy_ = cy * SHOP_ROWS / BAG_ROWS; cx = 0; }
+    else if (cx < 0) { zone = Z_DOLL; dslot = cy < 2 ? SLOT_AMULET : SLOT_SHIELD; cx = 0; }
     else if (cx > BAG_COLS - w) cx = BAG_COLS - w;
     if (cy < 0) cy = 0;
     else if (cy > BAG_ROWS - h) { zone = Z_BELT; bx = cx - 2 < 0 ? 0 : cx - 2 >= BELT_SIZE ? BELT_SIZE - 1 : cx - 2; cy = BAG_ROWS - h; }
@@ -91,7 +138,33 @@ static void move_cursor(int dx, int dy) {
 }
 
 // A: pick up, put down, swap, wear
+static void shop_a(void) {
+  char m[48];
+  if (zone == Z_SHOP) {
+    int k = shop_at(sx_, sy_);
+    if (k < 0) return;
+    int price = item_value(&shop[k]);
+    if (menuGold < price) { snprintf(m, sizeof m, "not enough gold (%d)", price); say(m); return; }
+    Item it = shop[k];
+    if (!bag_add(&it)) { say("no room in the bag"); return; }
+    menuGold -= price;
+    if (!shopEndless[k]) memset(&shop[k], 0, sizeof(Item));
+    snprintf(m, sizeof m, "bought for %d gold", price); say(m);
+    return;
+  }
+  if (zone == Z_BELT) { say("take it to the bag to sell it"); return; }
+  int k = bag_at(cx, cy);
+  if (k < 0) return;
+  int price = item_sell_value(&P.bag[k]);
+  if (sellArm != k) { sellArm = k; snprintf(m, sizeof m, "A again: sell for %d gold", price); say(m); return; }
+  Item it = P.bag[k];
+  bag_remove(k); sellArm = -1;
+  menuGold += price;
+  shop_add(&it, 1);                                     // (he puts it on his table: it can be bought back)
+  snprintf(m, sizeof m, "sold for %d gold", price); say(m);
+}
 static void press_a(void) {
+  if (shopMode) { shop_a(); return; }
   if (identifyFrom != -2) { identify_with(pointed()); return; }
   if (zone == Z_GRID) {
     if (!hand.used) { int k = bag_at(cx, cy); if (k >= 0) take(&P.bag[k], Z_GRID, P.bag[k].gx, P.bag[k].gy); return; }
@@ -131,6 +204,17 @@ int menu_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t he
     }
     if (hand.used) { if (!hand_return()) say("no room to put it back"); if (pressed.b) return MENU_STAY; }
     if (!hand.used) return MENU_CLOSE;
+    return MENU_STAY;
+  }
+  if (shopMode) {                                       // the merchant's table: move, A buys or sells
+    repeat -= dt;
+    int dx = 0, dy = 0;
+    bool up = held.d_up || in.stick_y > 25, down = held.d_down || in.stick_y < -25;
+    bool left = held.d_left || in.stick_x < -25, right = held.d_right || in.stick_x > 25;
+    if ((up || down || left || right) && repeat <= 0) { dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0; repeat = 0.14f; }
+    if (!up && !down && !left && !right) repeat = 0;
+    if (dx || dy) { move_cursor(dx, dy); if (!(zone == Z_GRID && bag_at(cx, cy) == sellArm)) sellArm = -1; }
+    if (pressed.a) shop_a();
     return MENU_STAY;
   }
   if ((pressed.l || pressed.r) && !hand.used && identifyFrom == -2) { tab = (tab + (pressed.r ? 1 : 2)) % 3; return MENU_STAY; }
@@ -198,6 +282,12 @@ static void panel(int x, int y, int w, int h) { hud_rect(x - 1, y - 1, w + 2, h 
 // the tooltip of a piece, from line y down
 static void tooltip(const Item *it, int y) {
   char buf[64], line[64];
+  if (it->kind == KIND_POTION && it->base == 1) {
+    text(FS_STAMINA, 16, y, "Stamina Potion"); y += 10;
+    text(FS_WHITE, 16, y, "Restores Stamina"); y += 10;
+    text(FS_GREY, 16, y, "%s: drink", btn_names[S.binds[ACT_BELT_USE]]);
+    return;
+  }
   if (it->kind == KIND_POTION) {
     text(FS_RED, 16, y, "Healing Potion"); y += 10;
     text(FS_WHITE, 16, y, "Heals 45%% of life"); y += 10;
@@ -247,6 +337,23 @@ static void tooltip(const Item *it, int y) {
 
 static void draw_inventory(void) {
   panel(8, 22, 140, 128); panel(154, 22, 158, 128); panel(8, 156, 304, 76);
+  if (shopMode) {                                        // the merchant's table
+    for (int y = 0; y < SHOP_ROWS; y++) for (int x = 0; x < SHOP_COLS; x++)
+      hud_rect(SHOP_X + x * CELL, SHOP_Y + y * CELL, CELL - 1, CELL - 1, y == 0 ? (color_t){26, 20, 13, 255} : (color_t){12, 10, 9, 255});
+    for (int i = 0; i < SHOP_SIZE; i++) if (shop[i].used) {
+      int w, h; item_size(&shop[i], &w, &h);
+      int x = SHOP_X + shop[i].gx * CELL, y = SHOP_Y + shop[i].gy * CELL;
+      if (item_req(&shop[i]) > P.level) hud_rect(x, y, w * CELL - 1, h * CELL - 1, (color_t){70, 14, 14, 255});
+      if (item_value(&shop[i]) > menuGold) hud_rect(x, y + h * CELL - 3, w * CELL - 1, 2, (color_t){150, 30, 20, 255});   // (a red line: too dear)
+      icon_draw(&shop[i], x, y, w * CELL - 1, h * CELL - 1);
+    }
+    if (zone == Z_SHOP) {
+      int fx = sx_, fy = sy_, fw = 1, fh = 1, k = shop_at(sx_, sy_);
+      if (k >= 0) { fx = shop[k].gx; fy = shop[k].gy; item_size(&shop[k], &fw, &fh); }
+      int x = SHOP_X + fx * CELL, y = SHOP_Y + fy * CELL, w = fw * CELL - 1, h = fh * CELL - 1;
+      hud_rect(x - 1, y - 1, w + 2, 1, SEL); hud_rect(x - 1, y + h, w + 2, 1, SEL); hud_rect(x - 1, y, 1, h, SEL); hud_rect(x + w, y, 1, h, SEL);
+    }
+  } else
   // the paper doll: boxes, worn pieces, the cursor
   for (int s = 0; s < SLOT_COUNT; s++) {
     int x = doll[s][0], y = doll[s][1], w = doll[s][2] * DCELL, h = doll[s][3] * DCELL;
@@ -293,14 +400,20 @@ static void draw_inventory(void) {
 
   // text
   char buf[64];
-  tabs();
+  if (shopMode) text(FS_GOLD, 12, 18, "%s", shopName); else tabs();
   text(FS_GOLD, 158, 124, "GOLD %d", menuGold);
   text(FS_GREY, 158, 107, "BELT");
   const Item *sel = hand.used ? &hand : pointed();
   if (sel) tooltip(sel, 166);
+  if (sel && shopMode && zone != Z_BELT) {
+    bool buying = zone == Z_SHOP;
+    int price = buying ? item_value(sel) : item_sell_value(sel);
+    text(buying && price > menuGold ? FS_RED : FS_GOLD, 232, 166, "%s %d", buying ? "BUY" : "SELL", price);
+  }
   else if (zone == Z_DOLL) text(FS_GREY, 16, 166, "%s: nothing worn", slot_names[dslot]);
   (void)buf;
-  const char *help = identifyFrom != -2 ? "A identify   B cancel"
+  const char *help = shopMode ? (zone == Z_SHOP ? "A buy   B leave" : "A sell (twice)   B leave")
+    : identifyFrom != -2 ? "A identify   B cancel"
     : hand.used ? "A put down   Z drop   B put back"
     : "A pick up   C-Down use or wear   Z drop   L/R pages   B close";
   text(FS_GREY, 12, 238, "%s", help);

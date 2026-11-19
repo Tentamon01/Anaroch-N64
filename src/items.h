@@ -98,6 +98,10 @@ Item item_make_potion(void);            // healing (red)
 Item item_make_stamina_potion(void);
 Item item_make_key(void);    // Stamina (green)
 Item item_make_scroll(int which);        // SCROLL_*
+int  item_value(const Item *it);         // what it costs to buy from a merchant
+int  item_sell_value(const Item *it);    // what a merchant pays for it (a quarter; less for an unidentified piece)
+int  item_identify_cost(const Item *it); // what the appraiser asks to identify it
+bool item_roll_shop(Item *out, int level);   // a Normal or Magic piece for a merchant's table, identified
 void item_size(const Item *it, int *w, int *h);      // cells it covers in the bag
 int  bag_at(int x, int y);                           // the bag index of the piece covering this cell, -1 if none
 bool bag_fits(int w, int h, int x, int y, int ignore); // a w x h piece could lie with its corner here (ignore: one bag index not counted)

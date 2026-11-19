@@ -27,6 +27,10 @@
 #include "spr_skel.h"
 #include "spr_trav.h"
 #include "spr_mummy.h"
+#include "spr_npcm1.h"
+#include "spr_npca1.h"
+#include "spr_npcm2.h"
+#include "spr_npca2.h"
 #include "merc_rig.h"
 #include "skel_rig.h"
 #include "icons.h"
@@ -740,7 +744,7 @@ static void gain_exp(int amount) {
 }
 
 static char sayText[2][64]; static float sayT;
-static void say(const char *a, const char *b) { strncpy(sayText[0], a, 63); strncpy(sayText[1], b ? b : "", 63); sayT = 4.5f; }
+static void say(const char *a, const char *b) { snprintf(sayText[0], sizeof sayText[0], "%s", a); snprintf(sayText[1], sizeof sayText[1], "%s", b ? b : ""); sayT = 4.5f; }
 static void ghoul_killed(Actor *g) {
   if (g->boss) {                                       // the act is done: the traveler will take the hero on
     g->boss = false; P.actDone |= 1 << act_of(areaId);
@@ -1431,6 +1435,33 @@ static void slots_draw(void) {
 // ---------------------------------------------------------------- the Traveler (in the town)
 // He takes the hero on to the next act, once this one is done (its boss fallen).
 static Actor traveler;
+static Actor merchant, appraiser;
+static bool npc_near(const Actor *a, float r) { if (!is_town(areaId)) return false; float dx = hero.x - a->x, dz = hero.z - a->z; return dx * dx + dz * dz < r * r; }
+static float appraiseT;             // the appraiser has named his price: asking again within this pays it
+static void appraise(void) {
+  int n = 0, cost = 0;
+  for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used && P.bag[i].kind == KIND_GEAR && !P.bag[i].ident && P.bag[i].rarity >= RAR_MAGIC) { n++; cost += item_identify_cost(&P.bag[i]); }
+  char a[64], b[64];
+  if (!n) { say(act_of(areaId) ? "Nothing in your pack hides its name." : "Your pack holds no secrets, child.", NULL); return; }
+  if (appraiseT <= 0) {
+    snprintf(a, sizeof a, "%d piece%s to read: %d gold.", n, n > 1 ? "s" : "", cost);
+    say(a, "Ask again and I will read them."); appraiseT = 5.0f; return;
+  }
+  int done = 0, paid = 0;                              // the cheapest first, as long as the gold lasts
+  for (;;) {
+    int best = -1;
+    for (int i = 0; i < BAG_SIZE; i++) if (P.bag[i].used && P.bag[i].kind == KIND_GEAR && !P.bag[i].ident && P.bag[i].rarity >= RAR_MAGIC && (best < 0 || item_identify_cost(&P.bag[i]) < item_identify_cost(&P.bag[best]))) best = i;
+    if (best < 0 || item_identify_cost(&P.bag[best]) > gold) break;
+    gold -= item_identify_cost(&P.bag[best]); paid += item_identify_cost(&P.bag[best]);
+    P.bag[best].ident = 1; done++;
+  }
+  appraiseT = 0;
+  if (!done) { say("You cannot pay for even one.", NULL); return; }
+  sfx_play(SFX_COIN, 0.8f);
+  snprintf(a, sizeof a, "%d identified for %d gold.", done, paid);
+  if (done < n) snprintf(b, sizeof b, "%d more when you have the gold.", n - done); else b[0] = 0;
+  say(a, b[0] ? b : NULL);
+}
 static bool trav_near(void) { if (!is_town(areaId)) return false; float dx = hero.x - traveler.x, dz = hero.z - traveler.z; return dx * dx + dz * dz < 2.0f * 2.0f; }
 static void trav_go(int town) {
   travelTo = (typeof(travelTo)){ town, areas[town].start[0], areas[town].start[1], T3D_PI, false };
@@ -1677,6 +1708,8 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && prop_near() >= 0) prop_use(prop_near());
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && wp_near(1.3f) && (P.waypoints & (1ull << areaId))) wp_open();
   else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && trav_near()) trav_talk();
+  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && npc_near(&merchant, 1.9f)) { gameMode = 4; menu_open_shop(); }
+  else if (nearDrop < 0 && act_in(pressed, ACT_PICKUP) && npc_near(&appraiser, 1.9f)) appraise();
   nearDrop = -1;
   float nearD = PICKUP_REACH * PICKUP_REACH;
   for (int i = 0; i < MAX_DROPS; i++) {
@@ -1907,6 +1940,7 @@ typedef struct { int cw, ch, x0, y0; } SprCell;   // a direction's cell: its siz
 // a character's pictures: a sheet per animation and direction (each cropped to what its frames fill: memory is short)
 typedef struct { sprite_t *sheet[SA_COUNT][SPR_DIRS]; SprAnim anim[SA_COUNT]; SprCell cell[SA_COUNT][SPR_DIRS]; int w, h, ay; } SprChar;
 static SprChar sprHero, sprGhoul, sprMerc, sprSkel, sprTrav;
+static SprChar sprNpc[4];          // the towns' merchants and appraisers: Act I's two, Act II's two
 static void spr_load(SprChar *c, const char *name, int w, int h, int ay, const void *meta, const void *cells) {
   const SprAnim *m = meta; const SprCell (*cl)[SPR_DIRS] = cells;
   c->w = w; c->h = h; c->ay = ay;
@@ -2072,7 +2106,14 @@ static void merc_sheets(void) {
 }
 // ---- the Captain of the guard (in the town, at the post): his list of hirelings
 static Actor captain;
-static float townPeople[2][4];      // per act's town: the Traveler's x, z, the Captain's post x, z (Act I's: set at the start)
+static float townPeople[2][8];      // per act's town: the Traveler's x, z, the Captain's post x, z (Act I's: set at the start),
+                                    // the merchant's and the appraiser's x, z (set the first time the hero comes)
+static const char *const merchantNames[2] = {"GIDEON THE MERCHANT", "ZAHRA THE TRADER"};
+static const char *const appraiserNames[2] = {"BROTHER ANSEL", "OLD NEFER"};
+static void place_free(float *q, float x, float z, float step) {
+  q[0] = x; q[1] = z;
+  for (int i = 0; i < 40 && solid_at(q[0], q[1], 0.45f); i++) { q[0] += step * ((i & 1) ? 1 : -1) * (i / 2 + 1); }
+}
 static void town_people(int id) {
   int k = act_of(id);
   if (k == 1 && townPeople[1][0] == 0 && townPeople[1][1] == 0) {   // Act II's: on free ground by the square
@@ -2082,8 +2123,16 @@ static void town_people(int id) {
     q[2] = areas[id].start[0] - 3.0f; q[3] = areas[id].start[1] + 0.5f;
     for (int i = 0; i < 30 && solid_at(q[2], q[3], 0.4f); i++) q[2] -= 0.6f;
   }
+  if (townPeople[k][4] == 0 && townPeople[k][5] == 0) {   // the merchant and the appraiser: by the square
+    float sx = areas[id].start[0], sz = areas[id].start[1];
+    if (k == 0) { place_free(&townPeople[k][4], sx - 4.0f, sz - 1.0f, 0.6f); place_free(&townPeople[k][6], sx - 0.5f, sz - 4.0f, 0.6f); }
+    else { place_free(&townPeople[k][4], sx + 3.0f, sz - 2.5f, 0.6f); place_free(&townPeople[k][6], sx - 3.5f, sz - 3.0f, 0.6f); }
+  }
   traveler.x = townPeople[k][0]; traveler.z = townPeople[k][1];
   mercPost[0] = captain.x = townPeople[k][2]; mercPost[1] = captain.z = townPeople[k][3];
+  merchant.x = townPeople[k][4]; merchant.z = townPeople[k][5]; appraiser.x = townPeople[k][6]; appraiser.z = townPeople[k][7];
+  merchant.state = appraiser.state = ST_IDLE; merchant.hp = appraiser.hp = 1;
+  shop_stock(merchantNames[k], k == 1 && P.level < 18 ? 18 : P.level);   // (his wares are new each time the hero comes)
 }
 typedef struct { uint8_t name, skills, cls; int8_t var; int cost; } MercOffer;
 static MercOffer offers[4];
@@ -2296,6 +2345,17 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   static int w = 0;
   memset(pressed, 0, sizeof(*pressed));
   in->stick_x = in->stick_y = 0;
+#ifdef SHOP_TEST
+  // test: by the merchant (1) or the appraiser (2) of the town, with gold and unidentified loot; talk at 3 s (and 7 s);
+  // at the merchant's, buy what is under the cursor at 5 s
+  { static float pt; static bool put;
+    if (gameMode == 1 || gameMode == 4) pt += 1.0f / FPS_LIMIT;
+    if (gameMode == 1 && !put) { put = true; gold = 900; Item it; for (int k = 0; k < 8; k++) if (item_roll_drop(&it, 12, SRC_CHAMPION, 400)) bag_add(&it);
+      const Actor *q = SHOP_TEST == 1 ? &merchant : &appraiser; hero.x = q->x; hero.z = q->z + 1.3f; hero.rot = T3D_PI; }
+    if (gameMode == 4 && pt > 5 && pt < 5.05f) { pressed->a = 1; return; }
+    if (gameMode == 1 && put && ((pt > 3 && pt < 3.05f) || (pt > 7 && pt < 7.05f))) { pressed->a = 1; return; }
+    if (gameMode == 1 && put) return; }
+#endif
   if (gameMode == 4 || gameMode == 5) return;                  // the menu test drives the menu itself
 #ifdef MERC_VIEW
   static float playT; if (gameMode == 1 || gameMode == 9) playT += 1.0f / FPS_LIMIT;   // (seconds of play)
@@ -2526,6 +2586,10 @@ int main(void) {
   for (int k = 0; k < PM_COUNT; k++) { char fn[32]; snprintf(fn, sizeof fn, "rom:/%s.t3dm", propFiles[k]); T3DModel *pm = t3d_model_load(fn); rspq_block_begin(); t3d_model_draw(pm); dplProp[k] = rspq_block_end(); }
   rspq_block_t *dplWaypoint; { T3DModel *wm = t3d_model_load("rom:/waypoint.t3dm"); rspq_block_begin(); t3d_model_draw(wm); dplWaypoint = rspq_block_end(); }
   spr_load(&sprTrav, "trav", SPR_TRAV_W, SPR_TRAV_H, SPR_TRAV_ANCHOR_Y, spr_trav_anim, spr_trav_cell);
+  spr_load(&sprNpc[0], "npcm1", SPR_NPCM1_W, SPR_NPCM1_H, SPR_NPCM1_ANCHOR_Y, spr_npcm1_anim, spr_npcm1_cell);   // Gideon (Act I)
+  spr_load(&sprNpc[1], "npca1", SPR_NPCA1_W, SPR_NPCA1_H, SPR_NPCA1_ANCHOR_Y, spr_npca1_anim, spr_npca1_cell);   // Brother Ansel
+  spr_load(&sprNpc[2], "npcm2", SPR_NPCM2_W, SPR_NPCM2_H, SPR_NPCM2_ANCHOR_Y, spr_npcm2_anim, spr_npcm2_cell);   // Zahra (Act II)
+  spr_load(&sprNpc[3], "npca2", SPR_NPCA2_W, SPR_NPCA2_H, SPR_NPCA2_ANCHOR_Y, spr_npca2_anim, spr_npca2_cell);   // Old Nefer
   {   // the town's waypoint and the traveler: on free ground near where the hero starts
     A = &areas[AREA_TOWN];
     float wx = areas[AREA_TOWN].start[0] - 3.5f, wz = areas[AREA_TOWN].start[1] + 3.0f;
@@ -2688,7 +2752,9 @@ int main(void) {
       else if ((int)(menuTime * 10) == 100 || (int)(menuTime * 10) == 170) pressed.r = 1;   // to CHARACTER, then SKILLS
       else if ((int)(menuTime * 10) == 15) in.stick_x = 80;
 #endif
+      menuGold = gold;
       int r = menu_input(in, pressed, held, realDt);
+      gold = menuGold;
       if (r == MENU_DROP) drop_item(&menu_item, hero.x + sinf(hero.rot) * 0.8f, hero.z + cosf(hero.rot) * 0.8f);
       if (r == MENU_USE && !use_consumable(&menu_item)) bag_add(&menu_item);   // not used (full life, already in town): back in the bag
       if (r == MENU_USE && menu_item.kind == KIND_SCROLL) r = MENU_CLOSE;     // a portal opened: back to the game to walk in
@@ -2780,9 +2846,11 @@ int main(void) {
 #endif
     if (gameMode == 1) { merc_update(dt); weather_update(dt, hero.x, hero.z); earrows_update(dt); wp_update(); }
     if (sayT > 0) sayT -= realDt;
+    if (appraiseT > 0) appraiseT -= realDt;
     if (gameMode == 1) title_free();
     if (is_town(areaId)) {                                  // the traveler idles, turned to the hero when he comes
-      sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0);
+      sprite_tick(&traveler, dt, 0); sprite_tick(&captain, dt, 0); sprite_tick(&merchant, dt, 0); sprite_tick(&appraiser, dt, 0);
+      for (int k = 0; k < 2; k++) { Actor *q = k ? &appraiser : &merchant; float qx = hero.x - q->x, qz = hero.z - q->z; if (qx * qx + qz * qz < 25) q->rot += wrap_angle(atan2f(qx, qz) - q->rot) * clampf(dt * 3, 0, 1); }
       float dx = hero.x - traveler.x, dz = hero.z - traveler.z;
       if (dx * dx + dz * dz < 25) traveler.rot += wrap_angle(atan2f(dx, dz) - traveler.rot) * clampf(dt * 3, 0, 1);
       dx = hero.x - captain.x; dz = hero.z - captain.z;
@@ -3054,6 +3122,8 @@ int main(void) {
       if (gameMode != 0 && gameMode != 7) { order[n] = &hero; key[n++] = hero.x * fx + hero.z * fz; }
       if (is_town(areaId) && ON_SCREEN(traveler.x, traveler.z)) { order[n] = &traveler; key[n++] = traveler.x * fx + traveler.z * fz; }
       if (is_town(areaId) && ON_SCREEN(captain.x, captain.z)) { order[n] = &captain; key[n++] = captain.x * fx + captain.z * fz; }
+      if (is_town(areaId) && ON_SCREEN(merchant.x, merchant.z)) { order[n] = &merchant; key[n++] = merchant.x * fx + merchant.z * fz; }
+      if (is_town(areaId) && ON_SCREEN(appraiser.x, appraiser.z)) { order[n] = &appraiser; key[n++] = appraiser.x * fx + appraiser.z * fz; }
       if (mercMode != MERC_ABSENT && !(merc.state == ST_GONE && merc.stateTime > 5.0f) && ON_SCREEN(merc.x, merc.z)) { order[n] = &merc; key[n++] = merc.x * fx + merc.z * fz; }
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
         float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
@@ -3065,6 +3135,8 @@ int main(void) {
           spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
         } else if (a == &captain) {                     // the Captain: a guard's picture, in his darker colours
           spr_draw(&viewport, &camPos, &sprMerc, a, -1, 1.05f, RGBA32(190, 160, 150, 255));
+        } else if (a == &merchant || a == &appraiser) {
+          spr_draw(&viewport, &camPos, &sprNpc[act_of(areaId) * 2 + (a == &appraiser)], a, -1, 1.0f, RGBA32(235, 228, 215, 255));
         } else if (a == &traveler) {
           spr_draw(&viewport, &camPos, &sprTrav, a, -1, 1.0f, RGBA32(235, 228, 215, 255));
         } else if (a == &merc) {
@@ -3132,6 +3204,10 @@ int main(void) {
     }
     if (merc_offer()) {
       text_c(FS_GOLD, 186, "%s  talk to the Captain of the guard", btn_names[S.binds[ACT_PICKUP]]);
+    } else if (gameMode == 1 && nearDrop < 0 && sayT <= 0 && npc_near(&merchant, 1.9f)) {
+      text_c(FS_GOLD, 186, "%s  trade with %s", btn_names[S.binds[ACT_PICKUP]], merchantNames[act_of(areaId)]);
+    } else if (gameMode == 1 && nearDrop < 0 && sayT <= 0 && npc_near(&appraiser, 1.9f)) {
+      text_c(FS_GOLD, 186, "%s  %s identifies, for gold", btn_names[S.binds[ACT_PICKUP]], appraiserNames[act_of(areaId)]);
     }
     if (gameMode == 1 && nearDrop >= 0 && drops[nearDrop].on) {
       Drop *d = &drops[nearDrop];

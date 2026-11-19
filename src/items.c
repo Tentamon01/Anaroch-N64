@@ -436,3 +436,44 @@ Hit calc_damage(int str, int wMin, int wMax, int enhancePct, float critChance, i
   h.dmg = h.blocked ? 0 : dmg;
   return h;
 }
+
+// ---------------------------------------------------------------- prices (the merchants, the appraiser)
+// What a piece costs to buy. Gear: by its level, squared a little, times its quality (and its properties); selling
+// gets a quarter of it (an unidentified piece is sold as if it had no properties: the merchant takes the gamble).
+int item_value(const Item *it) {
+  switch (it->kind) {
+    case KIND_POTION: return 30;
+    case KIND_KEY: return 75;
+    case KIND_SCROLL: return it->base == SCROLL_PORTAL ? 60 : 45;
+    default: break;
+  }
+  int L = it->ilvl > 0 ? it->ilvl : 1;
+  int v = 20 + 6 * L + L * L / 4;
+  switch (it->rarity) {
+    case RAR_POOR: return v * 2 / 5;
+    case RAR_MAGIC: return v * (25 + 4 * it->nmods) / 10;
+    case RAR_RARE: return v * 5;
+    case RAR_UNIQUE: return v * 10;
+    default: return v;
+  }
+}
+int item_sell_value(const Item *it) {
+  if (it->kind == KIND_GEAR && !it->ident && it->rarity >= RAR_MAGIC) { int L = it->ilvl > 0 ? it->ilvl : 1; return (20 + 6 * L + L * L / 4) * 3 / 8; }
+  int v = item_value(it) / 4;
+  return v < 1 ? 1 : v;
+}
+// what the appraiser asks to identify it
+int item_identify_cost(const Item *it) {
+  int c = 40 + 4 * it->ilvl;
+  return it->rarity == RAR_UNIQUE ? c * 2 : it->rarity == RAR_RARE ? c * 3 / 2 : c;
+}
+// a piece for a merchant's table: Normal or Magic gear around this level, identified
+bool item_roll_shop(Item *out, int level) {
+  for (int t = 0; t < 40; t++) {
+    if (!item_roll_drop(out, level, SRC_NORMAL, 150)) continue;
+    if (out->rarity != RAR_NORMAL && out->rarity != RAR_MAGIC) continue;
+    out->ident = 1;
+    return true;
+  }
+  return false;
+}
