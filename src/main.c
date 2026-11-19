@@ -2122,6 +2122,19 @@ static void spr_pick(const SprChar *c, const Actor *a, float atkFrac, int *anim,
   int n = c->anim[an].frames, f = (int)(k * n);
   *anim = an; *frame = f < 0 ? 0 : f >= n ? n - 1 : f;
 }
+static bool sprGhost; static color_t ghostCol;
+// something tall between (x, z) and the camera, near enough to hide what stands there (a 4 m roof hides 3 m behind it
+// at the camera's pitch): only those get a silhouette
+static bool hidden_from_camera(float x, float z) {
+  float sx = sinf(CAM_YAW), sz = cosf(CAM_YAW);
+  for (float t = 0.6f; t < 3.6f; t += 0.4f) {
+    int cx = (int)floorf(x + sx * t + A->w / 2), cz = (int)floorf(z + sz * t + A->h / 2);
+    if (cx < 0 || cz < 0 || cx >= A->w || cz >= A->h) return false;
+    uint8_t g = curGrid[cz * A->w + cx];
+    if (g >= 2 || (g && areaId == AREA_TOWN)) return true;   // (tall; the town's grid marks its houses 1)
+  }
+  return false;
+}    // drawing silhouettes (see the characters' drawing): one flat colour, no depth
 static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, const Actor *a, float atkFrac, float scaleMul, color_t tint) {
   T3DVec3 p0, p1;
   float y = a->lift - (a->state == ST_GONE ? clampf(a->stateTime * 0.4f, 0, 2.0f) * 0.3f : 0);
@@ -2135,8 +2148,11 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
   float dx = a->x * U - cam->v[0], dy = y * U - cam->v[1], dz = a->z * U - cam->v[2];
   float fog = clampf((sqrtf(dx * dx + dy * dy + dz * dz) / U - fogNear) / (fogFar - fogNear), 0, 1);
   float lit = (1 + bolt_light() * 0.6f) * (A->dark ? 0.78f : 1.0f);
+  if (sprGhost) rdpq_set_prim_color(ghostCol);
+  else {
   rdpq_set_prim_color(RGBA32(fminf(255, tint.r * lit) * (1 - fog), fminf(255, tint.g * lit) * (1 - fog), fminf(255, tint.b * lit) * (1 - fog), 255));
   rdpq_set_env_color(RGBA32(fogCol.r * fog, fogCol.g * fog, fogCol.b * fog, 255));
+  }
   // in front of or behind the world: the whole picture at the depth of its feet, a little toward the camera
   float z = (p0.v[2] + 1) * 0.5f - SPR_Z_BIAS;
   rdpq_mode_zoverride(true, clampf(z, 0, 1), 0);
@@ -3522,6 +3538,36 @@ int main(void) {
       for (int i = 1; i < n; i++) for (int j = i; j > 0 && key[j] > key[j - 1]; j--) {   // far first
         float tk = key[j]; key[j] = key[j - 1]; key[j - 1] = tk; Actor *ta = order[j]; order[j] = order[j - 1]; order[j - 1] = ta;
       }
+#ifndef NO_GHOSTS
+      // first the silhouettes of those who fight (the hero, his hireling, the monsters): over everything, faint, in one
+      // colour each; then their pictures cover them wherever they stand in plain sight, so a silhouette shows only where
+      // a tree, a wall or a roof hides its owner
+      rdpq_sync_pipe();
+      rdpq_set_mode_standard();
+      rdpq_mode_filter(FILTER_BILINEAR);
+      rdpq_mode_zbuf(false, false);
+      rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+      rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, PRIM), (TEX0, 0, PRIM, 0)));
+      sprGhost = true;
+      for (int i = 0; i < n; i++) {
+        Actor *a = order[i];
+        if (a->state == ST_DEAD || a->state == ST_GONE || !hidden_from_camera(a->x, a->z)) continue;
+        if (a == &hero) { ghostCol = RGBA32(110, 170, 255, 130); spr_draw(&viewport, &camPos, &sprHero, a, hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1, 1.0f, ghostCol); }
+        else if (a == &merc) { ghostCol = RGBA32(120, 230, 140, 110); spr_draw(&viewport, &camPos, &sprMerc, a, merc.state == ST_ATTACK ? t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk) : -1, 1.0f, ghostCol); }
+        else if (a >= &ghouls[0] && a <= &ghouls[MAX_GHOULS - 1]) {
+          ghostCol = RGBA32(255, 90, 70, 110);
+          float big = a->kind != KIND_ARCHER && act_of(areaId) == 2 ? 1.3f : 1.0f;
+          spr_draw(&viewport, &camPos, a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), ghostCol);
+        }
+      }
+      sprGhost = false;
+      rdpq_sync_pipe();
+      rdpq_set_mode_standard();
+      rdpq_mode_filter(FILTER_BILINEAR);
+      rdpq_mode_alphacompare(128);
+      rdpq_mode_zbuf(true, true);
+      rdpq_mode_combiner(RDPQ_COMBINER1((TEX0, 0, PRIM, ENV), (0, 0, 0, TEX0)));
+#endif
       for (int i = 0; i < n; i++) {
         Actor *a = order[i];
         if (a == &hero) {
