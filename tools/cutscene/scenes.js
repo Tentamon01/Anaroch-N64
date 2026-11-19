@@ -147,7 +147,114 @@ export const CUTSCENES = {
         return { black: Math.max(0, (t - 5.6) / 1.4) };
       } },
   ],
+
+  // ---- Act I done, Act II begins: the Storm Bell rings; east with the Traveler, over the dunes to Sunscar Post
+  act2: [
+    { dur: 6,                                                // the Storm Bell swings and rings over Stormreach
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x121420, 18, 60);
+        const town = await loadPlace('town.glb'); scene.add(town);
+        const top = highest(town);
+        const b = bell(); b.position.set(top.x, top.y - 4.2, top.z + 0.25); b.scale.setScalar(1.3); scene.add(b);
+        const g = glowSprite(0xffd890, 3, 0); g.position.set(top.x, top.y - 3.6, top.z + 0.3); scene.add(g);
+        return { scene, top, b, g };
+      },
+      frame({ top, b, g }, t, cam) {
+        const k = ease(t / 6), a = 2.2 - k * 0.5, r = lerp(9, 15, k);
+        cam.position.set(top.x + Math.cos(a) * r, top.y - 4 + lerp(-1, 3, k), top.z + Math.sin(a) * r); cam.lookAt(top.x, top.y - 4, top.z);
+        return ring(b, g, t, 2.6);
+      } },
+    { dur: 6,                                                // the dead of the Fields lie down where they stand
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x10141c, 12, 40);
+        scene.add(await loadPlace('a1_fields.glb'));
+        const dead = [];
+        for (const [x, z, d] of [[38, -2, 0.4], [40, 1.5, 1.0], [36.5, 2.5, 1.6], [41.5, -3, 2.2]]) { const g = await loadSkinned('ghoul.glb'); g.obj.position.set(x, 0, z); g.obj.rotation.y = -Math.PI / 2 + (d - 1); g.d = d; scene.add(g.obj); dead.push(g); }
+        return { scene, dead };
+      },
+      frame({ dead }, t, cam) {
+        cam.position.copy(v3([46, 3.2, 6], [44, 2.4, 4], ease(t / 6))); cam.lookAt(38.5, 0.8, 0);
+        for (const g of dead) { g.mixer.stopAllAction(); const dying = t > g.d, c = dying ? g.clips.Death01 : g.clips.Walk_Loop, a = g.mixer.clipAction(c); a.play(); a.time = dying ? Math.min(c.duration - 0.01, (t - g.d) * 0.9) : t % c.duration; g.mixer.update(0); }
+        return {};
+      } },
+    walking('a2_dunes.glb', 0x2a1a14, 7),                   // east, over the Golden Dunes, the Traveler leading
+    overTown('a2_post.glb', 0x2a1a14, [16, 4, 14], [9, 9, 9], [2.5, 1, -4]),   // Sunscar Post, its walls and its well
+  ],
+
+  // ---- Act II done, Act III begins: the Sand Bell rings, the obelisks crack; south into the Rotmire, to Mirewatch
+  act3: [
+    { dur: 6,                                                // the Sand Bell, dug out of the Post's well, rings
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x2a1a14, 14, 46);
+        scene.add(await loadPlace('a2_post.glb'));
+        const b = bell(); b.position.set(2.5, 2.0, -5); b.scale.setScalar(0.9); b.children[1].visible = false; scene.add(b);
+        const g = glowSprite(0xffd890, 2.4, 0); g.position.set(2.5, 2.5, -4.8); scene.add(g);
+        return { scene, b, g };
+      },
+      frame({ b, g }, t, cam) {
+        cam.position.copy(v3([7, 2.6, 2], [5.5, 2.2, -1], ease(t / 6))); cam.lookAt(2.5, 2.2, -5);
+        return ring(b, g, t, 2.8);
+      } },
+    { dur: 6,                                                // the obelisks crack, one by one, down the Vale (the ground shakes)
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x2a1a14, 14, 50);
+        scene.add(await loadPlace('a2_obelisk.glb'));
+        return { scene };
+      },
+      frame(_, t, cam) {
+        const shake = Math.max(0, Math.sin(t * 3.1)) * 0.08;
+        cam.position.copy(v3([34, 2.2, 6], [26, 3.2, 3], ease(t / 6)));
+        cam.position.x += Math.sin(t * 71) * shake; cam.position.y += Math.sin(t * 53) * shake;
+        cam.lookAt(18, 2.5, -8);
+        return { flash: Math.max(0, Math.sin(t * 3.1) - 0.85) * 3, flashColor: 0xffc070 };
+      } },
+    walking('a3_blackmire.glb', 0x283a2a, 7),               // south, into Blackwater Mire, the Traveler leading
+    overTown('a3_mire.glb', 0x283a2a, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Mirewatch on its stilts
+  ],
 };
+// the highest point of a place (the keep's spire)
+function highest(place) {
+  let top = null; place.updateMatrixWorld(true);
+  place.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i += 3) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (!top || v.y > top.y) top = v.clone(); } });
+  return top;
+}
+// a bell swinging, a glow at each stroke
+function ring(b, g, t, rate) {
+  b.children[0].rotation.z = 0.45 * Math.sin(t * rate) * Math.min(1, t / 0.8);
+  const hit = Math.max(0, Math.cos(t * rate * 2) - 0.9) * 10;
+  g.material.opacity = 0.3 + hit * 0.6;
+  return { flash: hit * 0.15, flashColor: 0xffe0a0 };
+}
+// the hero and the Traveler walking east along a place's road (from its east side), the camera ahead of them
+function walking(file, fog, dur) {
+  return {
+    dur,
+    async build() {
+      const scene = new THREE.Scene(); night(scene, fog, 12, 42); scene.background.set(fog);
+      scene.add(await loadPlace(file));
+      const hero = await loadSkinned('hero.glb'); scene.add(hero.obj);
+      const trav = await loadPerson('hunter', ['Walk_Loop']); scene.add(trav.obj);
+      return { scene, hero, trav };
+    },
+    frame({ hero, trav }, t, cam) {
+      const x = 30 + t * 1.5;
+      trav.obj.position.set(x + 1.6, 0, -0.6); trav.obj.rotation.y = Math.PI / 2; pose(trav, 'Walk_Loop', t);
+      hero.obj.position.set(x, 0, 0.6); hero.obj.rotation.y = Math.PI / 2;
+      hero.mixer.stopAllAction(); const a = hero.mixer.clipAction(hero.clips.Walk_Loop); a.play(); a.time = t % hero.clips.Walk_Loop.duration; hero.mixer.update(0);
+      cam.position.set(x + 4.6, 4.4, 6.4); cam.lookAt(x + 0.8, 1.0, 0);
+      return {};
+    },
+  };
+}
+// a town seen from above as the camera rises, then the black
+function overTown(file, fog, from, to, at) {
+  return {
+    dur: 6,
+    async build() { const scene = new THREE.Scene(); night(scene, fog, 16, 50); scene.background.set(fog); scene.add(await loadPlace(file)); return { scene }; },
+    frame(_, t, cam) { cam.position.copy(v3(from, to, ease(t / 6))); cam.lookAt(...at); return { black: Math.max(0, (t - 4.8) / 1.2) }; },
+  };
+}
 // shot 3 shares shot 2's crypt: its build and frame point at the same state
 {
   const s2 = CUTSCENES.intro[1], s3 = CUTSCENES.intro[2];

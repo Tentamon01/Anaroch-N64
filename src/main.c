@@ -798,6 +798,13 @@ static uint8_t pileOn[160];
 static T3DMat4FP *pileMat;
 // ---- the cutscenes: pre-rendered videos (tools/cutscene: staged with the game's own maps and characters), their
 // subtitles and their music; played over the game's own screen, A or Start skips. None there: nothing happens
+#define CS_STR_(x) #x
+#define CS_STR(x) CS_STR_(x)
+#ifdef CS_TEST
+#define CS_NEW_GAME CS_STR(CS_TEST)                     // test: this cutscene at a new game (-DCS_TEST=act3)
+#else
+#define CS_NEW_GAME "intro"
+#endif
 static void cs_osd(void *ctx, int frame, float t, fmv_control_t *ctrl) {
   (void)frame;
   for (const CsCue *c = ctx; c && c->a; c++) if (t >= c->t0 && t < c->t1) {   // its subtitles, in the HUD's lettering
@@ -3346,7 +3353,7 @@ int main(void) {
       int r = title_update(tdt, tdy, tgo, pressed.b, hasSave, &titleCur);
       if (r == TITLE_CHIME) sfx_play(SFX_CHIME, 0.9f);
       if (pressed.l) { gameMode = 3; stSel = 0; }
-      else if (r == 0) { title_free(); cutscene_play("intro"); new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; fade = 1; fadeDir = -1; }   // (the game comes out of the black)
+      else if (r == 0) { title_free(); cutscene_play(CS_NEW_GAME); new_game(); gameMode = 1; music_play(A->song); areaBanner = 3.0f; fade = 1; fadeDir = -1; }   // (the game comes out of the black)
       else if (r == 1) slots_open(1, 0);
       else if (r == 2) { gameMode = 5; pause_open_options(); titleBack = true; }
       else if (r == 3) { gameMode = 3; stSel = 0; }
