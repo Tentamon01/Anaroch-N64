@@ -40,7 +40,7 @@ M(O('vigR'), O('vigV'), '-compose', 'multiply', '-composite', O('vigRV'));
 // ---------------------------------------------------------------- the layers
 const header = [];
 // a layer cut to what it covers (its width rounded up to 8), darkened by the frame; `half`: kept at half size (soft)
-function emit(name, file, { vig = 'vigRV', depth = 0, half = false, extra = '' } = {}) {
+function emit(name, file, { vig = 'vigRV', depth = 0, half = false, extra = '', cut = 50 } = {}) {   // (cut: the alpha kept, percent)
   const lit = O(`${name}_lit`);
   if (vig) M(file, '-alpha', 'extract', O('a')), M(file, '-alpha', 'off', O(vig), '-compose', 'multiply', '-composite', O('a'), '-compose', 'copy_opacity', '-composite', lit);
   else fs.copyFileSync(file, lit);
@@ -48,7 +48,7 @@ function emit(name, file, { vig = 'vigRV', depth = 0, half = false, extra = '' }
   let [w, h, x, y] = bb; w = Math.min(CW - x, Math.ceil(w / 8) * 8);
   let crop = [lit, '-crop', `${w}x${h}+${x}+${y}`, '+repage'];
   if (half) { crop.push('-resize', '50%'); }
-  M(...crop, '-channel', 'A', '-threshold', '50%', '+channel', '-background', 'black', '-alpha', 'background', '-dither', 'FloydSteinberg', '-colors', '255', `PNG8:assets/tl_${name}.png`);
+  M(...crop, '-channel', 'A', '-threshold', `${cut}%`, '+channel', '-background', 'black', '-alpha', 'background', '-dither', 'FloydSteinberg', '-colors', '255', `PNG8:assets/tl_${name}.png`);
   header.push(`  {"tl_${name}", ${x - MG}, ${y - MG}, ${half ? 2 : 1}, ${depth.toFixed(2)}f},${extra}`);
   return { x: x - MG, y: y - MG, w, h };
 }
@@ -130,7 +130,7 @@ for (const [x, y, len, ang, w, d, depth] of [[600, 420, 70, -Math.PI / 2 - 0.15,
     for (const l of part[p]) line(...l);
     if (p === 'a') draw.push(['-fill', '#050304', '-draw', `${T}ellipse ${x},${y + 2} ${w * 1.6},${w * 0.6} 0,360`]);   // (its foot, in the ground)
     layer(`tree${k}${p}`);
-    const r = emit(`tree${k}${p}`, O(`tree${k}${p}`), { depth });
+    const r = emit(`tree${k}${p}`, O(`tree${k}${p}`), { depth, cut: 22 });   // (the twigs are thin: keep their faint edges)
     trees.push({ name: `tl_tree${k}${p}`, rx: x - r.x, ry: y - r.y, k, p });
   }
 }
