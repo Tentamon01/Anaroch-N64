@@ -248,3 +248,19 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   one (`wpBit`), so P.waypoints stays 64 bits. Its hirelings are Act II's spearmen until the crossbowmen have pictures.
 - The places' collision grids are files in the ROM now (`filesystem/*.grid`), read when the hero arrives: they no
   longer sit in memory (about 1.9 MB free in the Heartwood).
+
+## Cheat codes
+Entered on the title screen (eight buttons in a row; a chime and "CHEAT UNLOCKED" when one is found), unlocked for good
+(kept on the cartridge's EEPROM with the settings), then switched on and off on the pause menu's Cheats page:
+
+| Cheat | Code | |
+|---|---|---|
+| God Mode | Up Up Down Down C-Up C-Up C-Down C-Down | no harm comes to you |
+| Midas | R Z R Z Left Right Left Right | gold falls ten times as thick |
+| One Hit | Z Z Z C-Left C-Right C-Left C-Right R | every foe falls to one blow |
+| Giant | C-Up C-Down C-Up C-Down Up Up Up Up | you stand half again as tall |
+| Wayfarer | Left Left Right Right C-Left C-Left C-Right C-Right | every waypoint known (used from the page) |
+| Scholar | Up C-Up Down C-Down Left C-Left Right C-Right | one level gained (used from the page) |
+
+(D-pad for Up/Down/Left/Right.) The settings are version 4 now; before, they were written as version 2 and read only as
+version 3, so they never came back after a restart. Test flag CHEAT_TEST.

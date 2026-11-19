@@ -12,6 +12,7 @@ typedef struct {
   uint8_t binds[ACT_COUNT];   // BTN_* of each action
   uint8_t music, sfx;         // volume 0..10
   uint8_t gore;               // blood on hits and deaths (1) or none (0)
+  uint8_t cheats, cheatOn;    // the cheats unlocked (a code entered on the title screen), and those switched on (a bit each)
 } Settings;
 extern Settings S;
 extern const char *const act_names[ACT_COUNT];
@@ -29,3 +30,12 @@ void bind_action(int act, int btn);                      // an action already on
 bool eeprom_ok(void);
 void settings_load(void);                                // defaults when nothing valid is there
 void settings_save(void);
+
+// ---- the cheats: each unlocked for good by its code (eight buttons on the title screen: the D-pad, the C buttons, R and
+// Z), then switched on and off (or used, the last two) on the pause menu's Cheats page
+enum { CH_GOD, CH_MIDAS, CH_ONEHIT, CH_GIANT, CH_WAYFARER, CH_SCHOLAR, CH_COUNT };
+#define CH_TOGGLES 4                                   // (the first four are switched on and off; the others act once)
+extern const char *const cheat_names[CH_COUNT];
+extern const char *const cheat_texts[CH_COUNT];
+int  cheat_feed(int btn);                                // a button pressed on the title screen: a cheat unlocked (-1: none)
+static inline bool cheat_on(int c) { return (S.cheatOn >> c) & 1; }

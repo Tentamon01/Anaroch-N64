@@ -3,14 +3,16 @@
 #include "hud.h"
 #include "settings.h"
 
-enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS, PG_QUESTS };
+enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS, PG_QUESTS, PG_CHEATS };
+static int cheatUse = -1;
+int pause_cheat(void) { return cheatUse; }
 int quest_log(char lines[][64], uint8_t *gold, int max);   // (main.c: the quests given, a title and a line each)
 static int page, cur, waiting = -1;     // waiting: the action that takes the next button pressed (-1: none)
 static float repeat, noteTime;
 static char note[48];
 
-static const char *const mainItems[] = {"Resume", "Quests", "Save", "Load", "Options", "Quit to title"};
-#define MAIN_N 6
+static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Save", "Load", "Options", "Quit to title"};
+#define MAIN_N 7
 #define OPT_N 5                          // music, effects, blood, controls, back
 #define CTRL_N (ACT_COUNT + 2)           // the actions, defaults, back
 
@@ -38,6 +40,16 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
   if (!up && !down && !left && !right) repeat = 0;
 
   if (page == PG_QUESTS) { if (pressed.a || pressed.b || pressed.start) { page = PG_MAIN; cur = 1; } return PAUSE_STAY; }
+  if (page == PG_CHEATS) {
+    cur = (cur + dy + CH_COUNT) % CH_COUNT;
+    if (pressed.b || pressed.start) { settings_save(); page = PG_MAIN; cur = 2; return PAUSE_STAY; }
+    if (pressed.a) {
+      if (!(S.cheats & (1 << cur))) pause_say("locked: its code is entered on the title screen");
+      else if (cur < CH_TOGGLES) S.cheatOn ^= 1 << cur;
+      else { cheatUse = cur; return PAUSE_CHEAT; }
+    }
+    return PAUSE_STAY;
+  }
   int n = page == PG_MAIN ? MAIN_N : page == PG_OPTIONS ? OPT_N : CTRL_N;
   cur = (cur + dy + n) % n;
   bool back = pressed.b || (pressed.start && page != PG_MAIN);
@@ -48,10 +60,11 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
       switch (cur) {
         case 0: return PAUSE_RESUME;
         case 1: page = PG_QUESTS; cur = 0; break;
-        case 2: return PAUSE_SAVE;
-        case 3: return PAUSE_LOAD;
-        case 4: page = PG_OPTIONS; cur = 0; break;
-        case 5: return PAUSE_QUIT;
+        case 2: page = PG_CHEATS; cur = 0; break;
+        case 3: return PAUSE_SAVE;
+        case 4: return PAUSE_LOAD;
+        case 5: page = PG_OPTIONS; cur = 0; break;
+        case 6: return PAUSE_QUIT;
       }
     }
   } else if (page == PG_OPTIONS) {
@@ -61,7 +74,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
     }
     if (cur == 2 && (dx || pressed.a)) S.gore ^= 1;
     if (pressed.a && cur == 3) { page = PG_CONTROLS; cur = 0; }
-    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 4; if (optionsOnly) return PAUSE_RESUME; }
+    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 5; if (optionsOnly) return PAUSE_RESUME; }
   } else {
     if (pressed.a) {
       if (cur < ACT_COUNT) waiting = cur;
@@ -79,7 +92,18 @@ void pause_draw(void) {
   hud_dim(160);
   rdpq_set_mode_standard();
   rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
-  if (page == PG_QUESTS) {
+  if (page == PG_CHEATS) {
+    panel(40, 50, 240, 20 + CH_COUNT * 18);
+    hud_rect(44, 58 + cur * 18, 232, 16, SEL);
+    text_c(FS_GOLD, 40, "CHEATS");
+    for (int c = 0; c < CH_COUNT; c++) {
+      bool open = S.cheats & (1 << c);
+      text(open ? FS_WHITE : FS_GREY, 52, 70 + c * 18, "%s", open ? cheat_names[c] : "? ? ? ? ?");
+      if (open) text(c < CH_TOGGLES ? (cheat_on(c) ? FS_GOLD : FS_GREY) : FS_GREY, 196, 70 + c * 18, "%s", c < CH_TOGGLES ? (cheat_on(c) ? "On" : "Off") : "use");
+    }
+    if (S.cheats & (1 << cur)) text_c(FS_GREY, 70 + CH_COUNT * 18 + 6, "%s", cheat_texts[cur]);
+    text_c(FS_GREY, 230, "A switch    B back");
+  } else if (page == PG_QUESTS) {
     static char lines[12][64]; static uint8_t gold[12];
     int n = quest_log(lines, gold, 12);                  // (six at most: the open ones first)
     panel(20, 50, 280, 172);
@@ -88,7 +112,7 @@ void pause_draw(void) {
     for (int i = 0; i < n; i++) text(gold[i] ? FS_GOLD : FS_WHITE, 30, 64 + i * 13 + (i / 2) * 3, "%s", lines[i]);
     text_c(FS_GREY, 230, "B back");
   } else if (page == PG_MAIN) {
-    panel(100, 60, 120, 122);
+    panel(100, 60, 120, 140);
     hud_rect(104, 72 + cur * 18, 112, 16, SEL);
     text_c(FS_GOLD, 50, "PAUSED");
     for (int i = 0; i < MAIN_N; i++) text_c(FS_WHITE, 84 + i * 18, "%s", mainItems[i]);

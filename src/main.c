@@ -549,6 +549,7 @@ typedef struct { bool on; int type, amount; float x, z, t; T3DMat4FP *mat; Item 
 static Drop drops[MAX_DROPS];
 
 static void drop_spawn(int type, int amount, float x, float z) {
+  if (type == DROP_GOLD && cheat_on(CH_MIDAS)) amount *= 10;   // (the cheat)
   for (int i = 0; i < MAX_DROPS; i++) if (!drops[i].on) {
     Drop *d = &drops[i];
     d->on = true; d->type = type; d->amount = amount; d->t = 0; d->item.used = 0;
@@ -885,6 +886,7 @@ static int fadeDir = 0;
 // ---------------------------------------------------------------- combat
 // kills give experience; a level up gives stat points, spent in the character window (Start)
 static float levelFlash = 0;       // "LEVEL UP" shown on screen for a while
+static int cheatNote; static float cheatNoteT;   // the cheat just unlocked on the title screen (its word, for a while)
 static void gain_exp(int amount) {
   if (amount <= 0) return;
   if (gain_xp(amount)) {
@@ -977,6 +979,8 @@ static bool merc_has(int k);
 static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
   if (!alive(a)) return;
   if (a == &merc && P.mercClass == 0 && merc_has(2)) dmg = dmg * 3 / 4;     // Shield Wall
+  if (a == &hero && cheat_on(CH_GOD)) dmg = 0;          // (the cheats)
+  if (a != &hero && a != &merc && cheat_on(CH_ONEHIT) && dmg > 0) dmg = a->hp;
   a->hp -= dmg;
   a->flash = 0.15f;
   float dx = a->x - fromX, dz = a->z - fromZ, l = sqrtf(dx * dx + dz * dz) + 0.001f;
@@ -2778,6 +2782,22 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     if (gameMode == 1 && put && ((pt > 3 && pt < 3.05f) || (pt > 7 && pt < 7.05f))) { pressed->a = 1; return; }
     if (gameMode == 1 && put) return; }
 #endif
+#ifdef CHEAT_TEST
+  // test: God Mode's code on the title screen (from 2 s, a button every 0.2 s), the game from 5 s; in play, the pause
+  // menu's Cheats page at frame 90, God Mode switched on at 130
+  { static int f; static float tn;
+    static const joypad_buttons_t seq[8] = {{.d_up = 1}, {.d_up = 1}, {.d_down = 1}, {.d_down = 1}, {.c_up = 1}, {.c_up = 1}, {.c_down = 1}, {.c_down = 1}};
+    if (gameMode == 0 && t < 5.0f) {
+      memset(pressed, 0, sizeof(*pressed));
+      if (t > 2.0f && t - tn > 0.2f && f < 8) { tn = t; *pressed = seq[f++]; }
+      return;
+    }
+    static int g; if (gameMode == 1 || gameMode == 5) g++;
+    if (g == 90 && gameMode == 1) { gameMode = 5; pause_open(); return; }
+    if ((g == 100 || g == 105) && gameMode == 5) { pressed->d_down = 1; in->stick_y = -80; return; }
+    if ((g == 115 || g == 130) && gameMode == 5) { pressed->a = 1; return; }
+    if (gameMode == 5) return; }
+#endif
 #ifdef QUEST_TEST
   // test (frames of play): the Barrow's foe slain; in the Storm Lantern by Marta: talk at 90 (the choice), take the
   // second at 165; the quest page at 240
@@ -3162,6 +3182,9 @@ int main(void) {
       { static float tt; tt += realDt;                   // test: Start at 8 s, down at 10 and 11 s, then A on OPTIONS at 13 s
         tgo = (tt > 8 && tt - realDt <= 8) || (tt > 13 && tt - realDt <= 13); tdy = (tt > 10 && tt - realDt <= 10) || (tt > 11 && tt - realDt <= 11) ? 1 : 0; }
 #endif
+      { int b = first_button(pressed), c = b >= 0 ? cheat_feed(b) : -1;
+        if (c >= 0) { cheatNote = c; cheatNoteT = 3.0f; sfx_play(SFX_LEVELUP, 0.8f); } }   // (a code entered: unlocked)
+      if (cheatNoteT > 0) cheatNoteT -= tdt;
       int r = title_update(tdt, tdy, tgo, pressed.b, hasSave, &titleCur);
       if (r == TITLE_CHIME) sfx_play(SFX_CHIME, 0.9f);
       if (pressed.l) { gameMode = 3; stSel = 0; }
@@ -3188,6 +3211,10 @@ int main(void) {
       if (r == PAUSE_RESUME) { gameMode = titleBack ? 0 : 1; titleBack = false; }
       else if (r == PAUSE_SAVE) slots_open(0, 5);
       else if (r == PAUSE_LOAD) slots_open(1, 5);
+      else if (r == PAUSE_CHEAT && !titleBack) {
+        if (pause_cheat() == CH_WAYFARER) { for (int i = 0; i < AREA_COUNT; i++) if (areas[i].hasWp || is_town(i)) P.waypoints |= wp_mask(i); pause_say("every waypoint is known"); }
+        else if (pause_cheat() == CH_SCHOLAR) { gain_exp(xp_to_next(P.level) - P.xp); pause_say("a level gained"); }
+      }
       else if (r == PAUSE_QUIT) { new_game(); enter_area(AREA_GRAVEYARD, 0, 0, 0); ghoulCount = 0; mercMode = MERC_ABSENT; weather_set(WX_CLEAR); gameMode = 0; music_play("title"); }
       in.stick_x = in.stick_y = 0; pressed = (joypad_buttons_t){0};
     }
@@ -3596,7 +3623,7 @@ int main(void) {
       for (int i = 0; i < n; i++) {
         Actor *a = order[i];
         if (a->state == ST_DEAD || a->state == ST_GONE || !hidden_from_camera(a->x, a->z)) continue;
-        if (a == &hero) { ghostCol = RGBA32(110, 170, 255, 130); spr_draw(&viewport, &camPos, &sprHero, a, hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1, 1.0f, ghostCol); }
+        if (a == &hero) { ghostCol = RGBA32(110, 170, 255, 130); spr_draw(&viewport, &camPos, &sprHero, a, hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1, cheat_on(CH_GIANT) ? 1.5f : 1.0f, ghostCol); }
         else if (a == &merc) { ghostCol = RGBA32(120, 230, 140, 110); spr_draw(&viewport, &camPos, &sprMerc, a, merc.state == ST_ATTACK ? t3d_anim_get_time(merc.rig.atk) / t3d_anim_get_length(merc.rig.atk) : -1, 1.0f, ghostCol); }
         else if (a >= &ghouls[0] && a <= &ghouls[MAX_GHOULS - 1]) {
           ghostCol = RGBA32(255, 90, 70, 110);
@@ -3616,7 +3643,7 @@ int main(void) {
         Actor *a = order[i];
         if (a == &hero) {
           float k = hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1;
-          spr_draw(&viewport, &camPos, &sprHero, &hero, k, 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
+          spr_draw(&viewport, &camPos, &sprHero, &hero, k, cheat_on(CH_GIANT) ? 1.5f : 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
         } else if (a == &captain) {                     // the Captain: a guard's picture, in his darker colours
           spr_draw(&viewport, &camPos, &sprMerc, a, -1, 1.05f, RGBA32(190, 160, 150, 255));
         } else if (a >= &npcs[0].a && a <= &npcs[MAX_NPC - 1].a) {   // the townsfolk, warm in the light of their homes
@@ -3803,6 +3830,7 @@ int main(void) {
     if (gameMode == 0) {
       static const char *const items[4] = {"NEW GAME", "CONTINUE", "OPTIONS", "SOUND TEST"};
       title_draw(hs / 2, hudFontPtr, hudFont, FS_DYN, hasSave, titleCur, items, 4);
+      if (cheatNoteT > 0) text_c(FS_GOLD, 218, "CHEAT UNLOCKED: %s", cheat_names[cheatNote]);
 #ifdef TITLE_TEST
       text(FS_GREY, 252, 20, "%.0f FPS", fpsShown);   // (test: how fast the title runs)
 #endif
