@@ -684,7 +684,8 @@ static void ghoul_spawn(Actor *g) {
 
 // the materials of the ground (tools/meshlib.mjs: <area>_grass, _dirt, _cobble, _sand, _water), found by name once
 static bool merc_offer(void); static void hire_open(void); static void merc_place(void);   // (below)
-static bool debug_do(int row, int v); static int npc_nearest(void); static void npc_talk(int i); static void place_free(float *q, float x, float z, float step);
+static bool debug_do(int row, int v); void map_draw_page(void); static void map_enter(int id); static void map_reveal(void);
+static int npc_nearest(void); static void npc_talk(int i); static void place_free(float *q, float x, float z, float step);
 static const T3DMaterial *groundKnown[48]; static bool groundIs[48]; static int groundN;
 static void ground_cache_reset(void) { groundN = 0; }
 static bool is_ground(const T3DMaterial *m) {
@@ -984,6 +985,7 @@ static void enter_area(int id, float x, float z, float rot) {
   prevArea = areaId; areaId = id; A = &areas[id];
   if (is_town(id)) { town_people(id); P.waypoints |= wp_mask(id); }   // (an act's town: its waypoint known on arriving)
   npcs_enter(id);
+  map_enter(id);
   hero.x = x; hero.z = z; hero.rot = rot; hero.flash = 0;
   if (hero.state != ST_DEAD) actor_set_state(&hero, ST_IDLE);
   t3d_skeleton_reset(&hero.rig.skel);
@@ -3320,6 +3322,106 @@ static void separate(void) {
   }
 }
 
+// ---------------------------------------------------------------- the map (a page of the pause menu) and the mini-map
+// The place's collision grid as a picture, a pixel a cell: walls light, low things dimmer, open ground dark, what the
+// hero has not seen left out (towns and houses are known whole). What he has seen is kept for the last MAP_SLOTS places
+// (for this session: the Controller Pak has no room for it). On it: the hero, the ways out, the waypoint, the
+// hireling, the Traveler.
+#define MAP_SLOTS 8
+#define MAP_SEE 7                                          // (how far round him he sees: cells)
+static uint16_t mapPix[96 * 96] __attribute__((aligned(16)));
+static surface_t mapSurf;
+static uint8_t mapSeen[MAP_SLOTS][96 * 96 / 8];
+static int16_t mapSeenArea[MAP_SLOTS] = {-1, -1, -1, -1, -1, -1, -1, -1};
+static uint32_t mapSeenAge[MAP_SLOTS], mapClock;
+static int mapSlot = -1, mapLastCx = -999, mapLastCz;
+bool miniMapOn = true;
+static uint16_t map_cell(int i) {
+  uint8_t g = curGrid[i];
+  if (g) {                                                   // (solid all round: rock, the forest's depth: left out, the walls stand out)
+    int cx = i % A->w, cz = i / A->w; bool edge = false;
+    for (int dz = -1; dz <= 1 && !edge; dz++) for (int dx = -1; dx <= 1 && !edge; dx++) {
+      int x = cx + dx, z = cz + dz;
+      if (x >= 0 && z >= 0 && x < A->w && z < A->h && !curGrid[z * A->w + x]) edge = true;
+    }
+    if (!edge) return 0;
+  }
+  return color_to_packed16(g >= 2 ? RGBA32(196, 186, 164, 255) : g == 1 ? RGBA32(118, 106, 90, 255) : RGBA32(58, 50, 42, 255));
+}
+static void map_mark(int cx, int cz) {
+  if (cx < 0 || cz < 0 || cx >= A->w || cz >= A->h) return;
+  int i = cz * A->w + cx;
+  if (mapSeen[mapSlot][i >> 3] & (1 << (i & 7))) return;
+  mapSeen[mapSlot][i >> 3] |= 1 << (i & 7);
+  mapPix[i] = map_cell(i);
+}
+static void map_enter(int id) {                              // (enter_area: the place's picture, from what was seen of it)
+  int w = A->w, h = A->h;
+  mapSurf = surface_make(mapPix, FMT_RGBA16, w, h, w * 2);
+  memset(mapPix, 0, sizeof mapPix);
+  mapSlot = -1;
+  for (int k = 0; k < MAP_SLOTS; k++) if (mapSeenArea[k] == id) mapSlot = k;
+  if (mapSlot < 0) {
+    mapSlot = 0; for (int k = 1; k < MAP_SLOTS; k++) if (mapSeenAge[k] < mapSeenAge[mapSlot]) mapSlot = k;
+    mapSeenArea[mapSlot] = id; memset(mapSeen[mapSlot], 0, sizeof mapSeen[0]);
+  }
+  mapSeenAge[mapSlot] = ++mapClock;
+  bool all = is_safe(id);
+  for (int i = 0; i < w * h; i++) {
+    if (all) mapSeen[mapSlot][i >> 3] |= 1 << (i & 7);
+    if (mapSeen[mapSlot][i >> 3] & (1 << (i & 7))) mapPix[i] = map_cell(i);
+  }
+  mapLastCx = -999;
+  data_cache_hit_writeback(mapPix, w * h * 2);
+}
+static void map_reveal(void) {                               // (each frame in play: what is round the hero)
+  if (mapSlot < 0) return;
+  int cx = (int)floorf(hero.x + A->w / 2.0f), cz = (int)floorf(hero.z + A->h / 2.0f);
+  if (cx == mapLastCx && cz == mapLastCz) return;
+  mapLastCx = cx; mapLastCz = cz;
+  for (int dz = -MAP_SEE; dz <= MAP_SEE; dz++) for (int dx = -MAP_SEE; dx <= MAP_SEE; dx++) if (dx * dx + dz * dz <= MAP_SEE * MAP_SEE) map_mark(cx + dx, cz + dz);
+  data_cache_hit_writeback(mapPix, A->w * A->h * 2);
+}
+// the picture, its part from cell (s0, t0) w x h, at real pixels (x, y), `s` real pixels a cell; then its marks
+static void map_blit(int s0, int t0, int w, int h, float x, float y, float s, bool frame) {
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+  rdpq_set_prim_color(RGBA32(0, 0, 0, frame ? 150 : 200));
+  rdpq_fill_rectangle(x - 2, y - 2, x + w * s + 2, y + h * s + 2);
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_TEX); rdpq_mode_alphacompare(1); rdpq_mode_filter(FILTER_POINT);
+  rdpq_tex_blit(&mapSurf, x, y, &(rdpq_blitparms_t){ .s0 = s0, .t0 = t0, .width = w, .height = h, .scale_x = s, .scale_y = s });
+  rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+  // a mark at world (wx, wz), `r` real pixels from its middle (only within the shown part)
+  #define MAP_DOT(wx, wz, r, col) do { float cx_ = (wx) + A->w / 2.0f - s0, cz_ = (wz) + A->h / 2.0f - t0; \
+    if (cx_ >= 0 && cz_ >= 0 && cx_ < w && cz_ < h) { rdpq_set_prim_color(col); rdpq_fill_rectangle(x + cx_ * s - (r), y + cz_ * s - (r), x + cx_ * s + (r), y + cz_ * s + (r)); } } while (0)
+  for (int g = 0; g < A->nGates; g++) {                       // the ways out, the doors, the dungeon's mouth: gold
+    const Gate *gt = &A->gates[g];
+    MAP_DOT((gt->x0 + gt->x1) / 2, (gt->z0 + gt->z1) / 2, s * 1.2f + 1, RGBA32(230, 180, 60, 255));
+  }
+  if (A->hasWp) MAP_DOT(A->wp[0], A->wp[1], s + 1.5f, RGBA32(90, 160, 255, 255));   // the waypoint: blue
+  if (is_town(areaId)) MAP_DOT(traveler.x, traveler.z, s * 0.8f + 1, RGBA32(255, 236, 120, 255));
+  if (mercMode == MERC_FOLLOW && alive(&merc)) MAP_DOT(merc.x, merc.z, s * 0.8f + 1, RGBA32(110, 220, 110, 255));
+  MAP_DOT(hero.x, hero.z, s * 0.9f + 1.5f, RGBA32(255, 255, 255, 255));            // the hero: white
+  #undef MAP_DOT
+}
+// the pause menu's page: the whole place, as big as it fits
+void map_draw_page(void) {
+  if (mapSlot < 0 || loadedArea < 0) { text_c(FS_GREY, 120, "No map here."); return; }
+  float s = fminf(600.0f / A->w, 360.0f / A->h) * hs / 2;
+  float x = (display_get_width() - A->w * s) / 2, y = 64 * hs / 2 + (360 * hs / 2 - A->h * s) / 2;
+  map_blit(0, 0, A->w, A->h, x, y, s, true);
+  text_c(FS_GOLD, 40, "%s", A->name);
+}
+// the mini-map: the cells round the hero, in the top right corner
+static void minimap_draw(void) {
+  if (!miniMapOn || mapSlot < 0 || A->inside) return;
+  const int VW = 44, VH = 32;                               // (cells shown)
+  int w = A->w < VW ? A->w : VW, h = A->h < VH ? A->h : VH;
+  int cx = (int)floorf(hero.x + A->w / 2.0f), cz = (int)floorf(hero.z + A->h / 2.0f);
+  int s0 = cx - w / 2, t0 = cz - h / 2;
+  s0 = s0 < 0 ? 0 : s0 > A->w - w ? A->w - w : s0; t0 = t0 < 0 ? 0 : t0 > A->h - h ? A->h - h : t0;
+  float s = hs * 1.0f;                                      // (a cell a unit: 44 x 32 units)
+  map_blit(s0, t0, w, h, (308 - w) * hs, 30 * hs, s, false);
+}
 // ---------------------------------------------------------------- the debug page (pause menu): go anywhere, make things
 enum { DB_GO, DB_SPAWN, DB_ITEM, DB_LEVEL, DB_GOLD, DB_POINTS, DB_ACTS, DB_QUEST, DB_KILL, DB_HEAL, DB_WAYPOINTS, DB_GOD, DB_ONEHIT, DB_RIFT, DB_WHERE, DB_NGPLUS, DB_ENDING, DB_COUNT };
 static const char *const dbNames[DB_COUNT] = {"Go to", "Spawn", "Give item", "Set level", "Gold", "Points", "Acts done", "Quest",
@@ -3485,6 +3587,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     if (gameMode == 1 && pt > 9.0f && pt < 9.05f) { slots_open(1, 1); return; }
     if (gameMode == 8) return; }
 #endif
+#ifdef MAP_VIEW
+  if (gameMode == 5 && t > MAP_VIEW) return;               // (the map test: the page stays open)
+#endif
   if (gameMode != 1) { if (fmodf(t, 1.0f) < 0.1f && t > 2.0f) pressed->start = 1; return; }   // (0.1: a frame can be two steps long)
 #ifdef WARP_TO
   { static bool warped; if (!warped && t > 6.0f) { warped = true; enter_area(WARP_TO, areas[WARP_TO].start[0], areas[WARP_TO].start[1], T3D_PI); weather_roll(WARP_TO);
@@ -3495,6 +3600,9 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
     { Actor *g = &ghouls[ghoulCount - 1]; hero.x = g->x + 1.0f; hero.z = g->z + 1.0f; S.cheatOn |= 1 << CH_ONEHIT; S.cheats |= 1 << CH_ONEHIT; }   // (by the Gildling, one blow)
 #endif
     return; } }   // test: go there once in play (the title's memory freed)
+#endif
+#ifdef MAP_VIEW
+  { static bool opened; if (!opened && t > MAP_VIEW) { opened = true; pause_open_map(); gameMode = 5; return; } }   // test: the map page after MAP_VIEW seconds
 #endif
 #ifdef ENDING_TEST
   { static bool done; if (!done && t > 9.0f) { done = true; debug_do(DB_ENDING, 0); } return; }   // test: the end (its cutscene, the credits)
@@ -3829,6 +3937,7 @@ int main(void) {
     static bool titleBack;               // the options were opened from the title
     static int titleCur;
     static float creditsT;
+    if (gameMode == 1 && loadedArea >= 0) map_reveal();   // (the map: what is round the hero now known)
     if (gameMode == 1 && endT > 0 && fadeDir == 0) {     // the Pale King fallen: the end's cutscene, then the credits
       endT -= realDt;
       if (endT <= 0) { endT = 0; P.flags |= FL_CS_END; cutscene_play("ending"); gameMode = 12; creditsT = 0; music_play("title"); }
@@ -4515,6 +4624,7 @@ int main(void) {
       else snprintf(pts, sizeof pts, "%d SKILL POINT%s (%s)", P.skillPoints, P.skillPoints > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
       text_c(FS_GOLD, 204, "%s", pts);
     }
+    if (gameMode == 1) minimap_draw();
     text(FS_GREY, 252, 20, "%.0f FPS", fpsShown);
 #ifdef WALK_TEST
     text(FS_GOLD, 200, 32, "%.1f %.1f", hero.x, hero.z);   // (test: where he is)

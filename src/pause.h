@@ -13,3 +13,4 @@ void pause_say(const char *s);
 int  pause_cheat(void);                  // the cheat to use, after PAUSE_CHEAT
 int  pause_debug(int *value);            // the debug row to do and its choice, after PAUSE_DEBUG
 void pause_open_debug(void);
+void pause_open_map(void);

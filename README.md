@@ -336,6 +336,15 @@ skill points; set how many acts are done; step a quest through given, slain and 
 know every waypoint; God mode and One-hit kills (whether or not their codes were found); open a rift to the Golden Revel;
 and where the hero stands. Test flags DEBUG_VIEW (the page opens by itself) and DEBUG_DO (a few of its doings in turn).
 
+## The map and the mini-map
+- The pause menu's Map page: the place as a picture made from its collision grid (a pixel a cell: walls light, low
+  things dimmer, open ground dark; solid rock and deep forest left out so the walls stand out), and on it the hero
+  (white), the ways out, doors and dungeon mouths (gold), the waypoint (blue), the hireling (green), the Traveler
+  (yellow). Only what the hero has seen (7 cells round him); towns and houses are known whole. What was seen is kept
+  for the last eight places, for the session (the Controller Pak has no room for it).
+- The mini-map: the cells round the hero in the top right corner, the same picture and marks; Z on the Map page
+  switches it off or on. Test flag MAP_VIEW=s (the Map page after s seconds of play).
+
 ## The ghouls
 The ghouls are the beggar with his head taken off and a skull on the head bone (old yellowed bone, black eye sockets
 and nose, a hanging jaw of teeth) and grey-green dead skin: `tools/build_sprites.mjs --undead --tint ghoul` for the

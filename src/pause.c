@@ -3,7 +3,9 @@
 #include "hud.h"
 #include "settings.h"
 
-enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS, PG_QUESTS, PG_CHEATS, PG_DEBUG };
+enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS, PG_QUESTS, PG_CHEATS, PG_DEBUG, PG_MAP };
+void map_draw_page(void);                                   // (main.c: the map page)
+extern bool miniMapOn;
 // the debug page: rows of a choice (left / right) and an action (A), done by main.c
 int debug_rows(void);
 const char *debug_name(int row);
@@ -19,13 +21,13 @@ static float repeat, noteTime;
 static char note[48];
 
 #ifdef DEMO
-static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Save", "Load", "Options", "Quit to title"};
-static const int8_t mainDo[] = {0, 1, 2, 4, 5, 6, 7};   // (the demo: no Debug page)
-#define MAIN_N 7
-#else
-static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Debug", "Save", "Load", "Options", "Quit to title"};
-static const int8_t mainDo[] = {0, 1, 2, 3, 4, 5, 6, 7};
+static const char *const mainItems[] = {"Resume", "Map", "Quests", "Cheats", "Save", "Load", "Options", "Quit to title"};
+static const int8_t mainDo[] = {0, 8, 1, 2, 4, 5, 6, 7};   // (the demo: no Debug page)
 #define MAIN_N 8
+#else
+static const char *const mainItems[] = {"Resume", "Map", "Quests", "Cheats", "Debug", "Save", "Load", "Options", "Quit to title"};
+static const int8_t mainDo[] = {0, 8, 1, 2, 3, 4, 5, 6, 7};
+#define MAIN_N 9
 #endif
 static int main_at(int act) { for (int i = 0; i < MAIN_N; i++) if (mainDo[i] == act) return i; return 0; }
 #define OPT_N 5                          // music, effects, blood, controls, back
@@ -54,10 +56,15 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
   if ((up || down || left || right) && repeat <= 0) { dy = up ? -1 : down ? 1 : 0; dx = left ? -1 : right ? 1 : 0; repeat = 0.16f; }
   if (!up && !down && !left && !right) repeat = 0;
 
-  if (page == PG_QUESTS) { if (pressed.a || pressed.b || pressed.start) { page = PG_MAIN; cur = 1; } return PAUSE_STAY; }
+  if (page == PG_QUESTS) { if (pressed.a || pressed.b || pressed.start) { page = PG_MAIN; cur = main_at(1); } return PAUSE_STAY; }
+  if (page == PG_MAP) {
+    if (pressed.z) { miniMapOn = !miniMapOn; pause_say(miniMapOn ? "mini-map on" : "mini-map off"); }
+    if (pressed.a || pressed.b || pressed.start) { page = PG_MAIN; cur = main_at(8); }
+    return PAUSE_STAY;
+  }
   if (page == PG_CHEATS) {
     cur = (cur + dy + CH_COUNT) % CH_COUNT;
-    if (pressed.b || pressed.start) { settings_save(); page = PG_MAIN; cur = 2; return PAUSE_STAY; }
+    if (pressed.b || pressed.start) { settings_save(); page = PG_MAIN; cur = main_at(2); return PAUSE_STAY; }
     if (pressed.a) {
       if (!(S.cheats & (1 << cur))) pause_say("locked: its code is entered on the title screen");
       else if (cur < CH_TOGGLES) S.cheatOn ^= 1 << cur;
@@ -90,6 +97,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
         case 1: page = PG_QUESTS; cur = 0; break;
         case 2: page = PG_CHEATS; cur = 0; break;
         case 3: page = PG_DEBUG; break;
+        case 8: page = PG_MAP; break;
         case 4: return PAUSE_SAVE;
         case 5: return PAUSE_LOAD;
         case 6: page = PG_OPTIONS; cur = 0; break;
@@ -154,11 +162,14 @@ void pause_draw(void) {
     if (dbgTop > 0) text(FS_GREY, 290, 51, "^");
     if (dbgTop + 11 < rows) text(FS_GREY, 290, 51 + 10 * 16, "v");
     text_c(FS_GREY, 230, "left / right: choose (Z / R: by ten)    A do    B back");
+  } else if (page == PG_MAP) {
+    map_draw_page();
+    text_c(FS_GREY, 230, "Z mini-map %s    B back", miniMapOn ? "off" : "on");
   } else if (page == PG_MAIN) {
-    panel(100, 60, 120, 158);
-    hud_rect(104, 72 + cur * 18, 112, 16, SEL);
-    text_c(FS_GOLD, 50, "PAUSED");
-    for (int i = 0; i < MAIN_N; i++) text_c(FS_WHITE, 84 + i * 18, "%s", mainItems[i]);
+    panel(100, 52, 120, 16 * MAIN_N + 14);
+    hud_rect(104, 60 + cur * 16, 112, 15, SEL);
+    text_c(FS_GOLD, 44, "PAUSED");
+    for (int i = 0; i < MAIN_N; i++) text_c(FS_WHITE, 71 + i * 16, "%s", mainItems[i]);
   } else if (page == PG_OPTIONS) {
     panel(70, 60, 180, 104);
     hud_rect(74, 72 + cur * 18, 172, 16, SEL);
@@ -193,3 +204,4 @@ void pause_draw(void) {
   if (noteTime > 0) text_c(FS_GOLD, 214, "%s", note);
 }
 void pause_open_debug(void) { pause_open(); page = PG_DEBUG; dbgRow = 1; }   // (a test: straight to the debug page)
+void pause_open_map(void) { pause_open(); page = PG_MAP; }   // (a test: straight to the map)
