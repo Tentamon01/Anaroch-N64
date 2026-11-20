@@ -313,6 +313,7 @@ static void music_play(const char *name) {
   mid64player_play(musicSong, sf64_synth_midi_target(musicSynth));
   musicCurrent = name;
 }
+static void music_tick(void) { }
 #else
 static wav64_t musicWav;
 static bool musicOpen;
@@ -327,7 +328,9 @@ static void music_play(const char *name) {
   char fn[48]; snprintf(fn, sizeof fn, "rom:/%s.wav64", name);
   music_stop();
   wav64_open(&musicWav, fn);
-  wav64_set_loop(&musicWav, true);
+  // not looped by libdragon: its Opus loop fails at the end of the song ("opus decode error: invalid argument"), and
+  // the files' own loop is a sample short of the song; music_tick starts it again from the top instead
+  wav64_set_loop(&musicWav, false);
   // Opus songs are always 48 kHz, above the 32 kHz output rate that is a channel's default limit (the mixer would
   // hold them back to 32 kHz and they would play slow): raise the limit to the song's own rate first
   float hz = musicWav.wave.frequency;
@@ -336,6 +339,10 @@ static void music_play(const char *name) {
   mixer_ch_set_vol(0, S.music / 10.0f, S.music / 10.0f);
   musicOpen = true;
   strncpy(musicCurrent, name, sizeof musicCurrent - 1);
+}
+// a song that has ended begins again (called each frame, before the mixer is fed)
+static void music_tick(void) {
+  if (musicOpen && !mixer_ch_playing(0)) { wav64_play(&musicWav, 0); mixer_ch_set_vol(0, S.music / 10.0f, S.music / 10.0f); }
 }
 #endif
 // ---------------------------------------------------------------- weather
@@ -1011,6 +1018,7 @@ static void story_play(const char *name) {
     rdpq_mode_blender(0);
     for (const CsCue *c = cues; c && c->a; c++) if (t >= c->t0 && t < c->t1) { text_c_outlined(FS_WHITE, 200, c->a); if (c->b[0]) text_c_outlined(FS_WHITE, 214, c->b); }
     rdpq_detach_show();
+    music_tick();
     mixer_try_play();
   }
   rspq_wait();
@@ -4112,6 +4120,7 @@ int main(void) {
     lastTime = now; time += realDt;
 
     { static bool once; if (!once) { once = true; MEMAT(7); } }
+    music_tick();
     mixer_try_play();
     joypad_poll();
     joypad_inputs_t in = joypad_get_inputs(JOYPAD_PORT_1);
