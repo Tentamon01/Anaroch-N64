@@ -288,6 +288,12 @@ static void tooltip(const Item *it, int y) {
     text(FS_GREY, 16, y, "%s: drink", btn_names[S.binds[ACT_BELT_USE]]);
     return;
   }
+  if (it->kind == KIND_SCROLL && it->base == SCROLL_WINDS) {
+    text(FS_GOLD, 16, y, "Scroll of the Four Winds"); y += 10;
+    text(FS_WHITE, 16, y, "+10%% to all resistances, for good"); y += 10;
+    text(FS_GREY, 16, y, "%s: read", btn_names[S.binds[ACT_BELT_USE]]);
+    return;
+  }
   if (it->kind == KIND_SCROLL && it->base == SCROLL_SKILLBOOK) {
     text(FS_GOLD, 16, y, "Book of Skill"); y += 10;
     text(FS_WHITE, 16, y, "One skill point"); y += 10;

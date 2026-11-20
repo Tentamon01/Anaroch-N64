@@ -224,8 +224,8 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   - The Quarry Boy (Oda the farmer): the Broken Quarry, south of the Highlands, and the Deep Pit: Grul the Stone-Eater.
     1500 gold, or a skill point.
 - One quest in each act gives something special: Act I the reforging of a plain piece into a Rare one (the Forsworn),
-  Act II a Book of Skill from its foe (the Bitter Well), Act III the Elixir of the Mire (the Stilt Fever); Act IV's will
-  be a scroll of +10 % to all resistances, once the elements are in. Test flag QUEST_TEST=2 (Bram), 3 (Barnaby).
+  Act II a Book of Skill from its foe (the Bitter Well), Act III the Elixir of the Mire (the Stilt Fever), Act IV the Scroll of the Four Winds, +10 % to all
+  resistances for good (the Four Winds). Test flag QUEST_TEST=2 (Bram), 3 (Barnaby).
 - The pause menu's Quests page lists the quests given and what is left of each. Saves: version 11 (quests); version 10
   games still load, with none.
 - The side places are numbered after Act II's (`src/sides.h`), so the waypoints of older saves keep their places.
@@ -249,6 +249,31 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
 - The places' collision grids are files in the ROM now (`filesystem/*.grid`), read when the hero arrives: they no
   longer sit in memory (about 1.9 MB free in the Heartwood).
 
+## Act IV: Rimehold (sprite version)
+- Reached by the Traveler from Mirewatch once the Bramble Mother has fallen (the `act4` cutscene the first time).
+  Rimehold (the town: longhouses under snow, a palisade, its Ice Bell frozen in its frame; Sigrun's Trading Hall,
+  Halvard's House, the Mead Hall), the Rimefields (the Ice Caverns 1-2), Frostpine Reach (the Seers' Barrow), the
+  Glacier and the Frozen Throne Hall 1-4: the Hoarfrost Jarl. Monster levels 40 to 52; its monsters are frost wolves
+  (`spr_m_wolf`, 40 % of their bite cold, the Jarl's 60 %), with the archers and cultists.
+- Snow themes in `tools/build_acts.mjs` (`snow`, `snowforest`, `glacier`, `rimetown`; places marked `ice`): snowy
+  firs (crossed cards with snow on their boughs), drifts, snowy rocks, ice spikes and cliffs, pale blue stone and
+  frozen pools below; a cold haze on the wind, moonlight on the snow. Acts III and IV are written by one function
+  (`writeAct`), and their waypoints borrow side places' bits from one shared list.
+- Optional quests: the White Wolf (Einar: Fenra the White, the Ice Caverns 2) and the Four Winds (Halvard: the Last
+  Seer, the Seers' Barrow; the scroll, read from the belt). Eleven quests in all.
+- When the Jarl falls a white rift opens where he stood: the way to Act V, which only says so until Act V is built.
+- Acts in the code: 0 to 3 for Acts I to IV; the Golden Revel is act 9 now (it was 3).
+- Its songs are borrowed from the ROM's (the Windshear Peak's for the town, the Frost Caves' for the caverns) until
+  its own are added.
+
+## Debug page
+The pause menu's Debug page (left / right picks, Z / R by ten, A does): go to any place; spawn a monster, a champion,
+an archer, a cultist, a Gildling or the act's boss before the hero; give a Normal, Magic, Rare or Unique piece, potions,
+a Book of Skill, an Elixir, the Four Winds scroll or portal scrolls; set the level (up only), add gold or stat and
+skill points; set how many acts are done; step a quest through given, slain and rewarded; kill every monster; heal;
+know every waypoint; God mode and One-hit kills (whether or not their codes were found); open a rift to the Golden Revel;
+and where the hero stands. Test flags DEBUG_VIEW (the page opens by itself) and DEBUG_DO (a few of its doings in turn).
+
 ## Cheat codes
 Entered on the title screen (eight buttons in a row; a chime and "CHEAT UNLOCKED" when one is found), unlocked for good
 (kept on the cartridge's EEPROM with the settings), then switched on and off on the pause menu's Cheats page:
@@ -270,7 +295,7 @@ version 3, so they never came back after a restart. Test flag CHEAT_TEST.
   gold dust. It never fights: once it sees the hero (or is struck) it runs, round what is in the way, and after 25 s of
   the chase it is gone. Slain, it spills five heaps of gold and four Rare (now and then Unique) pieces, and a golden
   rift tears open where it fell. Test flag GOBLIN_TEST (always one, the hero beside it, one blow).
-- The rift leads to the Golden Revel (`tools/build_acts.mjs` theme revel; act 3 in the code, none of the seven): a
+- The rift leads to the Golden Revel (`tools/build_acts.mjs` theme revel; act 9 in the code, none of the seven): a
   sunny meadow, golden paths, candy-coloured trees, flowers, giant spotted mushrooms, heaps of gold, about 150 gold
   stacks on the ground (1 to 20 gold each, there again each visit), and merry bunnies of the hero's level, many at once,
   that give six times the gold, four times the experience and often a Rare or Unique piece. A rift at its start leads
@@ -288,11 +313,11 @@ version 3, so they never came back after a restart. Test flag CHEAT_TEST.
 - Pre-rendered videos (MPEG-1, 320 wide, 30 frames a second from 15 rendered) with the game's music and subtitles the
   game draws itself in the HUD's lettering, played over the game's own screen by libdragon's video player; A or Start
   skips. The intro (the tale until now: the silent bells, the rite under the crypt, the king who rose, the dead of the
-  Graveyard, the stranger on the road) plays at a new game; `act2` and `act3` play the first time the Traveler takes
+  Graveyard, the stranger on the road) plays at a new game; `act2`, `act3` and `act4` play the first time the Traveler takes
   the hero on, once they exist. A missing cutscene is simply not played.
 - Made in the cutscene studio (`tools/cutscene`), a page that stages each shot with the game's own maps (their baked
   light), its characters (the medieval VRMs and their clips, the ghoul, the hero) and a few made-up things (the gate of
-  light, the bell), on Vite and the VRM loaders of the web engine:
+  light, the bells: hung by their headstocks, swinging on their axles), on Vite and the VRM loaders of the web engine:
   - `node G:/GitHub/Anaroch_Engine/node_modules/vite/bin/vite.js --config tools/cutscene/vite.config.mjs` (or the
     `cutscene` entry of the web engine's `.claude/launch.json`), then `http://localhost:5199/?play=intro` to watch
     (`&at=12&still` holds a moment), `?render=intro` to render every frame into out/cs_intro/;

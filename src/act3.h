@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { AREA_MIRE = AREA_S_END + 0, AREA_BLACKMIRE = AREA_S_END + 1, AREA_RCRYPT1 = AREA_S_END + 2, AREA_RCRYPT2 = AREA_S_END + 3, AREA_BOWER = AREA_S_END + 4, AREA_ROT1 = AREA_S_END + 5, AREA_ROT2 = AREA_S_END + 6, AREA_CAUSEWAY = AREA_S_END + 7, AREA_POOLS = AREA_S_END + 8, AREA_LODGE = AREA_S_END + 9, AREA_HEARTWOOD = AREA_S_END + 10, AREA_HEART1 = AREA_S_END + 11, AREA_HEART2 = AREA_S_END + 12, AREA_HEART3 = AREA_S_END + 13, AREA_HEART4 = AREA_S_END + 14, AREA_I_ROWAN = AREA_S_END + 15, AREA_I_SALLOW = AREA_S_END + 16, AREA_I_LEECH = AREA_S_END + 17, AREA_REVEL = AREA_S_END + 18, AREA_COUNT };
+enum { AREA_MIRE = AREA_S_END + 0, AREA_BLACKMIRE = AREA_S_END + 1, AREA_RCRYPT1 = AREA_S_END + 2, AREA_RCRYPT2 = AREA_S_END + 3, AREA_BOWER = AREA_S_END + 4, AREA_ROT1 = AREA_S_END + 5, AREA_ROT2 = AREA_S_END + 6, AREA_CAUSEWAY = AREA_S_END + 7, AREA_POOLS = AREA_S_END + 8, AREA_LODGE = AREA_S_END + 9, AREA_HEARTWOOD = AREA_S_END + 10, AREA_HEART1 = AREA_S_END + 11, AREA_HEART2 = AREA_S_END + 12, AREA_HEART3 = AREA_S_END + 13, AREA_HEART4 = AREA_S_END + 14, AREA_I_ROWAN = AREA_S_END + 15, AREA_I_SALLOW = AREA_S_END + 16, AREA_I_LEECH = AREA_S_END + 17, AREA_REVEL = AREA_S_END + 18, AREA_A3_END };
 
 static const float a3_mire_lights[13][3] = {{15.79f, 2.15f, 15.16f}, {23.25f, 2.15f, -2.84f}, {-6.13f, 2.15f, -15.84f}, {15.59f, 2.15f, -12.84f}, {4.05f, 2.15f, 22.16f}, {-16.59f, 2.15f, -4.84f}, {-4.41f, 2.15f, 16.16f}, {-20.09f, 2.15f, 12.16f}, {-17.35f, 2.15f, -17.84f}, {16.99f, 2.15f, 6.16f}, {25.91f, 2.15f, 7.16f}, {-23.50f, 1.73f, -0.50f}, {-9.50f, 1.73f, -4.50f}};
 static const float a3_mire_spawns[1][2] = {{0, 0}};
@@ -141,7 +141,7 @@ static void act3_init(Area *areas) {
     .nLights = 3, .lights = a3_revel_lights, .nSpawns = 64, .spawns = a3_revel_spawns, .start = {3.50f, -0.50f},
     .nProps = 16, .props = a3_revel_props,
     .nPiles = 150, .piles = a3_revel_piles,
-    .act = 3, .lvl0 = 0, .lvl1 = 0, .dark = 0, .nGates = 0, .gates = {} };
+    .act = 9, .lvl0 = 0, .lvl1 = 0, .dark = 0, .nGates = 0, .gates = {} };
   areas[AREA_MIRE].gates[areas[AREA_MIRE].nGates++] = (Gate){-7.43f, -16.50f, -6.33f, -15.60f, AREA_I_ROWAN, 0.00f, 4.40f, 3.14f};
   areas[AREA_MIRE].gates[areas[AREA_MIRE].nGates++] = (Gate){-17.89f, -5.50f, -16.79f, -4.60f, AREA_I_SALLOW, 0.00f, 3.40f, 3.14f};
   areas[AREA_MIRE].gates[areas[AREA_MIRE].nGates++] = (Gate){-5.71f, 15.50f, -4.61f, 16.40f, AREA_I_LEECH, 0.00f, 4.40f, 3.14f};

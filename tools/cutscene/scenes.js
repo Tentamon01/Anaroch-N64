@@ -10,14 +10,36 @@ function night(scene, fogColor, near = 14, far = 46) {
   const moon = new THREE.DirectionalLight(0xa8b8ff, 0.8); moon.position.set(-6, 10, 5); scene.add(moon);
 }
 const lightning = (t, at) => at.reduce((m, a) => Math.max(m, t > a && t < a + 0.35 ? (1 - (t - a) / 0.35) * (Math.sin((t - a) * 60) > -0.3 ? 0.8 : 0.3) : 0), 0);
-// a bell of bronze (a lathe), hanging from a beam
-function bell() {
-  const g = new THREE.Group();
+// a bell of bronze (a lathe) as bells hang: bolted by iron straps under a timber headstock, whose axle's ends (the
+// gudgeons) turn in bearings on the frame; its clapper inside. The group's origin is the axle (along z, `axle` long);
+// children[0] swings about it
+function bell(axle = 2.0) {
+  const g = new THREE.Group(), s = new THREE.Group(); g.add(s);
+  const bronze = new THREE.MeshLambertMaterial({ color: 0x8a6a34, side: THREE.DoubleSide }), wood = new THREE.MeshLambertMaterial({ color: 0x4a3626 }), iron = new THREE.MeshLambertMaterial({ color: 0x2c2a2e });
   const prof = [[0, 0.9], [0.18, 0.88], [0.3, 0.7], [0.36, 0.35], [0.48, 0.05], [0.55, 0], [0.5, -0.02]].map(([x, y]) => new THREE.Vector2(x, y));
-  const m = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), new THREE.MeshLambertMaterial({ color: 0x8a6a34, side: THREE.DoubleSide }));
-  g.add(m);
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 0.18), new THREE.MeshLambertMaterial({ color: 0x3a2a1c })); beam.position.y = 1.0; g.add(beam);
+  const m = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), bronze); m.scale.set(1.38, 1.55, 1.38); m.position.y = -1.9; s.add(m);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.3, axle - 0.2), wood); s.add(head);
+  for (const z of [-1, 1]) {
+    const gud = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8), iron); gud.rotation.x = Math.PI / 2; gud.position.z = z * (axle / 2 - 0.05); s.add(gud);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, 0.05), iron); strap.position.set(0, -0.38, z * 0.22); s.add(strap);
+  }
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6), iron); rod.position.y = -1.1; s.add(rod);
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), iron); ball.position.y = -1.68; s.add(ball);
   return g;
+}
+// the Storm Bell's tower (the town's highest point is its lightning rod): the bell built into it is hidden, so this one
+// can swing in its place
+function stormBell(town, top) {
+  town.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position, ix = o.geometry.index, v = new THREE.Vector3(), c = new THREE.Vector3();
+    const n = ix ? ix.count : p.count, at = j => ix ? ix.getX(j) : j;
+    for (let i = 0; i + 2 < n; i += 3) {
+      c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(p, at(i + k)).applyMatrix4(o.matrixWorld)); c.multiplyScalar(1 / 3);
+      const dx = Math.abs(c.x - top.x), dz = Math.abs(c.z - top.z), y = c.y - top.y;
+      if (!(dx < 0.8 && y > -6.9 && y < -4.75 && (dz < 0.75 || y > -5.08))) continue;
+      if (ix) { const a0 = ix.getX(i); ix.setX(i + 1, a0); ix.setX(i + 2, a0); } else for (let k = 0; k < 3; k++) p.setXYZ(i + k, 0, -50, 0);   // (the triangle made nothing)
+    }
+    p.needsUpdate = true; if (ix) ix.needsUpdate = true; });
+  const b = bell(2.0); b.position.set(top.x, top.y - 4.95, top.z); return b;
 }
 // a crown: a gold ring of points
 function crown() {
@@ -70,13 +92,13 @@ export const CUTSCENES = {
         let top = null; town.updateMatrixWorld(true);
         town.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position, v = new THREE.Vector3();
           for (let i = 0; i < p.count; i += 3) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (!top || v.y > top.y) top = v.clone(); } });
-        const b = bell(); b.position.set(top.x, top.y - 4.2, top.z + 0.25); b.scale.setScalar(1.3); scene.add(b);
+        const b = stormBell(town, top); scene.add(b);
         return { scene, top, b };
       },
       frame({ top, b }, t, cam) {
         const k = ease(t / 6.5), a = 0.9 + k * 0.7, r = lerp(26, 13, k);
         cam.position.set(top.x + Math.cos(a) * r, lerp(16, top.y - 5, k), top.z + Math.sin(a) * r);
-        cam.lookAt(top.x, top.y - 4 - 2 * (1 - k), top.z);
+        cam.lookAt(top.x, top.y - 5.6 - 2 * (1 - k), top.z);
         b.rotation.z = 0.02 * Math.sin(t * 1.3);           // (it hangs still: silent)
         return { flash: lightning(t, [1.2, 4.4]) };
       } },
@@ -155,13 +177,13 @@ export const CUTSCENES = {
         const scene = new THREE.Scene(); night(scene, 0x121420, 18, 60);
         const town = await loadPlace('town.glb'); scene.add(town);
         const top = highest(town);
-        const b = bell(); b.position.set(top.x, top.y - 4.2, top.z + 0.25); b.scale.setScalar(1.3); scene.add(b);
-        const g = glowSprite(0xffd890, 3, 0); g.position.set(top.x, top.y - 3.6, top.z + 0.3); scene.add(g);
+        town.updateMatrixWorld(true); const b = stormBell(town, top); scene.add(b);
+        const g = glowSprite(0xffd890, 3, 0); g.position.set(top.x, top.y - 5.6, top.z + 0.3); scene.add(g);
         return { scene, top, b, g };
       },
       frame({ top, b, g }, t, cam) {
         const k = ease(t / 6), a = 2.2 - k * 0.5, r = lerp(9, 15, k);
-        cam.position.set(top.x + Math.cos(a) * r, top.y - 4 + lerp(-1, 3, k), top.z + Math.sin(a) * r); cam.lookAt(top.x, top.y - 4, top.z);
+        cam.position.set(top.x + Math.cos(a) * r, top.y - 5.6 + lerp(-1, 3, k), top.z + Math.sin(a) * r); cam.lookAt(top.x, top.y - 5.6, top.z);
         return ring(b, g, t, 2.6);
       } },
     { dur: 6,                                                // the dead of the Fields lie down where they stand
@@ -191,7 +213,7 @@ export const CUTSCENES = {
         const f = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: 0x5a3e26 });
         for (const x of [-1.25, 1.25]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.3, 0.22), wood); p.position.set(x, 1.65, 0); f.add(p);
           const brace = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.14), wood); brace.position.set(x * 0.8, 2.85, 0); brace.rotation.z = x > 0 ? 0.6 : -0.6; f.add(brace); }
-        const b = bell(); b.position.set(0, 2.25, 0); b.scale.setScalar(1.05); f.add(b);
+        const b = bell(2.5 / 0.72); b.position.set(0, 3.0, 0); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.72); f.add(b);   // (its axle in the posts' tops)
         const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 5), new THREE.MeshLambertMaterial({ color: 0x8a7a5a })); rope.position.set(0.15, 1.5, 0.1); f.add(rope);
         f.position.set(2.5, 0, -8.4); scene.add(f);
         const g = glowSprite(0xffd890, 1.6, 0); g.position.set(2.5, 2.8, -8.0); scene.add(g);
@@ -216,6 +238,35 @@ export const CUTSCENES = {
       } },
     walking('a3_blackmire.glb', 0x283a2a, 7, 96, 80),               // south, into Blackwater Mire, the Traveler leading
     overTown('a3_mire.glb', 0x283a2a, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Mirewatch on its stilts
+  ],
+
+  // ---- Act III done, Act IV begins: the Reed Bell rings over Mirewatch; north over the Rimefields; the Glacier, where
+  // the Hoarfrost Jarl wakes; Rimehold and its frozen bell
+  act4: [
+    { dur: 6,                                                // the Reed Bell rings, the mire's mist lit at each stroke
+      async build() {
+        const scene = new THREE.Scene(); night(scene, 0x283a2a, 14, 46);
+        scene.add(await loadPlace('a3_mire.glb'));
+        const g = glowSprite(0xd8ffb0, 2.4, 0); g.position.set(-1.5, 2.4, -4); scene.add(g);
+        return { scene, g };
+      },
+      frame({ g }, t, cam) {
+        cam.position.copy(v3([5, 2.4, 3], [2.5, 4.5, 4.5], ease(t / 6))); cam.lookAt(-1.5, 2.0, -4);
+        const hit = Math.max(0, Math.cos(t * 4.2) - 0.9) * 10;
+        g.material.opacity = 0.3 + hit * 0.5;
+        return { flash: hit * 0.12, flashColor: 0xe0ffc0 };
+      } },
+    walking('a4_rimefields.glb', 0x1a2232, 6, 96, 80),             // north, over the Rimefields, the Traveler leading
+    { dur: 7,                                                // the Glacier: the ice groans, the Jarl wakes below
+      async build() { const scene = new THREE.Scene(); night(scene, 0x1a2232, 16, 56); scene.add(await loadPlace('a4_glacier.glb')); return { scene }; },
+      frame(_, t, cam) {
+        const shake = Math.max(0, Math.sin(t * 2.3)) * 0.06;
+        cam.position.copy(v3([28, 9, 22], [14, 6, 12], ease(t / 7)));
+        cam.position.x += Math.sin(t * 67) * shake; cam.position.y += Math.sin(t * 49) * shake;
+        cam.lookAt(0, 1.5, 0);
+        return { flash: Math.max(0, Math.sin(t * 2.3) - 0.9) * 2.5, flashColor: 0xb0d8ff };
+      } },
+    overTown('a4_rime.glb', 0x1a2232, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Rimehold, its fires and its frozen bell
   ],
 };
 // the highest point of a place (the keep's spire)

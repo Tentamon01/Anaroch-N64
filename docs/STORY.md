@@ -55,10 +55,10 @@ simple and does not change: to make the dead lie down.
 
 | Act | Land (biome) | Town (its bell) | Field | Main dungeon | Its lord | Hirelings |
 |---|---|---|---|---|---|---|
-| I | Stormreach (highland) | Stormreach Keep (the Storm Bell, in the keep's spire) | Stormreach Fields | the Catacombs under the Ruined Abbey | the Carrion Warden | guards: swords |
+| I | Stormreach (highland) | Stormreach Keep (the Storm Bell, in the keep's bell tower) | Stormreach Fields | the Catacombs under the Ruined Abbey | the Carrion Warden | guards: swords |
 | II | the Sunscar Wastes (desert) | Sunscar Post (the Sand Bell, buried at the well) | the Golden Dunes | the Obelisk Vaults | the Nameless Pharaoh | spearmen: auras |
 | III | the Rotmire (jungle swamp gone rotten) | Mirewatch, on stilts (the Reed Bell, sunk in the mire) | Blackwater Mire | the Heartrot | the Bramble Mother | crossbowmen |
-| IV | Rimehold (glacier) | Rimehold (the Ice Bell, frozen solid) | the Rimefields | the Frozen Throne Hall | the Hoarfrost Jarl | battle mages |
+| IV | Rimehold (glacier) | Rimehold (the Ice Bell, frozen in its frame on the square) | the Rimefields | the Frozen Throne Hall | the Hoarfrost Jarl | battle mages |
 | V | Cinderforge (volcanic) | Cinderforge (the Iron Bell, cast there) | the Cinder Flats | the Forge of Ash | the Cinder Smith | barbarians |
 | VI | the Drowned Coast (sea) | Drowned Harbor (the Tide Bell, under the harbor) | the Crystalmere Shallows | the Sunken Cathedral | the Bellringer | harpooners |
 | VII | the Pale Throne (beyond the gate) | the last camp of the living | the Ashen Strand | the Pale Throne | the Pale King | paladins |
@@ -119,14 +119,24 @@ simple and does not change: to make the dead lie down.
 - **Its monsters.** Bog things and drowned dead, giant toads, swamp spiders, thornbacks (bramble-grown beasts), the
   Bower witches.
 
-### Act IV: Rimehold
-- *North, the snow. The Hoarfrost Jarl ruled Rimehold for a hundred years and would not thaw when he died.* The Jarl
-  wanted no years from the gate: he wanted his winter to last, and the Pale King gave him that. Rimehold's people are
-  frozen in their houses, still breathing. The Ice Bell is frozen solid in the Jarl's own hall; the hero must thaw it
-  with what the Cinder Smith (Act V) is said to forge, so Act IV ends with the bell found and Act V with it rung, both
-  acts' clappers in hand. Dungeons: the Ice Caverns, Frostpine Reach, the Frozen Throne Hall.
-  Its special quest's reward: the Scroll of the Four Winds, +10 % to all resistances for good (with Act IV come the
-  elements: fire, cold, lightning, poison, and resistance to each).
+### Act IV: Rimehold (built)
+- **Opening.** *The Reed Bell rings over Mirewatch, and the Heartwood's rot goes still. But the dead came from somewhere
+  older: north, where the rivers start in the ice. Under the Glacier the Hoarfrost Jarl takes his frozen throne again.*
+- **The land.** Rimehold (longhouses of dark timber under steep roofs of snow, a palisade, its bell frozen in its frame
+  on the square the night the Jarl woke); the Rimefields (its field: snow, firs, drifts; the Ice Caverns under it);
+  Frostpine Reach (a fir forest; the Seers' Barrow); the Glacier (spikes and cliffs of ice; the Frozen Throne Hall
+  under it, four levels down).
+- **What the hero learns.** The Hoarfrost Jarl ruled Rimehold for a hundred years and would not thaw when he died. He
+  wanted no years from the gate: he wanted his winter to last, and the Pale King gave him that. The Seers read the
+  winds for him, and the winds lied to them.
+- **The lord.** The Hoarfrost Jarl on his frozen throne, his blows half frost.
+- **Ending.** *When the Jarl falls the ice under his throne splits, and a way opens beyond it, to the mountains of
+  fire.* The Ice Bell stays frozen: what thaws it is said to be forged in Cinderforge (Act V), so Act V ends with both
+  bells ringing. (In the game: the way is a white rift where the Jarl fell; until Act V exists it only says so.)
+- **Optional quests.** The White Wolf (Einar the hunter: Fenra the White, the pack's leader, in the Ice Caverns 2; 4000
+  gold or a rare piece); the Four Winds (Halvard the seer: the Last Seer, in the Seers' Barrow; the Scroll of the Four
+  Winds, +10 % to all resistances for good).
+- **Its monsters.** Frost wolves (their bite half cold), with the skeleton archers and the cultists.
 
 ### Act V: Cinderforge
 - *Under the mountains of fire, the forges that cast the Seven Bells.* The Cinder Smith cast the bells for King Aldric's
@@ -158,7 +168,7 @@ simple and does not change: to make the dead lie down.
   freed.
 - Waypoints: one in each town and a few in each act; the long dungeons one every second level, never on the last level
   or next to a lord.
-- Monster levels climb through the acts (Act I: 0 to 17, Act II: 16 to 29, Act III: about 28 to 40); every act has its
+- Monster levels climb through the acts (Act I: 0 to 17, Act II: 16 to 29, Act III: about 28 to 40, Act IV: 40 to 52); every act has its
   own kinds, and a few wander from land to land (the Pale King's skeleton archers).
 
 ## Story screens (to build)

@@ -3,7 +3,14 @@
 #include "hud.h"
 #include "settings.h"
 
-enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS, PG_QUESTS, PG_CHEATS };
+enum { PG_MAIN, PG_OPTIONS, PG_CONTROLS, PG_QUESTS, PG_CHEATS, PG_DEBUG };
+// the debug page: rows of a choice (left / right) and an action (A), done by main.c
+int debug_rows(void);
+const char *debug_name(int row);
+int debug_count(int row);                                  // how many choices the row has (1: just an action)
+void debug_value(int row, int v, char *buf, int n);        // the choice's words
+static int dbgRow, dbgVal[24], dbgTop;
+int pause_debug(int *v) { *v = dbgVal[dbgRow]; return dbgRow; }
 static int cheatUse = -1;
 int pause_cheat(void) { return cheatUse; }
 int quest_log(char lines[][64], uint8_t *gold, int max);   // (main.c: the quests given, a title and a line each)
@@ -11,8 +18,8 @@ static int page, cur, waiting = -1;     // waiting: the action that takes the ne
 static float repeat, noteTime;
 static char note[48];
 
-static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Save", "Load", "Options", "Quit to title"};
-#define MAIN_N 7
+static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Debug", "Save", "Load", "Options", "Quit to title"};
+#define MAIN_N 8
 #define OPT_N 5                          // music, effects, blood, controls, back
 #define CTRL_N (ACT_COUNT + 2)           // the actions, defaults, back
 
@@ -50,6 +57,19 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
     }
     return PAUSE_STAY;
   }
+  if (page == PG_DEBUG) {
+    int rows = debug_rows();
+    dbgRow = (dbgRow + dy + rows) % rows;
+    if (dbgRow < dbgTop) dbgTop = dbgRow;
+    if (dbgRow >= dbgTop + 11) dbgTop = dbgRow - 10;
+    int c = debug_count(dbgRow);
+    if (dx && c > 1) dbgVal[dbgRow] = (dbgVal[dbgRow] + dx + c) % c;
+    if (pressed.r && c > 1) dbgVal[dbgRow] = (dbgVal[dbgRow] + 10) % c;   // (R: ten at a time)
+    if (pressed.z && c > 1) dbgVal[dbgRow] = (dbgVal[dbgRow] - 10 + c * 10) % c;
+    if (pressed.b || pressed.start) { page = PG_MAIN; cur = 3; return PAUSE_STAY; }
+    if (pressed.a) return PAUSE_DEBUG;
+    return PAUSE_STAY;
+  }
   int n = page == PG_MAIN ? MAIN_N : page == PG_OPTIONS ? OPT_N : CTRL_N;
   cur = (cur + dy + n) % n;
   bool back = pressed.b || (pressed.start && page != PG_MAIN);
@@ -61,10 +81,11 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
         case 0: return PAUSE_RESUME;
         case 1: page = PG_QUESTS; cur = 0; break;
         case 2: page = PG_CHEATS; cur = 0; break;
-        case 3: return PAUSE_SAVE;
-        case 4: return PAUSE_LOAD;
-        case 5: page = PG_OPTIONS; cur = 0; break;
-        case 6: return PAUSE_QUIT;
+        case 3: page = PG_DEBUG; break;
+        case 4: return PAUSE_SAVE;
+        case 5: return PAUSE_LOAD;
+        case 6: page = PG_OPTIONS; cur = 0; break;
+        case 7: return PAUSE_QUIT;
       }
     }
   } else if (page == PG_OPTIONS) {
@@ -74,7 +95,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
     }
     if (cur == 2 && (dx || pressed.a)) S.gore ^= 1;
     if (pressed.a && cur == 3) { page = PG_CONTROLS; cur = 0; }
-    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 5; if (optionsOnly) return PAUSE_RESUME; }
+    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 6; if (optionsOnly) return PAUSE_RESUME; }
   } else {
     if (pressed.a) {
       if (cur < ACT_COUNT) waiting = cur;
@@ -111,8 +132,22 @@ void pause_draw(void) {
     if (!n) { text_c(FS_GREY, 110, "No quests yet."); text_c(FS_GREY, 126, "The townsfolk may need a hand."); }
     for (int i = 0; i < n; i++) text(gold[i] ? FS_GOLD : FS_WHITE, 30, 64 + i * 13 + (i / 2) * 3, "%s", lines[i]);
     text_c(FS_GREY, 230, "B back");
+  } else if (page == PG_DEBUG) {
+    int rows = debug_rows(); char v[40];
+    panel(16, 34, 288, 14 + 11 * 16);
+    text_c(FS_GOLD, 26, "DEBUG");
+    for (int i = 0; i < 11 && dbgTop + i < rows; i++) {
+      int r = dbgTop + i;
+      if (r == dbgRow) hud_rect(20, 40 + i * 16, 280, 14, SEL);
+      text(FS_WHITE, 26, 51 + i * 16, "%s", debug_name(r));
+      debug_value(r, dbgVal[r], v, sizeof v);
+      if (v[0]) text(debug_count(r) > 1 ? FS_GOLD : FS_GREY, 118, 51 + i * 16, "%s%s%s", debug_count(r) > 1 ? "< " : "", v, debug_count(r) > 1 ? " >" : "");
+    }
+    if (dbgTop > 0) text(FS_GREY, 290, 51, "^");
+    if (dbgTop + 11 < rows) text(FS_GREY, 290, 51 + 10 * 16, "v");
+    text_c(FS_GREY, 230, "left / right: choose (Z / R: by ten)    A do    B back");
   } else if (page == PG_MAIN) {
-    panel(100, 60, 120, 140);
+    panel(100, 60, 120, 158);
     hud_rect(104, 72 + cur * 18, 112, 16, SEL);
     text_c(FS_GOLD, 50, "PAUSED");
     for (int i = 0; i < MAIN_N; i++) text_c(FS_WHITE, 84 + i * 18, "%s", mainItems[i]);
@@ -149,3 +184,4 @@ void pause_draw(void) {
   }
   if (noteTime > 0) text_c(FS_GOLD, 214, "%s", note);
 }
+void pause_open_debug(void) { pause_open(); page = PG_DEBUG; dbgRow = 1; }   // (a test: straight to the debug page)

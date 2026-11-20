@@ -204,9 +204,23 @@ for (const p of M.props) {
     const cx = wx(lm.x) + lm.w / 2, cz = wz(lm.y) + lm.h / 2;
     S.state.mat = 'stonewall'; S.box(cx, 0, cz, lm.w, 0.35, lm.h, STONE_DARK, { top: STONE });
     S.box(cx, 0.35, cz, lm.w - 1.2, 0.3, lm.h - 1.2, STONE, { top: STONE_PALE });
-    S.prism(cx, 0.65, cz, 1.0, 0.55, 4.2, 8, STONE_DARK);
-    S.state.mat = 'plain'; S.prism(cx, 4.85, cz, 0.5, 0.1, 9.5, 6, IRON, { ao: 0.8 });
-    S.prism(cx, 14.3, cz, 0.05, 0.02, 2.2, 4, IRON, { ao: 1, cap: false });
+    // its bell tower: a stone shaft, an open belfry (four pillars, a roof), the Storm Bell hung in it by its headstock, the
+    // axle's ends resting on two timbers; the lightning rod on the roof's point
+    const BRONZE = hex(0x8a6a34), half = 0.97;
+    S.box(cx, 0.65, cz, 2.6, 0.5, 2.6, STONE_DARK, { top: STONE });
+    S.box(cx, 1.15, cz, 2.4, 7.9, 2.4, STONE, { top: STONE_PALE });
+    S.box(cx, 9.05, cz, 2.7, 0.25, 2.7, STONE_DARK, { top: STONE_PALE });                 // the belfry's floor
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.box(cx + sx * half, 9.3, cz + sz * half, 0.45, 2.6, 0.45, STONE, { top: STONE_PALE });
+    S.box(cx, 11.9, cz, 2.8, 0.3, 2.8, STONE_DARK, { top: STONE });                       // its cornice
+    S.state.mat = 'planks'; for (const sz of [-1, 1]) S.box(cx, 11.15, cz + sz * half, 1.6, 0.25, 0.3, WOOD);   // the bearing timbers
+    S.box(cx, 11.4, cz, 0.55, 0.3, 2.0, WOOD);                                            // the headstock, across them
+    S.state.mat = 'plain';
+    for (const sz of [-1, 1]) S.box(cx, 11.0, cz + sz * 0.22, 0.6, 0.45, 0.05, IRON);     // its straps
+    S.prism(cx, 9.75, cz, 0.7, 0.42, 0.9, 12, BRONZE, { ao: 0.7 });                       // the bell: its waist and lip
+    S.prism(cx, 10.65, cz, 0.42, 0.24, 0.4, 12, BRONZE, { ao: 0.7 });                     // its shoulder and crown
+    S.prism(cx, 9.65, cz, 0.76, 0.7, 0.1, 12, BRONZE, { ao: 0.8, cap: false });
+    S.state.mat = 'stonewall'; S.prism(cx, 12.2, cz, 2.0, 0.06, 2.3, 4, hex(0x4a4448), { ao: 0.6 });
+    S.state.mat = 'plain'; S.prism(cx, 14.5, cz, 0.06, 0.03, 1.7, 4, IRON, { ao: 1, cap: false });
     S.state.mat = 'stonewall'; for (let k = 0; k < 4; k++) S.box(cx + (k < 2 ? -1 : 1) * (lm.w / 2 - 0.4), 0.35, cz + (k % 2 ? -1 : 1) * (lm.h / 2 - 0.4), 0.5, 1.1, 0.5, STONE_DARK, { top: STONE_PALE });
     S.state.emit = true; S.box(cx, 16.2, cz, 0.18, 0.3, 0.18, hex(0xcfe6ff), { ao: 1 }); S.state.emit = false;
   }

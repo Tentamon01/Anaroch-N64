@@ -27,7 +27,7 @@ enum { STAT_HP, STAT_STR, STAT_DEF, STAT_DEX, STAT_ENE, STAT_COUNT };
 #define BAG_SIZE (BAG_COLS * BAG_ROWS)   // at most this many pieces (all 1x1)
 #define BELT_SIZE 4                      // one potion or scroll in each slot
 enum { KIND_GEAR, KIND_POTION, KIND_SCROLL, KIND_KEY };   // (a key opens one locked chest)   // what an Item is (potions and scrolls use no base and no affixes)
-enum { SCROLL_PORTAL, SCROLL_IDENTIFY, SCROLL_SKILLBOOK };   // the `base` of a scroll (the Book of Skill: one skill point)
+enum { SCROLL_PORTAL, SCROLL_IDENTIFY, SCROLL_SKILLBOOK, SCROLL_WINDS };   // (the Scroll of the Four Winds: +10 % to all resistances)   // the `base` of a scroll (the Book of Skill: one skill point)
 enum { POTION_HEALING, POTION_STAMINA, POTION_ELIXIR };      // the `base` of a potion (the Elixir: three stat points)
 
 typedef struct { uint8_t key; int16_t value; } Mod;

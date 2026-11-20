@@ -30,7 +30,7 @@ int item_family(const Item *it) { if (it->kind != KIND_GEAR) return -1; return i
 int item_req(const Item *it) { if (it->kind != KIND_GEAR) return 0; return it->rarity == RAR_UNIQUE ? uniques[it->base].req : item_bases[it->base].req; }
 const char *item_base_name(const Item *it) {
   if (it->kind == KIND_POTION) return it->base == POTION_ELIXIR ? "Elixir of the Mire" : it->base ? "Stamina Potion" : "Healing Potion";
-  if (it->kind == KIND_SCROLL) return it->base == SCROLL_SKILLBOOK ? "Book of Skill" : it->base == SCROLL_PORTAL ? "Scroll of Town Portal" : "Scroll of Identify";
+  if (it->kind == KIND_SCROLL) return it->base == SCROLL_WINDS ? "Scroll of the Four Winds" : it->base == SCROLL_SKILLBOOK ? "Book of Skill" : it->base == SCROLL_PORTAL ? "Scroll of Town Portal" : "Scroll of Identify";
   if (it->kind == KIND_KEY) return "Key";
   if (it->rarity == RAR_UNIQUE && !it->ident) {                // its plain base until identified
     const Unique *u = &uniques[it->base];
@@ -86,7 +86,7 @@ const char *item_title(const Item *it, char *buf, int n) {
 int item_style(const Item *it) {
   static const int styles[RAR_COUNT] = {FS_GREY, FS_WHITE, FS_BLUE, FS_YELLOW, FS_ORANGE};
   if (it->kind == KIND_POTION) return it->base == POTION_ELIXIR ? FS_GOLD : it->base ? FS_GREEN : FS_RED;
-  if (it->kind == KIND_SCROLL) return it->base == SCROLL_SKILLBOOK ? FS_GOLD : FS_WHITE;
+  if (it->kind == KIND_SCROLL) return it->base >= SCROLL_SKILLBOOK ? FS_GOLD : FS_WHITE;
   if (it->kind == KIND_KEY) return FS_GOLD;
   return styles[it->rarity];
 }
@@ -488,7 +488,7 @@ int item_value(const Item *it) {
   switch (it->kind) {
     case KIND_POTION: return it->base == POTION_ELIXIR ? 3000 : 30;
     case KIND_KEY: return 75;
-    case KIND_SCROLL: return it->base == SCROLL_SKILLBOOK ? 3000 : it->base == SCROLL_PORTAL ? 60 : 45;
+    case KIND_SCROLL: return it->base >= SCROLL_SKILLBOOK ? 3000 : it->base == SCROLL_PORTAL ? 60 : 45;
     default: break;
   }
   int L = it->ilvl > 0 ? it->ilvl : 1;

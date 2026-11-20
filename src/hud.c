@@ -45,3 +45,11 @@ void text_c(int style, int y, const char *fmt, ...) {
   rdpq_text_print(&(rdpq_textparms_t){ .style_id = style, .width = display_get_width(), .align = ALIGN_CENTER },
                   hudFont, 0, (int)(y * hs), buf);
 }
+
+void text_c_outlined(int style, int y, const char *s) {
+  int d = hs > 1.5f ? 2 : 1;                               // (two real pixels at 640 wide)
+  static const int8_t o[8][2] = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}};
+  for (int k = 0; k < 8; k++)
+    rdpq_text_print(&(rdpq_textparms_t){ .style_id = FS_BLACK, .width = display_get_width(), .align = ALIGN_CENTER }, hudFont, o[k][0] * d, (int)(y * hs) + o[k][1] * d, s);
+  rdpq_text_print(&(rdpq_textparms_t){ .style_id = style, .width = display_get_width(), .align = ALIGN_CENTER }, hudFont, 0, (int)(y * hs), s);
+}
