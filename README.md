@@ -336,6 +336,16 @@ skill points; set how many acts are done; step a quest through given, slain and 
 know every waypoint; God mode and One-hit kills (whether or not their codes were found); open a rift to the Golden Revel;
 and where the hero stands. Test flags DEBUG_VIEW (the page opens by itself) and DEBUG_DO (a few of its doings in turn).
 
+## The game's texts
+`docs/texts.txt` (`python tools/texts.py`): every text of the game, one entry each: where it is, its words now (OLD:),
+and an empty NEW: line to write a new version on. `python tools/texts.py import docs/texts.txt` puts the new words into
+the sources (the item tables' changes are kept in tools/text_overrides.json for tools/build_items.mjs); then
+`node tools/cutscene/subs.mjs` and `./build.sh`. (`python tools/texts.py xlsx` makes a spreadsheet instead.)
+
+## The studio's seal
+The splash's logo is the seal of `docs/seal.html` (look A, bone and blood), rendered at 840 pixels into
+`tools/seal_840.png`; `tools/build_splash.mjs` fits it into `assets/title_tenta.png` with a dark red glow.
+
 ## The map and the mini-map
 - The pause menu's Map page: the place as a picture made from its collision grid (a pixel a cell: walls light, low
   things dimmer, open ground dark; solid rock and deep forest left out so the walls stand out), and on it the hero

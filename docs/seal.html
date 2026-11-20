@@ -55,7 +55,7 @@ function rings(c, bone, red) {
   s += `<path id="motto" d="M ${cx - 124} ${cy} A 124 124 0 0 1 ${cx + 124} ${cy}" fill="none"/>`;
   s += `<path id="motto2" d="M ${cx - 130} ${cy} A 130 130 0 0 0 ${cx + 130} ${cy}" fill="none"/>`;
   s += `<text font-size="13" letter-spacing="3" fill="${bone}"><textPath href="#motto" startOffset="50%" text-anchor="middle">FROM THE DEEP</textPath></text>`;
-  s += `<text font-size="13" letter-spacing="5" fill="${bone}" opacity=".8"><textPath href="#motto2" startOffset="50%" text-anchor="middle">✦ MMXXVI ✦</textPath></text>`;
+  s += `<text font-size="16" fill="${bone}" opacity=".8"><textPath href="#motto2" startOffset="50%" text-anchor="middle">✦</textPath></text>`;   // (a star where the year was)
   // the rope twist
   for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, b = (i + 0.7) / 64 * Math.PI * 2; s += `<path d="M${(cx + Math.cos(a) * 108).toFixed(1)} ${(cy + Math.sin(a) * 108).toFixed(1)} Q${(cx + Math.cos((a + b) / 2) * 116).toFixed(1)} ${(cy + Math.sin((a + b) / 2) * 116).toFixed(1)} ${(cx + Math.cos(b) * 112).toFixed(1)} ${(cy + Math.sin(b) * 112).toFixed(1)}" fill="none" stroke="${red}" stroke-width="3" stroke-linecap="round"/>`; }
   s += `<circle cx="${cx}" cy="${cy}" r="104" fill="none" stroke="${bone}" stroke-width="1.2"/>`;

@@ -1,0 +1,7803 @@
+﻿ANAROCH 64 - EVERY TEXT OF THE GAME
+====================================
+
+How to use this file (it opens in Notepad):
+- Each text has three lines: where it is (#...), what it says now (OLD:), and an empty NEW: line.
+- To change a text, write your version after "NEW: " on its line. Leave NEW: empty to keep the text as it is.
+- Do not change the # lines or the OLD: lines: they tell the import where each text lives.
+- Keep placeholders like %d, %s, %.1f and %% where they are: the game puts numbers and words there.
+- Line limits: about 46 characters for NPC talk, quest lines and messages; about 44 for subtitles.
+  Each line of a two-line text is its own entry.
+- A "(note: ...)" line under some texts says what to keep or how long it may be.
+- Send the file back as it is. Applied with: python tools/texts.py import docs/texts.txt
+
+Example of a change:
+#src/main.c#570  ODA THE FARMER: talk 1, line 1
+OLD: Gideon trades, Brother Ansel reads runes,
+NEW: Gideon sells, Brother Ansel reads runes,
+
+
+==================== QUESTS ====================
+
+#src/main.c#146  THE RESTLESS BARROW: title
+OLD: THE RESTLESS BARROW
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#147  THE RESTLESS BARROW: giver
+OLD: Marta
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#148  THE RESTLESS BARROW: foe
+OLD: HROTHGAR THE UNQUIET
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#149  THE RESTLESS BARROW: offer, line 1
+OLD: My father lies in the Old Barrow, past the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#150  THE RESTLESS BARROW: offer, line 2
+OLD: Fields' south road. Something wears his mail.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#151  THE RESTLESS BARROW: reminder, line 1
+OLD: Hrothgar the Unquiet, folk call it now.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#152  THE RESTLESS BARROW: reminder, line 2
+OLD: South of the Fields: the Barrow Downs.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#153  THE RESTLESS BARROW: foe slain (banner)
+OLD: HROTHGAR THE UNQUIET IS AT REST
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#154  THE RESTLESS BARROW: foe slain (where to go)
+OLD: Marta waits at the Storm Lantern
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#155  THE RESTLESS BARROW: thanks
+OLD: Father sleeps. Take what you will.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#156  THE RESTLESS BARROW: reward choice A
+OLD: The Captain owes me: one hireling, free
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#157  THE RESTLESS BARROW: reward choice B
+OLD: Father's war-gear: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#158  THE RESTLESS BARROW: afterwards, line 1
+OLD: Father sleeps, and so does the Lantern.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#159  THE RESTLESS BARROW: afterwards, line 2
+OLD: Sit by the fire, friend. It's on me.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#160  THE RESTLESS BARROW: quest page (open)
+OLD: Hrothgar: the Old Barrow, south of the Fields
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#161  THE RESTLESS BARROW: quest page (done)
+OLD: Hrothgar rests. Back to Marta (the Lantern).
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#162  THE INK-WITCH: title
+OLD: THE INK-WITCH
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#163  THE INK-WITCH: giver
+OLD: Brother Ansel
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#164  THE INK-WITCH: foe
+OLD: SISTER VEXA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#165  THE INK-WITCH: offer, line 1
+OLD: A witch reads stolen books in the Drowned
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#166  THE INK-WITCH: offer, line 2
+OLD: Shrine, up the Windshear Peak. Stop her.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#167  THE INK-WITCH: reminder, line 1
+OLD: Sister Vexa. North of the Highlands, up
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#168  THE INK-WITCH: reminder, line 2
+OLD: the Windshear Peak. Mind the cold.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#169  THE INK-WITCH: foe slain (banner)
+OLD: SISTER VEXA HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#170  THE INK-WITCH: foe slain (where to go)
+OLD: Brother Ansel waits in the Scriptorium
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#171  THE INK-WITCH: thanks
+OLD: Her ink is dry. What shall I give you?
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#172  THE INK-WITCH: reward choice A
+OLD: I read your finds for free, always
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#173  THE INK-WITCH: reward choice B
+OLD: A lesson: one skill point
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#174  THE INK-WITCH: afterwards, line 1
+OLD: The books are safe. Bring me your finds,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#175  THE INK-WITCH: afterwards, line 2
+OLD: child: I read them gladly.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#176  THE INK-WITCH: quest page (open)
+OLD: Vexa: Drowned Shrine, north of the Highlands
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#177  THE INK-WITCH: quest page (done)
+OLD: Vexa has fallen. Back to Brother Ansel.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#178  THE BURIED CARAVAN: title
+OLD: THE BURIED CARAVAN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#179  THE BURIED CARAVAN: giver
+OLD: Zahra
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#180  THE BURIED CARAVAN: foe
+OLD: KHEPRI THE GRAVE-ROBBER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#181  THE BURIED CARAVAN: offer, line 1
+OLD: My caravan went south to the Salt Flats and
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#182  THE BURIED CARAVAN: offer, line 2
+OLD: the sand closed over it. Find who robs it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#183  THE BURIED CARAVAN: reminder, line 1
+OLD: Khepri the Grave-Robber. South of the Dunes,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#184  THE BURIED CARAVAN: reminder, line 2
+OLD: under the Salt Flats: the Buried Caravan.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#185  THE BURIED CARAVAN: foe slain (banner)
+OLD: KHEPRI THE GRAVE-ROBBER HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#186  THE BURIED CARAVAN: foe slain (where to go)
+OLD: Zahra waits in her bazaar
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#187  THE BURIED CARAVAN: thanks
+OLD: My caravan is avenged. Choose, friend.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#188  THE BURIED CARAVAN: reward choice A
+OLD: Three thousand gold
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#189  THE BURIED CARAVAN: reward choice B
+OLD: The best piece I saved: a rare one
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#190  THE BURIED CARAVAN: afterwards, line 1
+OLD: The camels still won't go south. Wise
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#191  THE BURIED CARAVAN: afterwards, line 2
+OLD: beasts. Now, buy something.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#192  THE BURIED CARAVAN: quest page (open)
+OLD: Khepri: the Buried Caravan, south of the Dunes
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#193  THE BURIED CARAVAN: quest page (done)
+OLD: Khepri has fallen. Back to Zahra.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#194  THE BITTER WELL: title
+OLD: THE BITTER WELL
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#195  THE BITTER WELL: giver
+OLD: Amun
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#196  THE BITTER WELL: foe
+OLD: THE MOTHER OF SCORPIONS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#197  THE BITTER WELL: offer, line 1
+OLD: The Oasis well tastes of poison. Something
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#198  THE BITTER WELL: offer, line 2
+OLD: breeds down there. Go down the Bitter Well.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#199  THE BITTER WELL: reminder, line 1
+OLD: The Mother of Scorpions, two levels down.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#200  THE BITTER WELL: reminder, line 2
+OLD: The well's mouth is by the Oasis pool.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#201  THE BITTER WELL: foe slain (banner)
+OLD: THE MOTHER OF SCORPIONS HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#202  THE BITTER WELL: foe slain (where to go)
+OLD: Amun waits by the well of Sunscar Post
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#203  THE BITTER WELL: thanks
+OLD: The water will run sweet. Take this.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#204  THE BITTER WELL: reward choice A
+OLD: Two thousand gold
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#205  THE BITTER WELL: reward choice B
+OLD: A rare piece from the caravans
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#206  THE BITTER WELL: afterwards, line 1
+OLD: Sweet water again. Drink, friend:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#207  THE BITTER WELL: afterwards, line 2
+OLD: it's the only thing here that's free.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#208  THE BITTER WELL: quest page (open)
+OLD: The Mother of Scorpions: the Oasis's well
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#209  THE BITTER WELL: quest page (done)
+OLD: She has fallen. Back to Amun (the Post).
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#210  THE FORSWORN: title
+OLD: THE FORSWORN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#211  THE FORSWORN: giver
+OLD: Sergeant Bram
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#212  THE FORSWORN: foe
+OLD: ORSIK THE FORSWORN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#213  THE FORSWORN: offer, line 1
+OLD: Captain Orsik held the old watchtower. He
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#214  THE FORSWORN: offer, line 2
+OLD: broke his oath, and the dead kept him on.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#215  THE FORSWORN: reminder, line 1
+OLD: South off the Gloomwood: the Old Watch Road.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#216  THE FORSWORN: reminder, line 2
+OLD: He waits in the cellars of the tower.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#217  THE FORSWORN: foe slain (banner)
+OLD: ORSIK THE FORSWORN HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#218  THE FORSWORN: foe slain (where to go)
+OLD: Sergeant Bram waits by the town's gate
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#219  THE FORSWORN: thanks
+OLD: The oath's kept. My armorer owes you one.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#222  THE FORSWORN: afterwards, line 1
+OLD: The armorer reforged your piece. Fine
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#223  THE FORSWORN: afterwards, line 2
+OLD: work. Don't let the dead scratch it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#224  THE FORSWORN: quest page (open)
+OLD: Orsik: Watchtower Cellars, south of Gloomwood
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#225  THE FORSWORN: quest page (done)
+OLD: Orsik has fallen. Back to Sergeant Bram.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#226  THE QUARRY BOY: title
+OLD: THE QUARRY BOY
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#227  THE QUARRY BOY: giver
+OLD: Oda
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#228  THE QUARRY BOY: foe
+OLD: GRUL THE STONE-EATER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#229  THE QUARRY BOY: offer, line 1
+OLD: My boy cuts stone at the Broken Quarry,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#230  THE QUARRY BOY: offer, line 2
+OLD: south of the Highlands. He's not come home.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#231  THE QUARRY BOY: reminder, line 1
+OLD: Something they dug up eats the stone, and
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#232  THE QUARRY BOY: reminder, line 2
+OLD: the men. The Deep Pit, under the quarry.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#233  THE QUARRY BOY: foe slain (banner)
+OLD: GRUL THE STONE-EATER HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#234  THE QUARRY BOY: foe slain (where to go)
+OLD: Oda waits in Stormreach's square
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#235  THE QUARRY BOY: thanks
+OLD: My boy's home, and the quarry's quiet.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#236  THE QUARRY BOY: reward choice A
+OLD: His wages, saved: 1500 gold
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#237  THE QUARRY BOY: reward choice B
+OLD: My father's lesson: one skill point
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#238  THE QUARRY BOY: afterwards, line 1
+OLD: He's back to cutting stone. Fool boy.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#239  THE QUARRY BOY: afterwards, line 2
+OLD: I'd have kept him home. You can't, though.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#240  THE QUARRY BOY: quest page (open)
+OLD: Grul: the Deep Pit, south of the Highlands
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#241  THE QUARRY BOY: quest page (done)
+OLD: Grul has fallen. Back to Oda (the square).
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#242  THE DROWNED CHOIR: title
+OLD: THE DROWNED CHOIR
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#243  THE DROWNED CHOIR: giver
+OLD: Father Sallow
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#244  THE DROWNED CHOIR: foe
+OLD: THE CANTOR OF ROOTS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#245  THE DROWNED CHOIR: offer, line 1
+OLD: The Order kept a chapter in the Root Crypt.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#246  THE DROWNED CHOIR: offer, line 2
+OLD: They still sing down there. The dead listen.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#247  THE DROWNED CHOIR: reminder, line 1
+OLD: Their cantor leads them. The Root Crypt,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#248  THE DROWNED CHOIR: reminder, line 2
+OLD: off Blackwater Mire: its lowest level.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#249  THE DROWNED CHOIR: foe slain (banner)
+OLD: THE CANTOR OF ROOTS IS SILENT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#250  THE DROWNED CHOIR: foe slain (where to go)
+OLD: Father Sallow waits in the Chapel on Stilts
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#251  THE DROWNED CHOIR: thanks
+OLD: The singing's stopped. Take my thanks.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#252  THE DROWNED CHOIR: reward choice A
+OLD: A blessing: five stat points
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#253  THE DROWNED CHOIR: reward choice B
+OLD: The chapter's relic: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#254  THE DROWNED CHOIR: afterwards, line 1
+OLD: Quiet in the crypt, at last. Bring me what
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#255  THE DROWNED CHOIR: afterwards, line 2
+OLD: you find: I read it, for the usual price.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#256  THE DROWNED CHOIR: quest page (open)
+OLD: The Cantor: the Root Crypt's lowest level
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#257  THE DROWNED CHOIR: quest page (done)
+OLD: The Cantor is silent. Back to Father Sallow.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#258  THE STILT FEVER: title
+OLD: THE STILT FEVER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#259  THE STILT FEVER: giver
+OLD: Barnaby
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#260  THE STILT FEVER: foe
+OLD: MOTHER GRISTLE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#261  THE STILT FEVER: offer, line 1
+OLD: A fever's in the village. The Bower witch
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#262  THE STILT FEVER: offer, line 2
+OLD: brews it. Bring me her cure, or her heart.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#263  THE STILT FEVER: reminder, line 1
+OLD: Mother Gristle, in the Hollow Rot, under
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#264  THE STILT FEVER: reminder, line 2
+OLD: the Witch's Bower, north of the Mire.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#265  THE STILT FEVER: foe slain (banner)
+OLD: MOTHER GRISTLE HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#266  THE STILT FEVER: foe slain (where to go)
+OLD: Barnaby waits at the Leech and Lantern
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#267  THE STILT FEVER: thanks
+OLD: Her heart cures them. Her still made this:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#270  THE STILT FEVER: afterwards, line 1
+OLD: The fever's breaking. Half the village
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#271  THE STILT FEVER: afterwards, line 2
+OLD: drinks here now. The other half pays.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#272  THE STILT FEVER: quest page (open)
+OLD: Gristle: the Hollow Rot, under the Bower
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#273  THE STILT FEVER: quest page (done)
+OLD: Gristle has fallen. Back to Barnaby.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#274  THE LEECH-FISHER'S NET: title
+OLD: THE LEECH-FISHER'S NET
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#275  THE LEECH-FISHER'S NET: giver
+OLD: Old Kester
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#276  THE LEECH-FISHER'S NET: foe
+OLD: THE DROWNED HUNTSMAN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#277  THE LEECH-FISHER'S NET: offer, line 1
+OLD: My net came up with a hunter's horn, and it
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#278  THE LEECH-FISHER'S NET: offer, line 2
+OLD: blew. The Drowned Lodge, south of the road.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#279  THE LEECH-FISHER'S NET: reminder, line 1
+OLD: South off the Sunken Causeway, the Leech
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#280  THE LEECH-FISHER'S NET: reminder, line 2
+OLD: Pools: the lodge is under them.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#281  THE LEECH-FISHER'S NET: foe slain (banner)
+OLD: THE DROWNED HUNTSMAN HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#282  THE LEECH-FISHER'S NET: foe slain (where to go)
+OLD: Old Kester waits on the stilt-walk
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#283  THE LEECH-FISHER'S NET: thanks
+OLD: The horn's quiet. Here, for your trouble.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#284  THE LEECH-FISHER'S NET: reward choice A
+OLD: The huntsman's gear: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#285  THE LEECH-FISHER'S NET: reward choice B
+OLD: Old Kester's tricks: five stat points
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#286  THE LEECH-FISHER'S NET: afterwards, line 1
+OLD: Fish are biting again. Leeches too, but
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#287  THE LEECH-FISHER'S NET: afterwards, line 2
+OLD: you can't have one without the other.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#288  THE LEECH-FISHER'S NET: quest page (open)
+OLD: The Huntsman: the Drowned Lodge (the Pools)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#289  THE LEECH-FISHER'S NET: quest page (done)
+OLD: He has fallen. Back to Old Kester.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#290  THE WHITE WOLF: title
+OLD: THE WHITE WOLF
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#291  THE WHITE WOLF: giver
+OLD: Einar
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#292  THE WHITE WOLF: foe
+OLD: FENRA THE WHITE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#293  THE WHITE WOLF: offer, line 1
+OLD: A she-wolf white as the snow leads the pack.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#294  THE WHITE WOLF: offer, line 2
+OLD: She has my brother's scent. The Ice Caverns.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#295  THE WHITE WOLF: reminder, line 1
+OLD: Fenra the White. Under the Rimefields, the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#296  THE WHITE WOLF: reminder, line 2
+OLD: Ice Caverns' second level. Her den.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#297  THE WHITE WOLF: foe slain (banner)
+OLD: FENRA THE WHITE HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#298  THE WHITE WOLF: foe slain (where to go)
+OLD: Einar waits by Rimehold's gate
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#299  THE WHITE WOLF: thanks
+OLD: The pack's broken. Take what you like.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#300  THE WHITE WOLF: reward choice A
+OLD: My brother's savings: 4000 gold
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#301  THE WHITE WOLF: reward choice B
+OLD: Fenra's pelt, made up: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#302  THE WHITE WOLF: afterwards, line 1
+OLD: The wolves keep to the Glacier now.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#303  THE WHITE WOLF: afterwards, line 2
+OLD: Let them. It's theirs anyway.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#304  THE WHITE WOLF: quest page (open)
+OLD: Fenra: the Ice Caverns, level 2 (Rimefields)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#305  THE WHITE WOLF: quest page (done)
+OLD: Fenra has fallen. Back to Einar.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#306  THE FOUR WINDS: title
+OLD: THE FOUR WINDS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#307  THE FOUR WINDS: giver
+OLD: Halvard
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#308  THE FOUR WINDS: foe
+OLD: THE LAST SEER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#309  THE FOUR WINDS: offer, line 1
+OLD: The Seers read the winds, and the winds lied.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#310  THE FOUR WINDS: offer, line 2
+OLD: The last one won't die. Frostpine's barrow.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#311  THE FOUR WINDS: reminder, line 1
+OLD: The Seers' Barrow, in Frostpine Reach.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#312  THE FOUR WINDS: reminder, line 2
+OLD: Bring me back what the last Seer kept.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#313  THE FOUR WINDS: foe slain (banner)
+OLD: THE LAST SEER IS SILENT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#314  THE FOUR WINDS: foe slain (where to go)
+OLD: Halvard waits in his house
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#315  THE FOUR WINDS: thanks
+OLD: Its scroll. Read it, and the winds are yours:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#318  THE FOUR WINDS: afterwards, line 1
+OLD: The winds bend round you now. Fire, frost,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#319  THE FOUR WINDS: afterwards, line 2
+OLD: the storm, the rot: all of them, a little.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#320  THE FOUR WINDS: quest page (open)
+OLD: The Last Seer: the Seers' Barrow (Frostpine)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#321  THE FOUR WINDS: quest page (done)
+OLD: The Seer is silent. Back to Halvard.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#322  THE KILN-MOTHER: title
+OLD: THE KILN-MOTHER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#323  THE KILN-MOTHER: giver
+OLD: Hild
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#324  THE KILN-MOTHER: foe
+OLD: THE KILN-MOTHER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#325  THE KILN-MOTHER: offer, line 1
+OLD: Something nests in the Molten Cave and lays
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#326  THE KILN-MOTHER: offer, line 2
+OLD: its eggs in the lava. My sons went to see.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#327  THE KILN-MOTHER: reminder, line 1
+OLD: The Kiln-Mother, at the cave's bottom. Under
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#328  THE KILN-MOTHER: reminder, line 2
+OLD: the Cinder Flats, west of the gate.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#329  THE KILN-MOTHER: foe slain (banner)
+OLD: THE KILN-MOTHER HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#330  THE KILN-MOTHER: foe slain (where to go)
+OLD: Hild waits by the Iron Bell
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#331  THE KILN-MOTHER: thanks
+OLD: The nest's cold. Take what you will.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#332  THE KILN-MOTHER: reward choice A
+OLD: What my sons earned: 5000 gold
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#333  THE KILN-MOTHER: reward choice B
+OLD: Their mother's gift: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#334  THE KILN-MOTHER: afterwards, line 1
+OLD: My boys work the bellows again. Loud as
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#335  THE KILN-MOTHER: afterwards, line 2
+OLD: ever. I've never been so glad of noise.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#336  THE KILN-MOTHER: quest page (open)
+OLD: The Kiln-Mother: the Molten Cave, level 2
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#337  THE KILN-MOTHER: quest page (done)
+OLD: She has fallen. Back to Hild.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#338  THE SLAGBORN: title
+OLD: THE SLAGBORN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#339  THE SLAGBORN: giver
+OLD: Dagr
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#340  THE SLAGBORN: foe
+OLD: THE SLAGBORN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#341  THE SLAGBORN: offer, line 1
+OLD: The Smith pours his failures in the Slag Pits.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#342  THE SLAGBORN: offer, line 2
+OLD: One of them got up. It's still walking.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#343  THE SLAGBORN: reminder, line 1
+OLD: In the Burning Fields, the Slag Pits: what
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#344  THE SLAGBORN: reminder, line 2
+OLD: the Smith threw away, he made too well.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#345  THE SLAGBORN: foe slain (banner)
+OLD: THE SLAGBORN IS BROKEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#346  THE SLAGBORN: foe slain (where to go)
+OLD: Dagr waits at the forge's gate
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#347  THE SLAGBORN: thanks
+OLD: Broken at last. A smith's thanks:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#348  THE SLAGBORN: reward choice A
+OLD: A smith's lesson: one skill point
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#349  THE SLAGBORN: reward choice B
+OLD: A smith's eye: five stat points
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#350  THE SLAGBORN: afterwards, line 1
+OLD: The pits are quiet. I'd still not walk
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#351  THE SLAGBORN: afterwards, line 2
+OLD: past them at night. Nobody does.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#352  THE SLAGBORN: quest page (open)
+OLD: The Slagborn: the Slag Pits (Burning Fields)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#353  THE SLAGBORN: quest page (done)
+OLD: It is broken. Back to Dagr.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#354  THE DROWNED CAPTAIN: title
+OLD: THE DROWNED CAPTAIN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#355  THE DROWNED CAPTAIN: giver
+OLD: Corwin
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#356  THE DROWNED CAPTAIN: foe
+OLD: THE DROWNED CAPTAIN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#357  THE DROWNED CAPTAIN: offer, line 1
+OLD: My captain went down with the Gull, and now
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#358  THE DROWNED CAPTAIN: offer, line 2
+OLD: he's calling the crew from the Sea Caves.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#359  THE DROWNED CAPTAIN: reminder, line 1
+OLD: The Sea Caves, under the Shallows. Captain
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#360  THE DROWNED CAPTAIN: reminder, line 2
+OLD: Rusk is at the bottom. Mind the tide.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#361  THE DROWNED CAPTAIN: foe slain (banner)
+OLD: THE DROWNED CAPTAIN HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#362  THE DROWNED CAPTAIN: foe slain (where to go)
+OLD: Corwin waits on the quay
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#363  THE DROWNED CAPTAIN: thanks
+OLD: He'll stop calling now. For you:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#364  THE DROWNED CAPTAIN: reward choice A
+OLD: The Gull's last pay chest: 6000 gold
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#365  THE DROWNED CAPTAIN: reward choice B
+OLD: The captain's own: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#366  THE DROWNED CAPTAIN: afterwards, line 1
+OLD: I dreamed of him last night, and he was
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#367  THE DROWNED CAPTAIN: afterwards, line 2
+OLD: only angry about the rum. Good.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#368  THE DROWNED CAPTAIN: quest page (open)
+OLD: The Drowned Captain: the Sea Caves, level 2
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#369  THE DROWNED CAPTAIN: quest page (done)
+OLD: He has fallen. Back to Corwin.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#370  THE WRECK OF THE HERON: title
+OLD: THE WRECK OF THE HERON
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#371  THE WRECK OF THE HERON: giver
+OLD: Ysolde
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#372  THE WRECK OF THE HERON: foe
+OLD: THE BOSUN OF BONES
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#373  THE WRECK OF THE HERON: offer, line 1
+OLD: The Heron ran aground on the Wrecking Coast.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#374  THE WRECK OF THE HERON: offer, line 2
+OLD: Her bosun keeps the hold. I want her bell.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#375  THE WRECK OF THE HERON: reminder, line 1
+OLD: West of the Shallows, the Wrecking Coast:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#376  THE WRECK OF THE HERON: reminder, line 2
+OLD: the wreck's hold. The Bosun of Bones.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#377  THE WRECK OF THE HERON: foe slain (banner)
+OLD: THE BOSUN OF BONES HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#378  THE WRECK OF THE HERON: foe slain (where to go)
+OLD: Ysolde waits by the Tide Bell
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#379  THE WRECK OF THE HERON: thanks
+OLD: The Heron's bell, back. You've earned this:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#380  THE WRECK OF THE HERON: reward choice A
+OLD: The harbor's thanks: two skill points
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#381  THE WRECK OF THE HERON: reward choice B
+OLD: The Heron's strongbox: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#382  THE WRECK OF THE HERON: afterwards, line 1
+OLD: The Heron's bell hangs by the Tide Bell now.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#383  THE WRECK OF THE HERON: afterwards, line 2
+OLD: Two bells, and neither will ring. Yet.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#384  THE WRECK OF THE HERON: quest page (open)
+OLD: The Bosun: the Wreck of the Heron (the Coast)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#385  THE WRECK OF THE HERON: quest page (done)
+OLD: He has fallen. Back to Ysolde.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#386  THE WARDEN OF CHAINS: title
+OLD: THE WARDEN OF CHAINS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#387  THE WARDEN OF CHAINS: giver
+OLD: Marta
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#388  THE WARDEN OF CHAINS: foe
+OLD: THE WARDEN OF CHAINS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#389  THE WARDEN OF CHAINS: offer, line 1
+OLD: They chained my father in the Bleeding Mines,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#390  THE WARDEN OF CHAINS: offer, line 2
+OLD: after the Barrow. The Warden keeps him there.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#391  THE WARDEN OF CHAINS: reminder, line 1
+OLD: The Bleeding Mines, under the Ashen Strand.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#392  THE WARDEN OF CHAINS: reminder, line 2
+OLD: The Warden of Chains, at the bottom.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#393  THE WARDEN OF CHAINS: foe slain (banner)
+OLD: THE WARDEN OF CHAINS HAS FALLEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#394  THE WARDEN OF CHAINS: foe slain (where to go)
+OLD: Marta waits by the fire
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#395  THE WARDEN OF CHAINS: thanks
+OLD: Father's free, this time for good. Here:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#396  THE WARDEN OF CHAINS: reward choice A
+OLD: Ten stat points: what you've earned
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#397  THE WARDEN OF CHAINS: reward choice B
+OLD: Father's sword-arm: a rare piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#398  THE WARDEN OF CHAINS: afterwards, line 1
+OLD: He's gone where the bells can't reach him.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#399  THE WARDEN OF CHAINS: afterwards, line 2
+OLD: Sit by the fire, friend. It's still on me.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#400  THE WARDEN OF CHAINS: quest page (open)
+OLD: The Warden: the Bleeding Mines, level 2
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#401  THE WARDEN OF CHAINS: quest page (done)
+OLD: He has fallen. Back to Marta.
+NEW: 
+(note: about 46 characters at most)
+
+==================== NPC TALK ====================
+
+#src/main.c#567  ODA THE FARMER: name
+OLD: ODA THE FARMER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#568  ODA THE FARMER: talk 1, line 1
+OLD: Gideon trades, Brother Ansel reads runes,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#569  ODA THE FARMER: talk 1, line 2
+OLD: Marta pours. Their doors face the square.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#570  ODA THE FARMER: talk 2, line 1
+OLD: Nothing grows past the Graveyard wall.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#571  ODA THE FARMER: talk 2, line 2
+OLD: Nothing that stays dead, anyway.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#572  ODA THE FARMER: talk 3, line 1
+OLD: My cows wandered to the Barrow Downs.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#573  ODA THE FARMER: talk 3, line 2
+OLD: Only their bells came back.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#574  OLD WILMA: name
+OLD: OLD WILMA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#575  OLD WILMA: talk 1, line 1
+OLD: Brother Ansel can name a ring before you
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#576  OLD WILMA: talk 1, line 2
+OLD: know it's cursed. The Scriptorium, south.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#577  OLD WILMA: talk 2, line 1
+OLD: Marta at the Lantern lost her father twice:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#578  OLD WILMA: talk 2, line 2
+OLD: once to the fever, once to the Barrow.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#579  OLD WILMA: talk 3, line 1
+OLD: The Windshear Peak? North of the Highlands.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#580  OLD WILMA: talk 3, line 2
+OLD: Cold enough to keep a witch fresh.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#581  SERGEANT BRAM: name
+OLD: SERGEANT BRAM
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#582  SERGEANT BRAM: talk 1, line 1
+OLD: The gate's open. The Fields aren't safe.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#583  SERGEANT BRAM: talk 1, line 2
+OLD: Believe whichever you like.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#584  SERGEANT BRAM: talk 2, line 1
+OLD: The Captain hires out swords by the square.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#585  SERGEANT BRAM: talk 2, line 2
+OLD: Cheaper than a grave.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#586  SERGEANT BRAM: talk 3, line 1
+OLD: Wolves in the Den, worse in the Gloomwood,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#587  SERGEANT BRAM: talk 3, line 2
+OLD: worst of all under the Abbey.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#588  GIDEON THE MERCHANT: name
+OLD: GIDEON THE MERCHANT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#589  BROTHER ANSEL: name
+OLD: BROTHER ANSEL
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#590  MARTA THE INNKEEPER: name
+OLD: MARTA THE INNKEEPER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#591  MARTA THE INNKEEPER: talk 1, line 1
+OLD: Ale or stew, and both taste of smoke.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#592  MARTA THE INNKEEPER: talk 1, line 2
+OLD: Sit by the fire: it's the warm side.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#593  MARTA THE INNKEEPER: talk 2, line 1
+OLD: Hirelings drink here when the Captain pays.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#594  MARTA THE INNKEEPER: talk 2, line 2
+OLD: Which is never, so they drink here less.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#595  FINN THE BARD: name
+OLD: FINN THE BARD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#596  FINN THE BARD: talk 1, line 1
+OLD: A song of the Carrion Warden? It ends badly.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#597  FINN THE BARD: talk 1, line 2
+OLD: All the good ones do.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#598  FINN THE BARD: talk 2, line 1
+OLD: Marta pours the only honest ale this side
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#599  FINN THE BARD: talk 2, line 2
+OLD: of the mountains. Don't tell her I said so.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#600  FINN THE BARD: talk 3, line 1
+OLD: The Barrow Downs were farms, once. Now the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#601  FINN THE BARD: talk 3, line 2
+OLD: dead keep the fields and the living keep away.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#602  AMUN THE WATER-CARRIER: name
+OLD: AMUN THE WATER-CARRIER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#603  AMUN THE WATER-CARRIER: talk 1, line 1
+OLD: Water! Clean water, from the Post's well.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#604  AMUN THE WATER-CARRIER: talk 1, line 2
+OLD: The Oasis's is bitter now.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#605  AMUN THE WATER-CARRIER: talk 2, line 1
+OLD: A skin of water costs more than wine here.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#606  AMUN THE WATER-CARRIER: talk 2, line 2
+OLD: Ask Zahra. She sells both.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#607  NAILA: name
+OLD: NAILA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#608  NAILA: talk 1, line 1
+OLD: Zahra's bazaar, Old Nefer's house and the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#609  NAILA: talk 1, line 2
+OLD: cistern: the doors nearest the square.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#610  NAILA: talk 2, line 1
+OLD: The Salt Flats lie south of the Dunes,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#611  NAILA: talk 2, line 2
+OLD: white as bone and as friendly.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#612  NAILA: talk 3, line 1
+OLD: The Pharaoh had no name, so they gave him
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#613  NAILA: talk 3, line 2
+OLD: none. The priests are thorough here.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#614  OLD SEFU: name
+OLD: OLD SEFU
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#615  OLD SEFU: talk 1, line 1
+OLD: A coin for an old man? No? The sand takes
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#616  OLD SEFU: talk 1, line 2
+OLD: everything anyway.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#617  OLD SEFU: talk 2, line 1
+OLD: I walked the Vale of Kings once. The kings
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#618  OLD SEFU: talk 2, line 2
+OLD: were walking too.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#619  OLD SEFU: talk 3, line 1
+OLD: The well went bitter. Amun knows why,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#620  OLD SEFU: talk 3, line 2
+OLD: but nobody pays him to say.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#621  ZAHRA THE TRADER: name
+OLD: ZAHRA THE TRADER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#622  OLD NEFER: name
+OLD: OLD NEFER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#623  BROTHER IDRIS: name
+OLD: BROTHER IDRIS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#624  BROTHER IDRIS: talk 1, line 1
+OLD: Cool here, by the cistern: the only cool
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#625  BROTHER IDRIS: talk 1, line 2
+OLD: thing in all the Wastes.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#626  BROTHER IDRIS: talk 2, line 1
+OLD: I came for the Obelisks. I stay for the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#627  BROTHER IDRIS: talk 2, line 2
+OLD: shade.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#628  BROTHER IDRIS: talk 3, line 1
+OLD: Rest, friend. The sand will be just as hot
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#629  BROTHER IDRIS: talk 3, line 2
+OLD: tomorrow.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#630  OLD KESTER: name
+OLD: OLD KESTER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#631  OLD KESTER: talk 1, line 1
+OLD: Leeches for the fever, eels for the pot.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#632  OLD KESTER: talk 1, line 2
+OLD: The mire gives, if you don't mind what.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#633  OLD KESTER: talk 2, line 1
+OLD: Don't step off the boards. The mud knows
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#634  OLD KESTER: talk 2, line 2
+OLD: your name the second time.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#635  LADY VEYNE: name
+OLD: LADY VEYNE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#636  LADY VEYNE: talk 1, line 1
+OLD: I had a manor in the Greendelta. It's under
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#637  LADY VEYNE: talk 1, line 2
+OLD: the Heartwood now, and so is my husband.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#638  LADY VEYNE: talk 2, line 1
+OLD: Rowan trades, Father Sallow reads, Barnaby
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#639  LADY VEYNE: talk 2, line 2
+OLD: pours. Their doors face the bell.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#640  LADY VEYNE: talk 3, line 1
+OLD: They say the Bramble Mother was a healer.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#641  LADY VEYNE: talk 3, line 2
+OLD: She still is. That's the horror of it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#642  WARDEN TOMS: name
+OLD: WARDEN TOMS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#643  WARDEN TOMS: talk 1, line 1
+OLD: West is Blackwater Mire. North, the Bower:
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#644  WARDEN TOMS: talk 1, line 2
+OLD: witches. Keep to the old roads.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#645  WARDEN TOMS: talk 2, line 1
+OLD: The Sunken Causeway runs west to the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#646  WARDEN TOMS: talk 2, line 2
+OLD: Heartwood. Half of it's under water.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#647  WARDEN TOMS: talk 3, line 1
+OLD: Toads the size of oxen. I'd laugh, if one
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#648  WARDEN TOMS: talk 3, line 2
+OLD: hadn't eaten my brother.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#649  ROWAN THE TRADER: name
+OLD: ROWAN THE TRADER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#650  FATHER SALLOW: name
+OLD: FATHER SALLOW
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#651  BARNABY: name
+OLD: BARNABY
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#652  BARNABY: talk 1, line 1
+OLD: Swamp gin. Don't ask what's in it, and
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#653  BARNABY: talk 1, line 2
+OLD: don't drink it near a lamp.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#654  BARNABY: talk 2, line 1
+OLD: Nobody leaves the stilts after dark. Or
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#655  BARNABY: talk 2, line 2
+OLD: before it. Or much at all, really.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#656  EINAR THE HUNTER: name
+OLD: EINAR THE HUNTER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#657  EINAR THE HUNTER: talk 1, line 1
+OLD: Wolves don't come this close to the fires.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#658  EINAR THE HUNTER: talk 1, line 2
+OLD: These ones do. Something leads them.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#659  EINAR THE HUNTER: talk 2, line 1
+OLD: West is the Rimefields, then Frostpine,
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#660  EINAR THE HUNTER: talk 2, line 2
+OLD: then the Glacier. Then nothing, they say.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#661  THORKEL: name
+OLD: THORKEL
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#662  THORKEL: talk 1, line 1
+OLD: Sigrun trades, Halvard reads, Torvald pours.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#663  THORKEL: talk 1, line 2
+OLD: Their doors face the bell.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#664  THORKEL: talk 2, line 1
+OLD: The bell froze the night the Jarl woke.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#665  THORKEL: talk 2, line 2
+OLD: We left it. Nobody wants to hear it ring.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#666  THORKEL: talk 3, line 1
+OLD: The Jarl ruled from the ice before my
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#667  THORKEL: talk 3, line 2
+OLD: grandfather's grandfather. He's back on it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#668  SIGRUN THE TRADER: name
+OLD: SIGRUN THE TRADER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#669  HALVARD THE SEER: name
+OLD: HALVARD THE SEER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#670  TORVALD: name
+OLD: TORVALD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#671  TORVALD: talk 1, line 1
+OLD: Mead's hot, the fire's hotter. Sit as long
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#672  TORVALD: talk 1, line 2
+OLD: as you like. Pay as long as you sit.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#673  TORVALD: talk 2, line 1
+OLD: The Throne Hall's under the Glacier. My
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#674  TORVALD: talk 2, line 2
+OLD: father saw its door. He stopped talking after.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#675  TORVALD: talk 3, line 1
+OLD: Hunters come in with frost on their beards
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#676  TORVALD: talk 3, line 2
+OLD: and leave with mead in them. Fair trade.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#677  HILD: name
+OLD: HILD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#678  HILD: talk 1, line 1
+OLD: Every family here works a forge. Every one
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#679  HILD: talk 1, line 2
+OLD: of them lost someone to the Smith's.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#680  HILD: talk 2, line 1
+OLD: The Iron Bell was cast in that pit, right
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#681  HILD: talk 2, line 2
+OLD: there. The Smith's first. He's proud of it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#682  DAGR THE GATEWARD: name
+OLD: DAGR THE GATEWARD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#683  DAGR THE GATEWARD: talk 1, line 1
+OLD: West, the Cinder Flats; then the Burning
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#684  DAGR THE GATEWARD: talk 1, line 2
+OLD: Fields; then the Peak. Then the Forge of Ash.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#685  DAGR THE GATEWARD: talk 2, line 1
+OLD: Brann sells, Ulla reads, Gorm pours. Their
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#686  DAGR THE GATEWARD: talk 2, line 2
+OLD: doors face the bell.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#687  DAGR THE GATEWARD: talk 3, line 1
+OLD: The Smith made the dead their armor. Good
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#688  DAGR THE GATEWARD: talk 3, line 2
+OLD: work, too. That's the worst of it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#689  BRANN THE SMITH: name
+OLD: BRANN THE SMITH
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#690  ULLA THE ASSAYER: name
+OLD: ULLA THE ASSAYER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#691  GORM: name
+OLD: GORM
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#692  GORM: talk 1, line 1
+OLD: They call it the Quenching Tub because the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#693  GORM: talk 1, line 2
+OLD: smiths come here to cool off. And to drink.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#694  GORM: talk 2, line 1
+OLD: Ash in the ale? That's the house flavor.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#695  GORM: talk 2, line 2
+OLD: It's in everything here, friend.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#696  GORM: talk 3, line 1
+OLD: The Smith cast seven bells for the old king.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#697  GORM: talk 3, line 2
+OLD: Now he casts chains. Same fire.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#698  CORWIN THE SAILOR: name
+OLD: CORWIN THE SAILOR
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#699  CORWIN THE SAILOR: talk 1, line 1
+OLD: Half the harbor's under the sea since the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#700  CORWIN THE SAILOR: talk 1, line 2
+OLD: Bellringer came. The other half's waiting.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#701  CORWIN THE SAILOR: talk 2, line 1
+OLD: Ships don't come in any more. The ones that
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#702  CORWIN THE SAILOR: talk 2, line 2
+OLD: do, nobody's sailing them.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#703  YSOLDE OF THE WATCH: name
+OLD: YSOLDE OF THE WATCH
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#704  YSOLDE OF THE WATCH: talk 1, line 1
+OLD: West, the Shallows, the Wrecking Coast, the
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#705  YSOLDE OF THE WATCH: talk 1, line 2
+OLD: Salt Cliffs. The Cathedral's under the sea.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#706  YSOLDE OF THE WATCH: talk 2, line 1
+OLD: Marin sells, Osric reads, Bess pours. Their
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#707  YSOLDE OF THE WATCH: talk 2, line 2
+OLD: doors face the bell.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#708  YSOLDE OF THE WATCH: talk 3, line 1
+OLD: They say the Bellringer rang the Tide Bell
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#709  YSOLDE OF THE WATCH: talk 3, line 2
+OLD: once, and the sea came in to listen.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#710  MARIN THE CHANDLER: name
+OLD: MARIN THE CHANDLER
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#711  BROTHER OSRIC: name
+OLD: BROTHER OSRIC
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#712  BESS: name
+OLD: BESS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#713  BESS: talk 1, line 1
+OLD: Salt fish, salt pork, salt ale. You get used
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#714  BESS: talk 1, line 2
+OLD: to it. Or you get thirsty.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#715  BESS: talk 2, line 1
+OLD: My husband went out with the Gull. I keep
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#716  BESS: talk 2, line 2
+OLD: his chair. He'll want it, one way or another.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#717  BESS: talk 3, line 1
+OLD: The cathedral bells rang under the water last
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#718  BESS: talk 3, line 2
+OLD: night. Nobody's been in it for a hundred years.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#719  GIDEON THE MERCHANT: name
+OLD: GIDEON THE MERCHANT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#720  BROTHER ANSEL: name
+OLD: BROTHER ANSEL
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#721  MARTA: name
+OLD: MARTA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#722  MARTA: talk 1, line 1
+OLD: I brought the Lantern's last cask. Someone
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#723  MARTA: talk 1, line 2
+OLD: has to keep the living fed, even here.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#724  MARTA: talk 2, line 1
+OLD: Ansel says the rite runs backwards: six
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#725  MARTA: talk 2, line 2
+OLD: clappers rung at the gate, the seventh taken.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#726  FINN THE BARD: name
+OLD: FINN THE BARD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#727  FINN THE BARD: talk 1, line 1
+OLD: A song of the Pale King? Nobody's finished
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#728  FINN THE BARD: talk 1, line 2
+OLD: one. You might give it an ending.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#729  FINN THE BARD: talk 2, line 1
+OLD: West, the Pallid Waste; then the Gate of Bone;
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#730  FINN THE BARD: talk 2, line 2
+OLD: then his throne, four halls down.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#731  FINN THE BARD: talk 3, line 1
+OLD: The Strand's mines bleed. Don't ask me how.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#732  FINN THE BARD: talk 3, line 2
+OLD: Don't go and look, either. Marta's father...
+NEW: 
+(note: about 46 characters at most)
+
+==================== TRAVELER ====================
+
+#src/main.c#530  src/main.c:2121
+OLD: Back to Stormreach, then.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#531  src/main.c:2121
+OLD: The Pharaoh will wait. He is good at it.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#535  src/main.c:2124
+OLD: Back to Sunscar Post, then.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#536  src/main.c:2124
+OLD: The mud will remember your boots.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#540  src/main.c:2127
+OLD: Back to Mirewatch, then.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#541  src/main.c:2127
+OLD: Mind the thaw: it smells of the Rotmire.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#545  src/main.c:2130
+OLD: Back to Rimehold, then.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#546  src/main.c:2130
+OLD: Your boots will freeze. Mine always do.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#550  src/main.c:2133
+OLD: Back to Cinderforge, then.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#551  src/main.c:2133
+OLD: Dry your boots by the forges.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#554  src/main.c:2139
+OLD: Back to Drowned Harbor, then.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#555  src/main.c:2139
+OLD: The living still need ferrying.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#1067  src/main.c:4099
+OLD: THE END
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#1068  src/main.c:4099
+OLD: New Game+ is open: ask the Traveler
+NEW: 
+(note: about 46 characters at most)
+
+==================== MESSAGES ====================
+
+#src/main.c#423  act complete banner
+OLD: ACT I COMPLETE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#424  act complete banner
+OLD: The Storm Bell rings. The Traveler awaits
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#425  act complete banner
+OLD: ACT II COMPLETE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#426  act complete banner
+OLD: The Sand Bell rings in Sunscar Post
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#427  act complete banner
+OLD: ACT III COMPLETE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#428  act complete banner
+OLD: The Reed Bell rings over Mirewatch
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#429  act complete banner
+OLD: ACT IV COMPLETE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#430  act complete banner
+OLD: The ice splits: a way opens beyond the throne
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#431  act complete banner
+OLD: ACT V COMPLETE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#432  act complete banner
+OLD: The Iron Bell rings, and the ice answers
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#433  act complete banner
+OLD: ACT VI COMPLETE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#434  act complete banner
+OLD: The Tide Bell rings: the way to the gate opens
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#435  act complete banner
+OLD: THE PALE KING IS ENDED
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#436  act complete banner
+OLD: The Seven Bells ring together
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#437  act complete banner
+OLD: A GOLDEN RIFT OPENS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#438  act complete banner
+OLD: Something bright lies beyond it
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#439  src/main.c:1528 (floating text)
+OLD: EVADE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#440  src/main.c:1529 (floating text)
+OLD: BLOCK
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#441  src/main.c:1579 (floating text)
+OLD: ALREADY IN TOWN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#444  src/main.c:1678 (floating text)
+OLD: BATTLE CRY
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#445  src/main.c:1797 (floating text)
+OLD: NO SKILL CHOSEN
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#446  src/main.c:1799 (floating text)
+OLD: NEEDS A BOW
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#447  src/main.c:1799 (floating text)
+OLD: NEEDS A MELEE WEAPON
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#448  src/main.c:1801 (floating text)
+OLD: NOT ENOUGH STAMINA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#449  src/main.c:1813 (floating text)
+OLD: +3 STAT POINTS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#450  src/main.c:1816 (floating text)
+OLD: +10% ALL RESISTANCES
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#451  src/main.c:1819 (floating text)
+OLD: +1 SKILL POINT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#452  src/main.c:1822 (floating text)
+OLD: FULL STAMINA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#453  src/main.c:1824 (floating text)
+OLD: STAMINA
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#454  src/main.c:1829 (floating text)
+OLD: FULL LIFE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#477  src/main.c:1971
+OLD: WAYPOINT ACTIVATED
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#508  src/main.c:2072
+OLD: Nothing in your pack hides its name.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#509  src/main.c:2072
+OLD: Your pack holds no secrets, child.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#510  src/main.c:2075
+OLD: %d identified, freely given.
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/main.c#514  src/main.c:2079
+OLD: Ask again and I will read them.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#515  src/main.c:2090
+OLD: You cannot pay for even one.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#518  src/main.c:2104
+OLD: NEW GAME+%d
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/main.c#519  src/main.c:2104
+OLD: The dead are stronger now. So are you.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#520  src/main.c:2114
+OLD: Thank you for playing the Anaroch 64 demo!
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#521  src/main.c:2114
+OLD: The full game goes on east, to the Sunscar Wastes.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#525  src/main.c:2118
+OLD: The roads beyond are death for now.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#526  src/main.c:2118
+OLD: Silence what stirs under the Ruined Abbey first.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#552  src/main.c:2137
+OLD: The bells are rung. Begin again, stronger?
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#553  src/main.c:2137
+OLD: Ask me again to begin New Game+.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#556  src/main.c:2201
+OLD: LOCKED
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#557  src/main.c:2201
+OLD: A key would open it
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#558  src/main.c:2228 (floating text)
+OLD: EMPTY SLOT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#559  src/main.c:2392 (floating text)
+OLD: BAG FULL
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#560  src/main.c:2397 (floating text)
+OLD: +1 STAT POINT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#561  src/main.c:2401 (floating text)
+OLD: BAG FULL
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#562  src/main.c:2474
+OLD: THE GILDLING GOT AWAY
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#563  src/main.c:2474
+OLD: Its gold with it
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#564  src/main.c:2605 (floating text)
+OLD: EVADE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#565  src/main.c:2606 (floating text)
+OLD: BLOCK
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#740  src/main.c:2916
+OLD: The Captain will give you a man, free.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#741  src/main.c:2916
+OLD: Ask him when you want a sword at your side.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#742  src/main.c:2917
+OLD: Bring me what you find, child.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#743  src/main.c:2917
+OLD: I will read it for nothing.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#744  src/main.c:2918
+OLD: 3000 GOLD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#745  src/main.c:2918
+OLD: Zahra counts it out twice
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#746  src/main.c:2919
+OLD: 2000 GOLD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#747  src/main.c:2919
+OLD: Amun pays in water-coin
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#748  src/main.c:2920
+OLD: Bring me a plain piece: white, no magic.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#749  src/main.c:2920
+OLD: My armorer will make it rare. Once.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#750  src/main.c:2921
+OLD: TEN STAT POINTS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#751  src/main.c:2921
+OLD: Spend them on the character page
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#752  src/main.c:2922
+OLD: 5000 GOLD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#753  src/main.c:2922
+OLD: Hild counts it out in iron coin
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#754  src/main.c:2923
+OLD: ONE SKILL POINT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#755  src/main.c:2923
+OLD: Spend it on the skill page
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#756  src/main.c:2924
+OLD: FIVE STAT POINTS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#757  src/main.c:2924
+OLD: Spend them on the character page
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#758  src/main.c:2925
+OLD: 6000 GOLD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#759  src/main.c:2925
+OLD: The Gull's chest, salt and all
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#760  src/main.c:2926
+OLD: TWO SKILL POINTS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#761  src/main.c:2926
+OLD: Spend them on the skill page
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#762  src/main.c:2927
+OLD: 4000 GOLD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#763  src/main.c:2927
+OLD: Einar's brother saved it, coin by coin
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#764  src/main.c:2928
+OLD: SCROLL OF THE FOUR WINDS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#765  src/main.c:2928
+OLD: +10% to all resistances, for good (read it)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#766  src/main.c:2929
+OLD: ELIXIR OF THE MIRE
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#767  src/main.c:2929
+OLD: Three stat points for any stat (drink it)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#768  src/main.c:2930
+OLD: ONE SKILL POINT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#769  src/main.c:2930
+OLD: Spend it on the skill page
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#770  src/main.c:2931
+OLD: 1500 GOLD
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#771  src/main.c:2931
+OLD: Oda counts it out in copper
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#772  src/main.c:2932
+OLD: FIVE STAT POINTS
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#773  src/main.c:2932
+OLD: Spend them on the character page
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#774  src/main.c:2938
+OLD: A GIFT
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#775  src/main.c:2956
+OLD: Bring me a plain piece: white, no magic.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#776  src/main.c:2956
+OLD: Put the one you want first in your pack.
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#778  src/main.c:2959
+OLD: (The first plain piece in your pack.)
+NEW: 
+(note: about 46 characters at most)
+
+#src/main.c#779  src/main.c:2962
+OLD: REFORGED
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#7  src/menu.c:43
+OLD: choose a piece to identify
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#8  src/menu.c:103
+OLD: choose an unidentified piece
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#9  src/menu.c:147
+OLD: not enough gold (%d)
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#10  src/menu.c:149
+OLD: no room in the bag
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#11  src/menu.c:152
+OLD: bought for %d gold
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#12  src/menu.c:155
+OLD: take it to the bag to sell it
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#13  src/menu.c:159
+OLD: A again: sell for %d gold
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#14  src/menu.c:164
+OLD: sold for %d gold
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#15  src/menu.c:174
+OLD: no room: more than one piece there
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#16  src/menu.c:177
+OLD: no room
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#17  src/menu.c:182
+OLD: it is not worn there
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#18  src/menu.c:183
+OLD: needs level %d
+NEW: 
+(note: keep %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#19  src/menu.c:190
+OLD: only potions and scrolls go on the belt
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#20  src/menu.c:203
+OLD: not identified
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#21  src/menu.c:205
+OLD: no room to put it back
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#22  src/menu.c:240
+OLD: %s rank %d
+NEW: 
+(note: keep %s %d (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#23  src/menu.c:244
+OLD: a passive: always at work
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#24  src/menu.c:245
+OLD: %s on the skill button
+NEW: 
+(note: keep %s (numbers and words the game puts in); about 46 characters at most)
+
+#src/menu.c#25  src/menu.c:246
+OLD: learn it first
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#26  src/menu.c:252
+OLD: no stat points: gain a level
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#27  src/menu.c:271
+OLD: choose a piece to identify
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#28  src/menu.c:273
+OLD: level too low
+NEW: 
+(note: about 46 characters at most)
+
+#src/menu.c#29  src/menu.c:273
+OLD: no room for what is worn
+NEW: 
+(note: about 46 characters at most)
+
+==================== HIRELINGS AND TRADERS ====================
+
+#src/main.c#733  captainNames
+OLD: CAPTAIN OF THE GUARD
+NEW: 
+
+#src/main.c#734  captainNames
+OLD: TARIQ OF THE SPEARS
+NEW: 
+
+#src/main.c#735  captainNames
+OLD: BOSUN HADLEY
+NEW: 
+
+#src/main.c#736  captainNames
+OLD: VALDIS THE WAR-SAGE
+NEW: 
+
+#src/main.c#737  captainNames
+OLD: CHIEFTAIN ORM
+NEW: 
+
+#src/main.c#738  captainNames
+OLD: HARBORMASTER QUILL
+NEW: 
+
+#src/main.c#739  captainNames
+OLD: CAPTAIN OF THE GUARD
+NEW: 
+
+#src/main.c#788  mercClasses
+OLD: Guard
+NEW: 
+
+#src/main.c#790  mercClasses
+OLD: Cleave
+NEW: 
+
+#src/main.c#791  mercClasses
+OLD: Bash
+NEW: 
+
+#src/main.c#792  mercClasses
+OLD: Shield Wall
+NEW: 
+
+#src/main.c#793  mercClasses
+OLD: Rally
+NEW: 
+
+#src/main.c#794  mercClasses
+OLD: strikes all before him
+NEW: 
+
+#src/main.c#795  mercClasses
+OLD: may stun what he hits
+NEW: 
+
+#src/main.c#796  mercClasses
+OLD: takes a quarter less harm
+NEW: 
+
+#src/main.c#797  mercClasses
+OLD: heals you both now and then
+NEW: 
+
+#src/main.c#798  mercClasses
+OLD: Spearman
+NEW: 
+
+#src/main.c#800  mercClasses
+OLD: Might
+NEW: 
+
+#src/main.c#801  mercClasses
+OLD: Defiance
+NEW: 
+
+#src/main.c#802  mercClasses
+OLD: Thorns
+NEW: 
+
+#src/main.c#803  mercClasses
+OLD: Blight
+NEW: 
+
+#src/main.c#804  mercClasses
+OLD: aura: you both strike harder
+NEW: 
+
+#src/main.c#805  mercClasses
+OLD: aura: you both are harder to hurt
+NEW: 
+
+#src/main.c#806  mercClasses
+OLD: aura: who strikes you is hurt back
+NEW: 
+
+#src/main.c#807  mercClasses
+OLD: aura: foes near him slowed, poisoned
+NEW: 
+
+#src/main.c#808  mercClasses
+OLD: Jab
+NEW: 
+
+#src/main.c#809  mercClasses
+OLD: Impale
+NEW: 
+
+#src/main.c#810  mercClasses
+OLD: Charge
+NEW: 
+
+#src/main.c#811  mercClasses
+OLD: Fend
+NEW: 
+
+#src/main.c#812  mercClasses
+OLD: quick thrusts after his blow
+NEW: 
+
+#src/main.c#813  mercClasses
+OLD: now and then a deep thrust
+NEW: 
+
+#src/main.c#814  mercClasses
+OLD: rushes at foes from afar
+NEW: 
+
+#src/main.c#815  mercClasses
+OLD: strikes all before him
+NEW: 
+
+#src/main.c#816  mercClasses
+OLD: Crossbowman
+NEW: 
+
+#src/main.c#818  mercClasses
+OLD: Piercing Bolt
+NEW: 
+
+#src/main.c#819  mercClasses
+OLD: Fire Bolts
+NEW: 
+
+#src/main.c#820  mercClasses
+OLD: Volley
+NEW: 
+
+#src/main.c#821  mercClasses
+OLD: Hunter's Mark
+NEW: 
+
+#src/main.c#822  mercClasses
+OLD: a bolt through them all
+NEW: 
+
+#src/main.c#823  mercClasses
+OLD: bolts that burn
+NEW: 
+
+#src/main.c#824  mercClasses
+OLD: a spread of bolts
+NEW: 
+
+#src/main.c#825  mercClasses
+OLD: his mark: they take more harm
+NEW: 
+
+#src/main.c#826  mercClasses
+OLD: Battle Mage
+NEW: 
+
+#src/main.c#828  mercClasses
+OLD: Frost Lance
+NEW: 
+
+#src/main.c#829  mercClasses
+OLD: Ice Armor
+NEW: 
+
+#src/main.c#830  mercClasses
+OLD: Lightning
+NEW: 
+
+#src/main.c#831  mercClasses
+OLD: Mana Shield
+NEW: 
+
+#src/main.c#832  mercClasses
+OLD: a lance of ice that chills
+NEW: 
+
+#src/main.c#833  mercClasses
+OLD: armor of ice on you
+NEW: 
+
+#src/main.c#834  mercClasses
+OLD: lightning from his hands
+NEW: 
+
+#src/main.c#835  mercClasses
+OLD: his harm taken from his strength
+NEW: 
+
+#src/main.c#836  mercClasses
+OLD: Barbarian
+NEW: 
+
+#src/main.c#838  mercClasses
+OLD: Leap
+NEW: 
+
+#src/main.c#839  mercClasses
+OLD: War Cry
+NEW: 
+
+#src/main.c#840  mercClasses
+OLD: Frenzy
+NEW: 
+
+#src/main.c#841  mercClasses
+OLD: Berserk
+NEW: 
+
+#src/main.c#842  mercClasses
+OLD: leaps onto the foe
+NEW: 
+
+#src/main.c#843  mercClasses
+OLD: a cry that stuns them
+NEW: 
+
+#src/main.c#844  mercClasses
+OLD: faster with every blow
+NEW: 
+
+#src/main.c#845  mercClasses
+OLD: great harm, less care
+NEW: 
+
+#src/main.c#846  mercClasses
+OLD: Harpooner
+NEW: 
+
+#src/main.c#848  mercClasses
+OLD: Harpoon
+NEW: 
+
+#src/main.c#849  mercClasses
+OLD: Net
+NEW: 
+
+#src/main.c#850  mercClasses
+OLD: Riptide
+NEW: 
+
+#src/main.c#851  mercClasses
+OLD: Sea Legs
+NEW: 
+
+#src/main.c#852  mercClasses
+OLD: drags the foe to him
+NEW: 
+
+#src/main.c#853  mercClasses
+OLD: a net that slows them
+NEW: 
+
+#src/main.c#854  mercClasses
+OLD: a wave round where it lands
+NEW: 
+
+#src/main.c#855  mercClasses
+OLD: takes a fifth less harm
+NEW: 
+
+#src/main.c#856  mercClasses
+OLD: Paladin
+NEW: 
+
+#src/main.c#858  mercClasses
+OLD: Holy Fire
+NEW: 
+
+#src/main.c#859  mercClasses
+OLD: Prayer
+NEW: 
+
+#src/main.c#860  mercClasses
+OLD: Smite
+NEW: 
+
+#src/main.c#861  mercClasses
+OLD: Holy Shield
+NEW: 
+
+#src/main.c#862  mercClasses
+OLD: foes near him burn
+NEW: 
+
+#src/main.c#863  mercClasses
+OLD: heals you now and then
+NEW: 
+
+#src/main.c#864  mercClasses
+OLD: may stun what he hits
+NEW: 
+
+#src/main.c#865  mercClasses
+OLD: you both take less harm
+NEW: 
+
+#src/main.c#866  mercNames
+OLD: Alwin
+NEW: 
+
+#src/main.c#867  mercNames
+OLD: Bertram
+NEW: 
+
+#src/main.c#868  mercNames
+OLD: Cedric
+NEW: 
+
+#src/main.c#869  mercNames
+OLD: Doran
+NEW: 
+
+#src/main.c#870  mercNames
+OLD: Edwin
+NEW: 
+
+#src/main.c#871  mercNames
+OLD: Garrick
+NEW: 
+
+#src/main.c#872  mercNames
+OLD: Hugh
+NEW: 
+
+#src/main.c#873  mercNames
+OLD: Osric
+NEW: 
+
+#src/main.c#874  mercNames
+OLD: Roland
+NEW: 
+
+#src/main.c#875  mercNames
+OLD: Wulfric
+NEW: 
+
+#src/main.c#876  mercNames
+OLD: Brann
+NEW: 
+
+#src/main.c#877  mercNames
+OLD: Godwin
+NEW: 
+
+#src/main.c#878  mercNames
+OLD: Leofric
+NEW: 
+
+#src/main.c#879  mercNames
+OLD: Merek
+NEW: 
+
+#src/main.c#880  mercNames
+OLD: Tobin
+NEW: 
+
+#src/main.c#881  mercNames
+OLD: Ulric
+NEW: 
+
+#src/main.c#900  merchantNames
+OLD: GIDEON THE MERCHANT
+NEW: 
+
+#src/main.c#901  merchantNames
+OLD: ZAHRA THE TRADER
+NEW: 
+
+#src/main.c#902  merchantNames
+OLD: ROWAN THE TRADER
+NEW: 
+
+#src/main.c#903  merchantNames
+OLD: SIGRUN THE TRADER
+NEW: 
+
+#src/main.c#904  merchantNames
+OLD: BRANN THE SMITH
+NEW: 
+
+#src/main.c#905  merchantNames
+OLD: MARIN THE CHANDLER
+NEW: 
+
+#src/main.c#906  merchantNames
+OLD: GIDEON THE MERCHANT
+NEW: 
+
+#src/main.c#907  merchantNames
+OLD: Not enough gold (%d)
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#908  merchantNames
+OLD: Back on his feet
+NEW: 
+
+#src/main.c#909  merchantNames
+OLD: A new sword at your side
+NEW: 
+
+#src/main.c#910  merchantNames
+OLD: THE CAPTAIN OF THE GUARD
+NEW: 
+
+#src/main.c#911  merchantNames
+OLD: Revive %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#912  merchantNames
+OLD: %d gold
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#915  merchantNames
+OLD: Lv %d  Life %d  Str %d  Def %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#916  merchantNames
+OLD: FREE
+NEW: 
+
+#src/main.c#922  merchantNames
+OLD: A hire (he replaces %s)    B back
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#923  merchantNames
+OLD: A hire    B back
+NEW: 
+
+#src/main.c#924  merchantNames
+OLD: YOUR MERCENARY FELL
+NEW: 
+
+==================== SKILLS ====================
+
+#src/skills.c#3  skill name
+OLD: Bash
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#4  skill description
+OLD: A heavy blow that stuns what it hits
+NEW: 
+
+#src/skills.c#5  skill name
+OLD: Cleave
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#6  skill description
+OLD: A wide swing that cuts all in front
+NEW: 
+
+#src/skills.c#7  skill name
+OLD: Battle Cry
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#8  skill description
+OLD: A shout: more damage and speed for a while
+NEW: 
+
+#src/skills.c#9  skill name
+OLD: Whirlwind
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#10  skill description
+OLD: Spin, striking all around four times
+NEW: 
+
+#src/skills.c#11  skill name
+OLD: Shockwave
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#12  skill description
+OLD: Slam the ground: a wave runs ahead
+NEW: 
+
+#src/skills.c#13  skill name
+OLD: Leap Slam
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#14  skill description
+OLD: Leap onto the foe and crash down
+NEW: 
+
+#src/skills.c#15  skill name
+OLD: Multishot
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#16  skill description
+OLD: Five arrows in a fan
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#17  skill name
+OLD: Power Shot
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#18  skill description
+OLD: A heavy arrow that goes through
+NEW: 
+
+#src/skills.c#19  skill name
+OLD: Arrow Volley
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#20  skill description
+OLD: Nine arrows over a wide arc
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#21  skill name
+OLD: Fire Arrow
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#22  skill description
+OLD: An arrow aflame that bursts on hitting
+NEW: 
+
+#src/skills.c#23  skill name
+OLD: Strafe
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#24  skill description
+OLD: An arrow at each foe near, up to six
+NEW: 
+
+#src/skills.c#25  skill name
+OLD: Explosive Arrow
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#26  skill description
+OLD: An arrow that explodes among them
+NEW: 
+
+#src/skills.c#27  skill name
+OLD: Fire Bolt
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#28  skill description
+OLD: A bolt of fire
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#29  skill name
+OLD: Frost Nova
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#30  skill description
+OLD: A ring of frost: hurts and slows
+NEW: 
+
+#src/skills.c#31  skill name
+OLD: Second Wind
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#32  skill description
+OLD: Heals over a few seconds
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#33  skill name
+OLD: Fireball
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#34  skill description
+OLD: A ball of fire that bursts
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#35  skill name
+OLD: Chain Lightning
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#36  skill description
+OLD: Lightning that leaps from foe to foe
+NEW: 
+
+#src/skills.c#37  skill name
+OLD: Teleport
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#38  skill description
+OLD: Vanish and appear further ahead
+NEW: 
+
+#src/skills.c#39  skill name
+OLD: Weapon Mastery
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#40  skill description
+OLD: More damage with melee weapons
+NEW: 
+
+#src/skills.c#41  skill name
+OLD: Iron Skin
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#42  skill description
+OLD: More defense
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#43  skill name
+OLD: Bloodlust
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#44  skill description
+OLD: Blows return some of their damage as life
+NEW: 
+
+#src/skills.c#45  skill name
+OLD: Berserker
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#46  skill description
+OLD: Faster melee attacks
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#47  skill name
+OLD: Undying
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#48  skill description
+OLD: More life
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#49  skill name
+OLD: Ground Stomp
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#50  skill description
+OLD: Stamp: all around are hurt and stunned
+NEW: 
+
+#src/skills.c#51  skill name
+OLD: Bow Mastery
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#52  skill description
+OLD: More damage with bows
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#53  skill name
+OLD: Eagle Eye
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#54  skill description
+OLD: More critical strikes
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#55  skill name
+OLD: Evasion
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#56  skill description
+OLD: Blows miss you more often
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#57  skill name
+OLD: Quickdraw
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#58  skill description
+OLD: Faster with a bow
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#59  skill name
+OLD: Fleet Foot
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#60  skill description
+OLD: Faster on your feet
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#61  skill name
+OLD: Ice Arrow
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#62  skill description
+OLD: An arrow of ice: goes through and chills
+NEW: 
+
+#src/skills.c#63  skill name
+OLD: Arcane Mind
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#64  skill description
+OLD: More damage with spells
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#65  skill name
+OLD: Deep Breath
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#66  skill description
+OLD: Stamina comes back faster
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#67  skill name
+OLD: Warding
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#68  skill description
+OLD: Blocks more blows
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#69  skill name
+OLD: Inner Fire
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#70  skill description
+OLD: Every blow burns a little more
+NEW: 
+
+#src/skills.c#71  skill name
+OLD: Regeneration
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#72  skill description
+OLD: Life comes back by itself
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#73  skill name
+OLD: Meteor
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#74  skill description
+OLD: A burning stone falls on the foe
+NEW: 
+
+#src/skills.c#75  skill description
+OLD: highest rank
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#76  skill description
+OLD: no skill points: gain a level
+NEW: 
+
+#src/skills.c#77  skill description
+OLD: level too low
+NEW: 
+(note: short: it shares the line)
+
+#src/skills.c#78  skill description
+OLD: learn the skill above first
+NEW: 
+(note: short: it shares the line)
+
+==================== EQUIPMENT ====================
+
+#src/items_data.h#1  material (tier) name
+OLD: Wooden
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#2  material (tier) name
+OLD: Copper
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#3  material (tier) name
+OLD: Bronze
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#4  material (tier) name
+OLD: Iron
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#5  material (tier) name
+OLD: Steel
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#6  material (tier) name
+OLD: Mithril
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#7  material (tier) name
+OLD: Adamant
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#8  material (tier) name
+OLD: Runite
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#9  weapon kind
+OLD: Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#10  weapon kind
+OLD: Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#11  weapon kind
+OLD: Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#12  weapon kind
+OLD: Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#13  weapon kind
+OLD: Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#14  weapon kind
+OLD: Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#15  weapon kind
+OLD: Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#16  weapon kind
+OLD: Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#17  weapon kind
+OLD: Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#18  base item name
+OLD: Wooden Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#19  base item name
+OLD: Wooden Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#20  base item name
+OLD: Wooden Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#21  base item name
+OLD: Wooden Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#22  base item name
+OLD: Wooden Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#23  base item name
+OLD: Wooden Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#24  base item name
+OLD: Wooden Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#25  base item name
+OLD: Wooden Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#26  base item name
+OLD: Wooden Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#27  base item name
+OLD: Wooden Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#28  base item name
+OLD: Wooden Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#29  base item name
+OLD: Wooden Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#30  base item name
+OLD: Wooden Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#31  base item name
+OLD: Wooden Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#32  base item name
+OLD: Wooden Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#33  base item name
+OLD: Copper Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#34  base item name
+OLD: Copper Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#35  base item name
+OLD: Copper Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#36  base item name
+OLD: Copper Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#37  base item name
+OLD: Copper Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#38  base item name
+OLD: Copper Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#39  base item name
+OLD: Copper Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#40  base item name
+OLD: Copper Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#41  base item name
+OLD: Copper Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#42  base item name
+OLD: Copper Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#43  base item name
+OLD: Copper Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#44  base item name
+OLD: Copper Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#45  base item name
+OLD: Copper Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#46  base item name
+OLD: Copper Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#47  base item name
+OLD: Copper Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#48  base item name
+OLD: Bronze Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#49  base item name
+OLD: Bronze Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#50  base item name
+OLD: Bronze Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#51  base item name
+OLD: Bronze Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#52  base item name
+OLD: Bronze Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#53  base item name
+OLD: Bronze Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#54  base item name
+OLD: Bronze Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#55  base item name
+OLD: Bronze Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#56  base item name
+OLD: Bronze Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#57  base item name
+OLD: Bronze Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#58  base item name
+OLD: Bronze Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#59  base item name
+OLD: Bronze Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#60  base item name
+OLD: Bronze Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#61  base item name
+OLD: Bronze Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#62  base item name
+OLD: Bronze Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#63  base item name
+OLD: Iron Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#64  base item name
+OLD: Iron Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#65  base item name
+OLD: Iron Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#66  base item name
+OLD: Iron Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#67  base item name
+OLD: Iron Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#68  base item name
+OLD: Iron Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#69  base item name
+OLD: Iron Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#70  base item name
+OLD: Iron Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#71  base item name
+OLD: Iron Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#72  base item name
+OLD: Iron Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#73  base item name
+OLD: Iron Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#74  base item name
+OLD: Iron Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#75  base item name
+OLD: Iron Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#76  base item name
+OLD: Iron Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#77  base item name
+OLD: Iron Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#78  base item name
+OLD: Steel Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#79  base item name
+OLD: Steel Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#80  base item name
+OLD: Steel Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#81  base item name
+OLD: Steel Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#82  base item name
+OLD: Steel Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#83  base item name
+OLD: Steel Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#84  base item name
+OLD: Steel Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#85  base item name
+OLD: Steel Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#86  base item name
+OLD: Steel Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#87  base item name
+OLD: Steel Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#88  base item name
+OLD: Steel Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#89  base item name
+OLD: Steel Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#90  base item name
+OLD: Steel Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#91  base item name
+OLD: Steel Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#92  base item name
+OLD: Steel Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#93  base item name
+OLD: Mithril Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#94  base item name
+OLD: Mithril Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#95  base item name
+OLD: Mithril Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#96  base item name
+OLD: Mithril Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#97  base item name
+OLD: Mithril Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#98  base item name
+OLD: Mithril Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#99  base item name
+OLD: Mithril Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#100  base item name
+OLD: Mithril Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#101  base item name
+OLD: Mithril Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#102  base item name
+OLD: Mithril Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#103  base item name
+OLD: Mithril Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#104  base item name
+OLD: Mithril Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#105  base item name
+OLD: Mithril Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#106  base item name
+OLD: Mithril Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#107  base item name
+OLD: Mithril Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#108  base item name
+OLD: Adamant Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#109  base item name
+OLD: Adamant Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#110  base item name
+OLD: Adamant Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#111  base item name
+OLD: Adamant Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#112  base item name
+OLD: Adamant Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#113  base item name
+OLD: Adamant Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#114  base item name
+OLD: Adamant Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#115  base item name
+OLD: Adamant Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#116  base item name
+OLD: Adamant Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#117  base item name
+OLD: Adamant Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#118  base item name
+OLD: Adamant Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#119  base item name
+OLD: Adamant Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#120  base item name
+OLD: Adamant Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#121  base item name
+OLD: Adamant Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#122  base item name
+OLD: Adamant Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#123  base item name
+OLD: Runite Dagger
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#124  base item name
+OLD: Runite Sword
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#125  base item name
+OLD: Runite Axe
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#126  base item name
+OLD: Runite Mace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#127  base item name
+OLD: Runite Flail
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#128  base item name
+OLD: Runite Hammer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#129  base item name
+OLD: Runite Spear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#130  base item name
+OLD: Runite Whip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#131  base item name
+OLD: Runite Bow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#132  base item name
+OLD: Runite Helm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#133  base item name
+OLD: Runite Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#134  base item name
+OLD: Runite Greaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#135  base item name
+OLD: Runite Shield
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#136  base item name
+OLD: Runite Ring
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#137  base item name
+OLD: Runite Amulet
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#138  magic property name (prefix / suffix, by tier)
+OLD: Jagged
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#139  magic property name (prefix / suffix, by tier)
+OLD: Brutal
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#140  magic property name (prefix / suffix, by tier)
+OLD: Merciless
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#141  magic property name (prefix / suffix, by tier)
+OLD: Burning
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#142  magic property name (prefix / suffix, by tier)
+OLD: Flaming
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#143  magic property name (prefix / suffix, by tier)
+OLD: Blazing
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#144  magic property name (prefix / suffix, by tier)
+OLD: Chilling
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#145  magic property name (prefix / suffix, by tier)
+OLD: Frosty
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#146  magic property name (prefix / suffix, by tier)
+OLD: Glacial
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#147  magic property name (prefix / suffix, by tier)
+OLD: Shocking
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#148  magic property name (prefix / suffix, by tier)
+OLD: Charged
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#149  magic property name (prefix / suffix, by tier)
+OLD: Thundering
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#150  magic property name (prefix / suffix, by tier)
+OLD: Venomous
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#151  magic property name (prefix / suffix, by tier)
+OLD: Toxic
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#152  magic property name (prefix / suffix, by tier)
+OLD: Plagued
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#153  magic property name (prefix / suffix, by tier)
+OLD: Keen
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#154  magic property name (prefix / suffix, by tier)
+OLD: Deadly
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#155  magic property name (prefix / suffix, by tier)
+OLD: Lethal
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#156  magic property name (prefix / suffix, by tier)
+OLD: of Haste
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#157  magic property name (prefix / suffix, by tier)
+OLD: of Speed
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#158  magic property name (prefix / suffix, by tier)
+OLD: of Alacrity
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#159  magic property name (prefix / suffix, by tier)
+OLD: of Edges
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#160  magic property name (prefix / suffix, by tier)
+OLD: of the Assassin
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#161  magic property name (prefix / suffix, by tier)
+OLD: of Slaughter
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#162  magic property name (prefix / suffix, by tier)
+OLD: of Leeching
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#163  magic property name (prefix / suffix, by tier)
+OLD: of Vampirism
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#164  magic property name (prefix / suffix, by tier)
+OLD: of the Bloodthirst
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#165  magic property name (prefix / suffix, by tier)
+OLD: of Culling
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#166  magic property name (prefix / suffix, by tier)
+OLD: of Reaping
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#167  magic property name (prefix / suffix, by tier)
+OLD: of the Executioner
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#168  magic property name (prefix / suffix, by tier)
+OLD: of Force
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#169  magic property name (prefix / suffix, by tier)
+OLD: of the Ram
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#170  magic property name (prefix / suffix, by tier)
+OLD: of the Titan
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#171  magic property name (prefix / suffix, by tier)
+OLD: of the Priest
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#172  magic property name (prefix / suffix, by tier)
+OLD: of Gravebane
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#173  magic property name (prefix / suffix, by tier)
+OLD: of Undead Slaying
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#174  magic property name (prefix / suffix, by tier)
+OLD: Sturdy
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#175  magic property name (prefix / suffix, by tier)
+OLD: Reinforced
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#176  magic property name (prefix / suffix, by tier)
+OLD: Impregnable
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#177  magic property name (prefix / suffix, by tier)
+OLD: Hardy
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#178  magic property name (prefix / suffix, by tier)
+OLD: Robust
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#179  magic property name (prefix / suffix, by tier)
+OLD: Mighty
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#180  magic property name (prefix / suffix, by tier)
+OLD: Vital
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#181  magic property name (prefix / suffix, by tier)
+OLD: Lively
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#182  magic property name (prefix / suffix, by tier)
+OLD: Titanic
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#183  magic property name (prefix / suffix, by tier)
+OLD: Padded
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#184  magic property name (prefix / suffix, by tier)
+OLD: Fortified
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#185  magic property name (prefix / suffix, by tier)
+OLD: Adamant
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#186  magic property name (prefix / suffix, by tier)
+OLD: Thorned
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#187  magic property name (prefix / suffix, by tier)
+OLD: Barbed
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#188  magic property name (prefix / suffix, by tier)
+OLD: Spiked
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#189  magic property name (prefix / suffix, by tier)
+OLD: of Warmth
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#190  magic property name (prefix / suffix, by tier)
+OLD: of the Furnace
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#191  magic property name (prefix / suffix, by tier)
+OLD: of the Salamander
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#192  magic property name (prefix / suffix, by tier)
+OLD: of the Hearth
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#193  magic property name (prefix / suffix, by tier)
+OLD: of the Polar Bear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#194  magic property name (prefix / suffix, by tier)
+OLD: of the Frost Giant
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#195  magic property name (prefix / suffix, by tier)
+OLD: of Grounding
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#196  magic property name (prefix / suffix, by tier)
+OLD: of Insulation
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#197  magic property name (prefix / suffix, by tier)
+OLD: of the Lightning Rod
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#198  magic property name (prefix / suffix, by tier)
+OLD: of the Antidote
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#199  magic property name (prefix / suffix, by tier)
+OLD: of Purity
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#200  magic property name (prefix / suffix, by tier)
+OLD: of the Basilisk
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#201  magic property name (prefix / suffix, by tier)
+OLD: of Resilience
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#202  magic property name (prefix / suffix, by tier)
+OLD: of Fortitude
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#203  magic property name (prefix / suffix, by tier)
+OLD: of Invulnerability
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#204  magic property name (prefix / suffix, by tier)
+OLD: of the Fox
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#205  magic property name (prefix / suffix, by tier)
+OLD: of the Cat
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#206  magic property name (prefix / suffix, by tier)
+OLD: of the Shadow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#207  magic property name (prefix / suffix, by tier)
+OLD: of Blocking
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#208  magic property name (prefix / suffix, by tier)
+OLD: of Parrying
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#209  magic property name (prefix / suffix, by tier)
+OLD: of the Bulwark
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#210  magic property name (prefix / suffix, by tier)
+OLD: of Renewal
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#211  magic property name (prefix / suffix, by tier)
+OLD: of Vitality
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#212  magic property name (prefix / suffix, by tier)
+OLD: of the Troll
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#213  magic property name (prefix / suffix, by tier)
+OLD: of Swiftness
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#214  magic property name (prefix / suffix, by tier)
+OLD: of the Wind
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#215  magic property name (prefix / suffix, by tier)
+OLD: of the Gazelle
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#216  magic property name (prefix / suffix, by tier)
+OLD: of Alchemy
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#217  magic property name (prefix / suffix, by tier)
+OLD: of the Apothecary
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#218  magic property name (prefix / suffix, by tier)
+OLD: of the Elixir
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#219  magic property name (prefix / suffix, by tier)
+OLD: of Might
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#220  magic property name (prefix / suffix, by tier)
+OLD: of Strength
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#221  magic property name (prefix / suffix, by tier)
+OLD: of the Giant
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#222  magic property name (prefix / suffix, by tier)
+OLD: of Protection
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#223  magic property name (prefix / suffix, by tier)
+OLD: of Armor
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#224  magic property name (prefix / suffix, by tier)
+OLD: of the Fortress
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#225  magic property name (prefix / suffix, by tier)
+OLD: Strong
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#226  magic property name (prefix / suffix, by tier)
+OLD: Powerful
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#227  magic property name (prefix / suffix, by tier)
+OLD: Herculean
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#228  magic property name (prefix / suffix, by tier)
+OLD: Healthy
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#229  magic property name (prefix / suffix, by tier)
+OLD: Vigorous
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#230  magic property name (prefix / suffix, by tier)
+OLD: Hale
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#231  magic property name (prefix / suffix, by tier)
+OLD: Gilded
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#232  magic property name (prefix / suffix, by tier)
+OLD: Prosperous
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#233  magic property name (prefix / suffix, by tier)
+OLD: Opulent
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#234  magic property name (prefix / suffix, by tier)
+OLD: Lucky
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#235  magic property name (prefix / suffix, by tier)
+OLD: Fortunate
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#236  magic property name (prefix / suffix, by tier)
+OLD: Charmed
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#237  magic property name (prefix / suffix, by tier)
+OLD: of Gluttony
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#238  magic property name (prefix / suffix, by tier)
+OLD: of Feasting
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#239  magic property name (prefix / suffix, by tier)
+OLD: of the Ravager
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#240  unique item
+OLD: Gloomfang
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#241  unique item
+OLD: Venomspire
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#242  unique item
+OLD: Cinderwhip
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#243  unique item
+OLD: Soulreaper
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#244  unique item
+OLD: Stormpiercer
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#245  unique item
+OLD: Winter's Edge
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#246  unique item
+OLD: Kingsfall
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#247  unique item
+OLD: Dreadgreaves
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#248  unique item
+OLD: Ironhide Cuirass
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#249  unique item
+OLD: Aegis of Dawn
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#250  unique item
+OLD: Crown of the Fallen
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#251  unique item
+OLD: Ring of Fortune
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#252  unique item
+OLD: Wolfbond Charm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#253  unique item
+OLD: Amulet of the Sage
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#254  rare name word (weapons)
+OLD: Gloom
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#255  rare name word (weapons)
+OLD: Rage
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#256  rare name word (weapons)
+OLD: Doom
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#257  rare name word (weapons)
+OLD: Soul
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#258  rare name word (weapons)
+OLD: Blood
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#259  rare name word (weapons)
+OLD: Grim
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#260  rare name word (weapons)
+OLD: Storm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#261  rare name word (weapons)
+OLD: Wrath
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#262  rare name word (weapons)
+OLD: Bone
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#263  rare name word (weapons)
+OLD: Ash
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#264  rare name word (weapons)
+OLD: Venom
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#265  rare name word (weapons)
+OLD: Night
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#266  rare name word (weapons)
+OLD: Edge
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#267  rare name word (weapons)
+OLD: Fang
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#268  rare name word (weapons)
+OLD: Bane
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#269  rare name word (weapons)
+OLD: Cleaver
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#270  rare name word (weapons)
+OLD: Reaver
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#271  rare name word (weapons)
+OLD: Strike
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#272  rare name word (weapons)
+OLD: Thirst
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#273  rare name word (weapons)
+OLD: Song
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#274  rare name word (weapons)
+OLD: Bite
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#275  rare name word (weapons)
+OLD: Cut
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#276  rare name word (weapons)
+OLD: Barb
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#277  rare name word (weapons)
+OLD: Breaker
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#278  rare name word (armor)
+OLD: Dread
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#279  rare name word (armor)
+OLD: Iron
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#280  rare name word (armor)
+OLD: Shadow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#281  rare name word (armor)
+OLD: Kraken
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#282  rare name word (armor)
+OLD: Phoenix
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#283  rare name word (armor)
+OLD: Beast
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#284  rare name word (armor)
+OLD: Hell
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#285  rare name word (armor)
+OLD: Ember
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#286  rare name word (armor)
+OLD: Skull
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#287  rare name word (armor)
+OLD: Dusk
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#288  rare name word (armor)
+OLD: Bramble
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#289  rare name word (armor)
+OLD: Rune
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#290  rare name word (armor)
+OLD: Shell
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#291  rare name word (armor)
+OLD: Guard
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#292  rare name word (armor)
+OLD: Ward
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#293  rare name word (armor)
+OLD: Bulwark
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#294  rare name word (armor)
+OLD: Skin
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#295  rare name word (armor)
+OLD: Veil
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#296  rare name word (armor)
+OLD: Plate
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#297  rare name word (armor)
+OLD: Cowl
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#298  rare name word (armor)
+OLD: Coat
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#299  rare name word (armor)
+OLD: Hide
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#300  rare name word (armor)
+OLD: Wall
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#301  rare name word (armor)
+OLD: Mantle
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#302  rare name word (jewelry)
+OLD: Eagle
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#303  rare name word (jewelry)
+OLD: Raven
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#304  rare name word (jewelry)
+OLD: Spirit
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#305  rare name word (jewelry)
+OLD: Hope
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#306  rare name word (jewelry)
+OLD: Dusk
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#307  rare name word (jewelry)
+OLD: Dawn
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#308  rare name word (jewelry)
+OLD: Serpent
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#309  rare name word (jewelry)
+OLD: Star
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#310  rare name word (jewelry)
+OLD: Ember
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#311  rare name word (jewelry)
+OLD: Moon
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#312  rare name word (jewelry)
+OLD: Crow
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#313  rare name word (jewelry)
+OLD: Tide
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#314  rare name word (jewelry)
+OLD: Loop
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#315  rare name word (jewelry)
+OLD: Coil
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#316  rare name word (jewelry)
+OLD: Charm
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#317  rare name word (jewelry)
+OLD: Eye
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#318  rare name word (jewelry)
+OLD: Knot
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#319  rare name word (jewelry)
+OLD: Bond
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#320  rare name word (jewelry)
+OLD: Heart
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#321  rare name word (jewelry)
+OLD: Sign
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#322  rare name word (jewelry)
+OLD: Token
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#323  rare name word (jewelry)
+OLD: Pledge
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#324  rare name word (jewelry)
+OLD: Tear
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#325  rare name word (jewelry)
+OLD: Grasp
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#326  poor item word
+OLD: Crude
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#327  poor item word
+OLD: Cracked
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#328  poor item word
+OLD: Damaged
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#329  poor item word
+OLD: Worn
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#330  poor item word
+OLD: Shoddy
+NEW: 
+(note: short: it shares the line)
+
+#src/items_data.h#331  poor item word
+OLD: Battered
+NEW: 
+(note: short: it shares the line)
+
+==================== ITEMS AND PROPERTIES ====================
+
+#src/items.c#4  src/items.c:12
+OLD: Weapon
+NEW: 
+
+#src/items.c#5  src/items.c:12
+OLD: Head
+NEW: 
+
+#src/items.c#6  src/items.c:12
+OLD: Chest
+NEW: 
+
+#src/items.c#7  src/items.c:12
+OLD: Legs
+NEW: 
+
+#src/items.c#8  src/items.c:12
+OLD: Shield
+NEW: 
+
+#src/items.c#9  src/items.c:12
+OLD: Ring
+NEW: 
+
+#src/items.c#10  src/items.c:12
+OLD: Amulet
+NEW: 
+
+#src/items.c#18  src/items.c:32
+OLD: Elixir of the Mire
+NEW: 
+
+#src/items.c#19  src/items.c:32
+OLD: Stamina Potion
+NEW: 
+
+#src/items.c#20  src/items.c:32
+OLD: Healing Potion
+NEW: 
+
+#src/items.c#21  src/items.c:33
+OLD: Scroll of the Four Winds
+NEW: 
+
+#src/items.c#22  src/items.c:33
+OLD: Book of Skill
+NEW: 
+
+#src/items.c#23  src/items.c:33
+OLD: Scroll of Town Portal
+NEW: 
+
+#src/items.c#24  src/items.c:33
+OLD: Scroll of Identify
+NEW: 
+
+#src/items.c#25  src/items.c:34
+OLD: Key
+NEW: 
+
+#src/items.c#38  src/items.c:97
+OLD: +%d%% enhanced damage
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#39  src/items.c:98
+OLD: +%d fire damage
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#40  src/items.c:99
+OLD: +%d cold damage
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#41  src/items.c:100
+OLD: +%d lightning damage
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#42  src/items.c:101
+OLD: +%d poison damage
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#43  src/items.c:102
+OLD: %d%% deadly strike
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#44  src/items.c:103
+OLD: +%d%% attack speed
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#45  src/items.c:104
+OLD: +%d%% critical chance
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#46  src/items.c:105
+OLD: %d%% life stolen per hit
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#47  src/items.c:106
+OLD: %d%% knockback
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#48  src/items.c:107
+OLD: +%d%% damage to undead
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#49  src/items.c:108
+OLD: culling strike below %d%% life
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#50  src/items.c:109
+OLD: +%d defense
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#51  src/items.c:110
+OLD: +%d life
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#52  src/items.c:111
+OLD: +%d strength
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#53  src/items.c:112
+OLD: +%d%% maximum life
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#54  src/items.c:113
+OLD: damage reduced by %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#55  src/items.c:114
+OLD: attackers take %d damage
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#56  src/items.c:115
+OLD: %d%% chance to evade
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#57  src/items.c:116
+OLD: %d%% chance to block
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#58  src/items.c:117
+OLD: regenerate %d.%d%% life/s
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#59  src/items.c:118
+OLD: +%d%% movement speed
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#60  src/items.c:119
+OLD: potions heal %d%% more
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#61  src/items.c:120
+OLD: +%d%% strength
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#62  src/items.c:121
+OLD: +%d%% defense
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#63  src/items.c:122
+OLD: +%d%% gold found
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#64  src/items.c:123
+OLD: +%d%% magic find
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#65  src/items.c:124
+OLD: +%d life per kill
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/items.c#66  src/items.c:125
+OLD: +%d%% fire resistance
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#67  src/items.c:126
+OLD: +%d%% cold resistance
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#68  src/items.c:127
+OLD: +%d%% lightning resistance
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#69  src/items.c:128
+OLD: +%d%% poison resistance
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/items.c#70  src/items.c:129
+OLD: +%d%% to all resistances
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+==================== PLACE NAMES ====================
+
+#tools/build_acts.mjs#4  tools/build_acts.mjs:38
+OLD: STORMREACH FIELDS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#15  tools/build_acts.mjs:39
+OLD: THE WOLF DEN
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#20  tools/build_acts.mjs:40
+OLD: THE GLOOMWOOD
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#30  tools/build_acts.mjs:41
+OLD: STORMREACH HIGHLANDS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#41  tools/build_acts.mjs:42
+OLD: THE RUINED ABBEY
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#49  tools/build_acts.mjs:43
+OLD: FORGOTTEN CRYPT LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#55  tools/build_acts.mjs:44
+OLD: FORGOTTEN CRYPT LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#60  tools/build_acts.mjs:45
+OLD: HOLLOW CAVE LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#66  tools/build_acts.mjs:46
+OLD: HOLLOW CAVE LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#71  tools/build_acts.mjs:47
+OLD: THE OLD MINE LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#77  tools/build_acts.mjs:48
+OLD: THE OLD MINE LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#85  tools/build_acts.mjs:56
+OLD: SUNSCAR POST
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#91  tools/build_acts.mjs:57
+OLD: THE GOLDEN DUNES
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#102  tools/build_acts.mjs:58
+OLD: THE SAND TOMBS LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#108  tools/build_acts.mjs:59
+OLD: THE SAND TOMBS LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#113  tools/build_acts.mjs:60
+OLD: THE SCORCHED CANYON
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#121  tools/build_acts.mjs:61
+OLD: SCORPION HOLLOW LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#127  tools/build_acts.mjs:62
+OLD: SCORPION HOLLOW LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#132  tools/build_acts.mjs:63
+OLD: THE DRY OASIS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#141  tools/build_acts.mjs:64
+OLD: THE VALE OF KINGS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#153  tools/build_acts.mjs:67
+OLD: THE OBELISK FIELD
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#164  tools/build_acts.mjs:82
+OLD: THE BARROW DOWNS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#172  tools/build_acts.mjs:83
+OLD: THE OLD BARROW
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#177  tools/build_acts.mjs:84
+OLD: THE WINDSHEAR PEAK
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#185  tools/build_acts.mjs:85
+OLD: THE DROWNED SHRINE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#190  tools/build_acts.mjs:86
+OLD: THE SALT FLATS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#198  tools/build_acts.mjs:87
+OLD: THE BURIED CARAVAN
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#203  tools/build_acts.mjs:88
+OLD: THE BITTER WELL LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#209  tools/build_acts.mjs:89
+OLD: THE BITTER WELL LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#214  tools/build_acts.mjs:90
+OLD: GIDEON'S TRADING HOUSE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#221  tools/build_acts.mjs:91
+OLD: THE SCRIPTORIUM
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#228  tools/build_acts.mjs:92
+OLD: THE STORM LANTERN
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#235  tools/build_acts.mjs:93
+OLD: ZAHRA'S BAZAAR
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#241  tools/build_acts.mjs:94
+OLD: THE HOUSE OF NEFER
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#247  tools/build_acts.mjs:95
+OLD: THE CISTERN HOUSE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#253  tools/build_acts.mjs:97
+OLD: THE OLD WATCH ROAD
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#261  tools/build_acts.mjs:98
+OLD: THE WATCHTOWER CELLARS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#266  tools/build_acts.mjs:99
+OLD: THE BROKEN QUARRY
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#274  tools/build_acts.mjs:100
+OLD: THE DEEP PIT
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#279  tools/build_acts.mjs:114
+OLD: MIREWATCH
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#285  tools/build_acts.mjs:115
+OLD: BLACKWATER MIRE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#295  tools/build_acts.mjs:116
+OLD: THE ROOT CRYPT LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#301  tools/build_acts.mjs:117
+OLD: THE ROOT CRYPT LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#306  tools/build_acts.mjs:118
+OLD: THE WITCH'S BOWER
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#314  tools/build_acts.mjs:119
+OLD: THE HOLLOW ROT LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#320  tools/build_acts.mjs:120
+OLD: THE HOLLOW ROT LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#325  tools/build_acts.mjs:121
+OLD: THE SUNKEN CAUSEWAY
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#333  tools/build_acts.mjs:122
+OLD: THE LEECH POOLS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#341  tools/build_acts.mjs:123
+OLD: THE DROWNED LODGE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#346  tools/build_acts.mjs:124
+OLD: THE HEARTWOOD
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#357  tools/build_acts.mjs:127
+OLD: ROWAN'S TRADING HUT
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#363  tools/build_acts.mjs:128
+OLD: THE CHAPEL ON STILTS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#369  tools/build_acts.mjs:129
+OLD: THE LEECH AND LANTERN
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#375  tools/build_acts.mjs:132
+OLD: THE GOLDEN REVEL
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#380  tools/build_acts.mjs:144
+OLD: RIMEHOLD
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#386  tools/build_acts.mjs:145
+OLD: THE RIMEFIELDS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#395  tools/build_acts.mjs:146
+OLD: THE ICE CAVERNS LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#401  tools/build_acts.mjs:147
+OLD: THE ICE CAVERNS LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#406  tools/build_acts.mjs:148
+OLD: FROSTPINE REACH
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#415  tools/build_acts.mjs:149
+OLD: THE SEERS' BARROW
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#420  tools/build_acts.mjs:150
+OLD: THE GLACIER
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#431  tools/build_acts.mjs:153
+OLD: SIGRUN'S TRADING HALL
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#437  tools/build_acts.mjs:154
+OLD: HALVARD'S HOUSE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#443  tools/build_acts.mjs:155
+OLD: THE MEAD HALL
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#449  tools/build_acts.mjs:162
+OLD: CINDERFORGE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#455  tools/build_acts.mjs:163
+OLD: THE CINDER FLATS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#464  tools/build_acts.mjs:164
+OLD: THE MOLTEN CAVE LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#470  tools/build_acts.mjs:165
+OLD: THE MOLTEN CAVE LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#475  tools/build_acts.mjs:166
+OLD: THE BURNING FIELDS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#484  tools/build_acts.mjs:167
+OLD: THE SLAG PITS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#489  tools/build_acts.mjs:168
+OLD: THE ASHEN PEAK
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#500  tools/build_acts.mjs:171
+OLD: BRANN'S FORGE-SHOP
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#506  tools/build_acts.mjs:172
+OLD: ULLA'S HOUSE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#512  tools/build_acts.mjs:173
+OLD: THE QUENCHING TUB
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#518  tools/build_acts.mjs:180
+OLD: DROWNED HARBOR
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#524  tools/build_acts.mjs:181
+OLD: THE CRYSTALMERE SHALLOWS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#533  tools/build_acts.mjs:182
+OLD: THE SEA CAVES LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#539  tools/build_acts.mjs:183
+OLD: THE SEA CAVES LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#544  tools/build_acts.mjs:184
+OLD: THE WRECKING COAST
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#553  tools/build_acts.mjs:185
+OLD: THE WRECK OF THE HERON
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#558  tools/build_acts.mjs:186
+OLD: THE SALT CLIFFS
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#569  tools/build_acts.mjs:189
+OLD: MARIN'S CHANDLERY
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#575  tools/build_acts.mjs:190
+OLD: OSRIC'S HOUSE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#581  tools/build_acts.mjs:191
+OLD: THE SALT AND ANCHOR
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#587  tools/build_acts.mjs:198
+OLD: THE LAST CAMP
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#593  tools/build_acts.mjs:199
+OLD: THE ASHEN STRAND
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#602  tools/build_acts.mjs:200
+OLD: THE BLEEDING MINES LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#608  tools/build_acts.mjs:201
+OLD: THE BLEEDING MINES LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#613  tools/build_acts.mjs:202
+OLD: THE PALLID WASTE
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#622  tools/build_acts.mjs:203
+OLD: THE BONE CATHEDRAL LEVEL 1
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#628  tools/build_acts.mjs:204
+OLD: THE BONE CATHEDRAL LEVEL 2
+NEW: 
+(note: short: it shares the line)
+
+#tools/build_acts.mjs#633  tools/build_acts.mjs:205
+OLD: THE GATE OF BONE
+NEW: 
+(note: short: it shares the line)
+
+==================== SUBTITLES ====================
+
+#tools/cutscene/intro.srt#L3  intro cutscene
+OLD: The bells of Stormreach
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L4  intro cutscene
+OLD: have been silent for a year.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L8  intro cutscene
+OLD: To buy the old king more years, the Order
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L9  intro cutscene
+OLD: opened a gate beneath the crypt.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L13  intro cutscene
+OLD: Something answered. The king died
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L14  intro cutscene
+OLD: that night... and rose again.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L18  intro cutscene
+OLD: And the dead of Stormreach
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L19  intro cutscene
+OLD: rose with him.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L23  intro cutscene
+OLD: Now a stranger walks
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/intro.srt#L24  intro cutscene
+OLD: the road from the south.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L3  act2 cutscene
+OLD: The Storm Bell rings over Stormreach,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L4  act2 cutscene
+OLD: for the first time in a year.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L8  act2 cutscene
+OLD: In the fields, the dead lie down
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L9  act2 cutscene
+OLD: where they stand.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L13  act2 cutscene
+OLD: East of Stormreach the sand begins,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L14  act2 cutscene
+OLD: and the sun is no kinder than the dead.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L18  act2 cutscene
+OLD: The Wastes kept their kings in the ground.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act2.srt#L19  act2 cutscene
+OLD: One of them did not stay.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L3  act3 cutscene
+OLD: They dig the Sand Bell out of the well,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L4  act3 cutscene
+OLD: and when it rings...
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L8  act3 cutscene
+OLD: ...the obelisks crack, one by one,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L9  act3 cutscene
+OLD: down the whole length of the Vale.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L13  act3 cutscene
+OLD: South, where Anaroch's rivers met,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L14  act3 cutscene
+OLD: the curse found easy soil.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L18  act3 cutscene
+OLD: They call it the Rotmire now.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act3.srt#L19  act3 cutscene
+OLD: And it grows.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L3  act4 cutscene
+OLD: The Reed Bell rings over Mirewatch,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L4  act4 cutscene
+OLD: and the Heartwood's rot goes still.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L8  act4 cutscene
+OLD: But the dead came from somewhere older.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L9  act4 cutscene
+OLD: North, the rivers start in the ice.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L13  act4 cutscene
+OLD: Under the Glacier, the Hoarfrost Jarl
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L14  act4 cutscene
+OLD: takes his frozen throne again.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L18  act4 cutscene
+OLD: Rimehold keeps its fires lit.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act4.srt#L19  act4 cutscene
+OLD: Its bell froze the night he woke.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L3  act5 cutscene
+OLD: The Jarl falls, and the ice
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L4  act5 cutscene
+OLD: under his throne splits open.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L8  act5 cutscene
+OLD: Beyond it, the mountains of fire,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L9  act5 cutscene
+OLD: where the Seven Bells were cast.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L13  act5 cutscene
+OLD: The Cinder Smith cast them for the old king.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L14  act5 cutscene
+OLD: Now he casts for the dead.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L18  act5 cutscene
+OLD: Cinderforge works its forges still.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act5.srt#L19  act5 cutscene
+OLD: Its Iron Bell waits.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L3  act6 cutscene
+OLD: The Iron Bell rings over Cinderforge,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L4  act6 cutscene
+OLD: and far in the north, the ice answers.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L8  act6 cutscene
+OLD: Five bells now.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L9  act6 cutscene
+OLD: The last lies under the sea.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L13  act6 cutscene
+OLD: On the Drowned Coast the ships come in
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L14  act6 cutscene
+OLD: with no one at the oars.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L18  act6 cutscene
+OLD: In the Sunken Cathedral,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act6.srt#L19  act6 cutscene
+OLD: the Bellringer waits for the tide.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L3  act7 cutscene
+OLD: The Tide Bell rings,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L4  act7 cutscene
+OLD: and the sea gives back its drowned.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L8  act7 cutscene
+OLD: Six bells now.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L9  act7 cutscene
+OLD: Under Stormreach, the gate stands open.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L13  act7 cutscene
+OLD: Beyond it, the Ashen Strand.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L14  act7 cutscene
+OLD: Those who followed you are waiting.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L18  act7 cutscene
+OLD: The last camp of the living.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/act7.srt#L19  act7 cutscene
+OLD: The seventh bell is in the Pale King's hand.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L3  ending cutscene
+OLD: The Pale King falls,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L4  ending cutscene
+OLD: and the seventh clapper with him.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L8  ending cutscene
+OLD: For the first time since the rite,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L9  ending cutscene
+OLD: the Seven Bells ring together.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L13  ending cutscene
+OLD: Across Anaroch,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L14  ending cutscene
+OLD: the dead lie down at last.
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L18  ending cutscene
+OLD: The gate closes. In the quiet, you may rest,
+NEW: 
+(note: about 44 characters at most)
+
+#tools/cutscene/ending.srt#L19  ending cutscene
+OLD: having walked long enough.
+NEW: 
+(note: about 44 characters at most)
+
+==================== MENUS AND SCREENS ====================
+
+#src/main.c#413  src/main.c:949
+OLD: heap %d KB used of %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#478  src/main.c:2000
+OLD: WAYPOINTS
+NEW: 
+
+#src/main.c#479  src/main.c:2001
+OLD: ACT I
+NEW: 
+
+#src/main.c#481  src/main.c:2003
+OLD: up / down choose    A travel    B close
+NEW: 
+
+#src/main.c#485  src/main.c:2047
+OLD: SAVE THE GAME
+NEW: 
+
+#src/main.c#486  src/main.c:2047
+OLD: LOAD A GAME
+NEW: 
+
+#src/main.c#488  src/main.c:2049
+OLD: No Controller Pak in controller 1
+NEW: 
+
+#src/main.c#489  src/main.c:2049
+OLD: The Controller Pak cannot be read
+NEW: 
+
+#src/main.c#490  src/main.c:2050
+OLD: put one in and press A
+NEW: 
+
+#src/main.c#491  src/main.c:2054
+OLD: SLOT %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#492  src/main.c:2056
+OLD: Level %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#493  src/main.c:2057
+OLD: %s%s   %d gold
+NEW: 
+(note: keep %s %d (numbers and words the game puts in))
+
+#src/main.c#494  src/main.c:2057
+OLD: NG+  
+NEW: 
+
+#src/main.c#496  src/main.c:2057
+OLD: Game done
+NEW: 
+
+#src/main.c#497  src/main.c:2057
+OLD: Act VII
+NEW: 
+
+#src/main.c#498  src/main.c:2057
+OLD: Act VI
+NEW: 
+
+#src/main.c#499  src/main.c:2057
+OLD: Act V
+NEW: 
+
+#src/main.c#500  src/main.c:2057
+OLD: Act IV
+NEW: 
+
+#src/main.c#501  src/main.c:2057
+OLD: Act III
+NEW: 
+
+#src/main.c#502  src/main.c:2057
+OLD: Act II
+NEW: 
+
+#src/main.c#503  src/main.c:2057
+OLD: Act I
+NEW: 
+
+#src/main.c#506  src/main.c:2061
+OLD: A save here    B back
+NEW: 
+
+#src/main.c#507  src/main.c:2061
+OLD: A load    B back
+NEW: 
+
+#src/main.c#783  src/main.c:2987
+OLD: A choose    B later
+NEW: 
+
+#src/main.c#934  src/main.c:3548
+OLD: No map here.
+NEW: 
+
+#src/main.c#995  src/main.c:3612
+OLD: no monsters here (a town, a house)
+NEW: 
+
+#src/main.c#996  src/main.c:3613
+OLD: no room: kill some first
+NEW: 
+
+#src/main.c#998  src/main.c:3635
+OLD: only up: a new game to go down
+NEW: 
+
+#src/main.c#999  src/main.c:3637
+OLD: level set
+NEW: 
+
+#src/main.c#1000  src/main.c:3639
+OLD: points given
+NEW: 
+
+#src/main.c#1001  src/main.c:3640
+OLD: the acts done: set
+NEW: 
+
+#src/main.c#1002  src/main.c:3648
+OLD: %d slain
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#1004  src/main.c:3650
+OLD: every waypoint is known
+NEW: 
+
+#src/main.c#1005  src/main.c:3655
+OLD: not in a town or the Revel
+NEW: 
+
+#src/main.c#1007  src/main.c:3880
+OLD: S O U N D   T E S T
+NEW: 
+
+#src/main.c#1008  src/main.c:3883
+OLD: now playing: %s   %d:%02d
+NEW: 
+(note: keep %s %d %02d (numbers and words the game puts in))
+
+#src/main.c#1009  src/main.c:3884
+OLD: nothing playing
+NEW: 
+
+#src/main.c#1014  src/main.c:3894
+OLD: up/down choose   A play   Z stop   L/R page   B back
+NEW: 
+
+#src/main.c#1070  src/main.c:4164
+OLD: every waypoint is known
+NEW: 
+
+#src/main.c#1071  src/main.c:4165
+OLD: a level gained
+NEW: 
+
+#src/main.c#1082  src/main.c:4725
+OLD: %s  talk to the Captain of the guard
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#1086  src/main.c:4733
+OLD: %s  pick up %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#1099  src/main.c:4785
+OLD: %.0f FPS
+NEW: 
+(note: keep %.0f (numbers and words the game puts in))
+
+#src/main.c#1101  src/main.c:4790
+OLD: area %d act %d sheets %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#1104  src/main.c:4799
+OLD: THE PALE KING
+NEW: 
+
+#src/main.c#1105  src/main.c:4799
+OLD: THE BELLRINGER
+NEW: 
+
+#src/main.c#1106  src/main.c:4799
+OLD: THE CINDER SMITH
+NEW: 
+
+#src/main.c#1107  src/main.c:4799
+OLD: THE HOARFROST JARL
+NEW: 
+
+#src/main.c#1108  src/main.c:4799
+OLD: THE BRAMBLE MOTHER
+NEW: 
+
+#src/main.c#1109  src/main.c:4799
+OLD: THE NAMELESS PHARAOH
+NEW: 
+
+#src/main.c#1110  src/main.c:4799
+OLD: THE CARRION WARDEN
+NEW: 
+
+#src/main.c#1114  src/main.c:4804
+OLD: open the door
+NEW: 
+
+#src/main.c#1115  src/main.c:4804
+OLD: unlock the chest
+NEW: 
+
+#src/main.c#1116  src/main.c:4804
+OLD: locked chest
+NEW: 
+
+#src/main.c#1117  src/main.c:4804
+OLD: open the chest
+NEW: 
+
+#src/main.c#1118  src/main.c:4805
+OLD: %s  waypoint
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#1119  src/main.c:4806
+OLD: %s  talk to the Traveler
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#1124  src/main.c:4825
+OLD: DEMO
+NEW: 
+
+#src/main.c#1125  src/main.c:4827
+OLD: used %d free %d frag %d KB
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#1126  src/main.c:4829
+OLD: CHEAT UNLOCKED: %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#1127  src/main.c:4831
+OLD: %.0f FPS
+NEW: 
+(note: keep %.0f (numbers and words the game puts in))
+
+#src/main.c#1131  src/main.c:4847
+OLD: W A R N I N G
+NEW: 
+
+#src/main.c#1132  src/main.c:4849
+OLD: total %d used %d free %d frag %d KB
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#1133  src/main.c:4850
+OLD: at %d %d %d %d %d %d %d %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#1134  src/main.c:4852
+OLD: This game contains
+NEW: 
+
+#src/main.c#1135  src/main.c:4853
+OLD: graphic violence and blood
+NEW: 
+
+#src/main.c#1137  src/main.c:4855
+OLD: crude medieval language
+NEW: 
+
+#src/main.c#1138  src/main.c:4856
+OLD: It is meant for mature players.
+NEW: 
+
+#src/main.c#1139  src/main.c:4857
+OLD: A / START to continue
+NEW: 
+
+#src/main.c#1140  src/main.c:4860
+OLD: YOU HAVE DIED
+NEW: 
+
+#src/main.c#1141  src/main.c:4861
+OLD: press START to rise again
+NEW: 
+
+#src/main.c#1146  src/main.c:4866
+OLD: STICK %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#1147  src/main.c:4873
+OLD: upd %.1f sub %.1f gpu %.1f
+NEW: 
+(note: keep %.1f (numbers and words the game puts in))
+
+#src/main.c#1148  src/main.c:4877
+OLD: area %.1f loot+hero %.1f ghouls %.1f
+NEW: 
+(note: keep %.1f (numbers and words the game puts in))
+
+#src/main.c#1149  src/main.c:4878
+OLD: shadows %.1f parts %.1f 2d %.1f
+NEW: 
+(note: keep %.1f (numbers and words the game puts in))
+
+#src/main.c#1150  src/main.c:4886
+OLD: lights %d aa %d  free %dK of %dK
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#30  src/menu.c:286
+OLD: Elixir of the Mire
+NEW: 
+
+#src/menu.c#31  src/menu.c:287
+OLD: Three stat points, to spend on any stat
+NEW: 
+
+#src/menu.c#32  src/menu.c:288
+OLD: %s: drink
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#33  src/menu.c:292
+OLD: Scroll of the Four Winds
+NEW: 
+
+#src/menu.c#34  src/menu.c:293
+OLD: +10%% to all resistances, for good
+NEW: 
+(note: keep %% (numbers and words the game puts in))
+
+#src/menu.c#35  src/menu.c:294
+OLD: %s: read
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#36  src/menu.c:298
+OLD: Book of Skill
+NEW: 
+
+#src/menu.c#37  src/menu.c:299
+OLD: One skill point
+NEW: 
+
+#src/menu.c#38  src/menu.c:300
+OLD: %s: read
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#39  src/menu.c:304
+OLD: Stamina Potion
+NEW: 
+
+#src/menu.c#40  src/menu.c:305
+OLD: Restores Stamina
+NEW: 
+
+#src/menu.c#41  src/menu.c:306
+OLD: %s: drink
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#42  src/menu.c:310
+OLD: Healing Potion
+NEW: 
+
+#src/menu.c#43  src/menu.c:311
+OLD: Heals 45%% of life
+NEW: 
+(note: keep %% (numbers and words the game puts in))
+
+#src/menu.c#44  src/menu.c:312
+OLD: %s: drink
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#45  src/menu.c:316
+OLD: Key
+NEW: 
+
+#src/menu.c#46  src/menu.c:317
+OLD: Opens one locked chest
+NEW: 
+
+#src/menu.c#49  src/menu.c:322
+OLD: Opens a portal to the town; walk back through it to return
+NEW: 
+
+#src/menu.c#50  src/menu.c:322
+OLD: Reveals the properties of a piece of gear
+NEW: 
+
+#src/menu.c#51  src/menu.c:323
+OLD: %s: read
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#54  src/menu.c:336
+OLD: Damage %d-%d   %s   %.2f s   %s %.1f
+NEW: 
+(note: keep %d %s %.2f %.1f (numbers and words the game puts in))
+
+#src/menu.c#57  src/menu.c:339
+OLD: Defense +%d   
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#58  src/menu.c:340
+OLD: Life +%d   
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#59  src/menu.c:341
+OLD: Strength +%d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#61  src/menu.c:344
+OLD: Requires level %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#62  src/menu.c:345
+OLD: Unidentified
+NEW: 
+
+#src/menu.c#65  src/menu.c:422
+OLD: GOLD %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#66  src/menu.c:423
+OLD: BELT
+NEW: 
+
+#src/menu.c#68  src/menu.c:429
+OLD: BUY
+NEW: 
+
+#src/menu.c#69  src/menu.c:429
+OLD: SELL
+NEW: 
+
+#src/menu.c#70  src/menu.c:431
+OLD: %s: nothing worn
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#71  src/menu.c:433
+OLD: A buy   B leave
+NEW: 
+
+#src/menu.c#72  src/menu.c:433
+OLD: A sell (twice)   B leave
+NEW: 
+
+#src/menu.c#73  src/menu.c:434
+OLD: A identify   B cancel
+NEW: 
+
+#src/menu.c#74  src/menu.c:435
+OLD: A put down   Z drop   B put back
+NEW: 
+
+#src/menu.c#75  src/menu.c:436
+OLD: A pick up   C-Down use or wear   Z drop   L/R pages   B close
+NEW: 
+
+#src/menu.c#77  src/menu.c:446
+OLD: Level %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#78  src/menu.c:447
+OLD: Stat points: %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#79  src/menu.c:454
+OLD: HP
+NEW: 
+
+#src/menu.c#80  src/menu.c:454
+OLD: STR
+NEW: 
+
+#src/menu.c#81  src/menu.c:454
+OLD: DEF
+NEW: 
+
+#src/menu.c#82  src/menu.c:454
+OLD: DEX
+NEW: 
+
+#src/menu.c#83  src/menu.c:454
+OLD: ENE
+NEW: 
+
+#src/menu.c#88  src/menu.c:462
+OLD: melee damage
+NEW: 
+
+#src/menu.c#89  src/menu.c:462
+OLD: less damage taken
+NEW: 
+
+#src/menu.c#90  src/menu.c:462
+OLD: bows, speed, crits, evade
+NEW: 
+
+#src/menu.c#91  src/menu.c:462
+OLD: stamina, spell damage
+NEW: 
+
+#src/menu.c#93  src/menu.c:464
+OLD: A: spend a point
+NEW: 
+
+#src/menu.c#94  src/menu.c:465
+OLD: XP %d / %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#95  src/menu.c:477
+OLD: Life %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#96  src/menu.c:478
+OLD: Strength %d   Defense %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#97  src/menu.c:479
+OLD: Dexterity %d   Energy %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#98  src/menu.c:480
+OLD: Stamina %d   spells +%d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#99  src/menu.c:481
+OLD: Damage %d-%d%s
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/menu.c#100  src/menu.c:481
+OLD:  +elem.
+NEW: 
+
+#src/menu.c#102  src/menu.c:482
+OLD:   +%d elemental
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#103  src/menu.c:483
+OLD: Damage taken -%d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#104  src/menu.c:484
+OLD: Resist  fire %d  cold %d  light %d  pois %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#105  src/menu.c:485
+OLD: Critical %d%% (x1.6)
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#106  src/menu.c:486
+OLD: Swing %.2f s   %s %.1f
+NEW: 
+(note: keep %.2f %s %.1f (numbers and words the game puts in))
+
+#src/menu.c#109  src/menu.c:487
+OLD: Life stolen %d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#110  src/menu.c:488
+OLD: Life per kill +%d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#111  src/menu.c:489
+OLD: Regenerate %d.%d%%/s
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#112  src/menu.c:490
+OLD: Evade %d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#113  src/menu.c:491
+OLD: Block %d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#114  src/menu.c:492
+OLD: Damage reduced by %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#115  src/menu.c:493
+OLD: Thorns %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#116  src/menu.c:494
+OLD: +%d%% vs undead
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#117  src/menu.c:495
+OLD: Culling below %d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#118  src/menu.c:496
+OLD: Move speed +%d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#119  src/menu.c:497
+OLD: Potions +%d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#120  src/menu.c:498
+OLD: Magic find +%d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#121  src/menu.c:499
+OLD: Gold find +%d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#122  src/menu.c:501
+OLD: A spend   L/R pages   B close
+NEW: 
+
+#src/menu.c#123  src/menu.c:507
+OLD: INVENTORY
+NEW: 
+
+#src/menu.c#124  src/menu.c:508
+OLD: CHARACTER
+NEW: 
+
+#src/menu.c#125  src/menu.c:509
+OLD: SKILLS
+NEW: 
+
+#src/menu.c#126  src/menu.c:516
+OLD: melee damage
+NEW: 
+
+#src/menu.c#128  src/menu.c:516
+OLD: life stolen
+NEW: 
+
+#src/menu.c#129  src/menu.c:516
+OLD: melee speed
+NEW: 
+
+#src/menu.c#131  src/menu.c:516
+OLD: bow damage
+NEW: 
+
+#src/menu.c#132  src/menu.c:516
+OLD: critical chance
+NEW: 
+
+#src/menu.c#133  src/menu.c:517
+OLD: chance to evade
+NEW: 
+
+#src/menu.c#134  src/menu.c:517
+OLD: bow speed
+NEW: 
+
+#src/menu.c#135  src/menu.c:517
+OLD: speed on foot
+NEW: 
+
+#src/menu.c#136  src/menu.c:517
+OLD: spell damage
+NEW: 
+
+#src/menu.c#137  src/menu.c:517
+OLD: Stamina coming back
+NEW: 
+
+#src/menu.c#138  src/menu.c:517
+OLD: chance to block
+NEW: 
+
+#src/menu.c#139  src/menu.c:517
+OLD: fire damage
+NEW: 
+
+#src/menu.c#140  src/menu.c:517
+OLD: life a second
+NEW: 
+
+#src/menu.c#141  src/menu.c:519
+OLD: +%d %s to every blow
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/menu.c#144  src/menu.c:525
+OLD: MELEE
+NEW: 
+
+#src/menu.c#145  src/menu.c:525
+OLD: RANGED
+NEW: 
+
+#src/menu.c#146  src/menu.c:525
+OLD: SPELLS
+NEW: 
+
+#src/menu.c#151  src/menu.c:560
+OLD:   (passive)
+NEW: 
+
+#src/menu.c#153  src/menu.c:561
+OLD: Skill points: %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#155  src/menu.c:566
+OLD: Rank %d / %d    always at work
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#158  src/menu.c:567
+OLD:  (rank 1)
+NEW: 
+
+#src/menu.c#159  src/menu.c:569
+OLD: Rank %d / %d    Stamina %.0f    %s
+NEW: 
+(note: keep %d %.0f %s (numbers and words the game puts in))
+
+#src/menu.c#160  src/menu.c:569
+OLD: needs a melee weapon
+NEW: 
+
+#src/menu.c#161  src/menu.c:569
+OLD: needs a bow
+NEW: 
+
+#src/menu.c#162  src/menu.c:569
+OLD: any weapon
+NEW: 
+
+#src/menu.c#163  src/menu.c:570
+OLD: Heals %d%% of life over %.0f s%s
+NEW: 
+(note: keep %d %% %.0f %s (numbers and words the game puts in))
+
+#src/menu.c#165  src/menu.c:570
+OLD:  (rank 1)
+NEW: 
+
+#src/menu.c#166  src/menu.c:571
+OLD: +%d%% damage for %.0f s%s
+NEW: 
+(note: keep %d %% %.0f %s (numbers and words the game puts in))
+
+#src/menu.c#168  src/menu.c:571
+OLD:  (rank 1)
+NEW: 
+
+#src/menu.c#169  src/menu.c:572
+OLD: Up to %.0f m ahead, every %.0f s
+NEW: 
+(note: keep %.0f (numbers and words the game puts in))
+
+#src/menu.c#170  src/menu.c:573
+OLD: Damage about %d%s
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/menu.c#172  src/menu.c:573
+OLD:  (rank 1)
+NEW: 
+
+#src/menu.c#173  src/menu.c:574
+OLD: Damage %d%% of the weapon's%s
+NEW: 
+(note: keep %d %% %s (numbers and words the game puts in))
+
+#src/menu.c#175  src/menu.c:574
+OLD:  (rank 1)
+NEW: 
+
+#src/menu.c#176  src/menu.c:578
+OLD: Needs level %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/menu.c#177  src/menu.c:579
+OLD: and %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#178  src/menu.c:581
+OLD: Next rank: %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/menu.c#179  src/menu.c:582
+OLD: Next rank: %d%%
+NEW: 
+(note: keep %d %% (numbers and words the game puts in))
+
+#src/menu.c#180  src/menu.c:584
+OLD: A learn   Z skill button   left/right trees   L/R pages
+NEW: 
+
+#src/pause.c#4  src/pause.c:24
+OLD: Resume
+NEW: 
+
+#src/pause.c#5  src/pause.c:24
+OLD: Map
+NEW: 
+
+#src/pause.c#6  src/pause.c:24
+OLD: Quests
+NEW: 
+
+#src/pause.c#7  src/pause.c:24
+OLD: Cheats
+NEW: 
+
+#src/pause.c#8  src/pause.c:24
+OLD: Save
+NEW: 
+
+#src/pause.c#9  src/pause.c:24
+OLD: Load
+NEW: 
+
+#src/pause.c#10  src/pause.c:24
+OLD: Options
+NEW: 
+
+#src/pause.c#11  src/pause.c:24
+OLD: Quit to title
+NEW: 
+
+#src/pause.c#12  src/pause.c:28
+OLD: Resume
+NEW: 
+
+#src/pause.c#13  src/pause.c:28
+OLD: Map
+NEW: 
+
+#src/pause.c#14  src/pause.c:28
+OLD: Quests
+NEW: 
+
+#src/pause.c#15  src/pause.c:28
+OLD: Cheats
+NEW: 
+
+#src/pause.c#16  src/pause.c:28
+OLD: Debug
+NEW: 
+
+#src/pause.c#17  src/pause.c:28
+OLD: Save
+NEW: 
+
+#src/pause.c#18  src/pause.c:28
+OLD: Load
+NEW: 
+
+#src/pause.c#19  src/pause.c:28
+OLD: Options
+NEW: 
+
+#src/pause.c#20  src/pause.c:28
+OLD: Quit to title
+NEW: 
+
+#src/pause.c#21  src/pause.c:61
+OLD: mini-map on
+NEW: 
+
+#src/pause.c#22  src/pause.c:61
+OLD: mini-map off
+NEW: 
+
+#src/pause.c#23  src/pause.c:69
+OLD: locked: its code is entered on the title screen
+NEW: 
+
+#src/pause.c#24  src/pause.c:118
+OLD: default controls
+NEW: 
+
+#src/pause.c#25  src/pause.c:135
+OLD: CHEATS
+NEW: 
+
+#src/pause.c#29  src/pause.c:139
+OLD: On
+NEW: 
+
+#src/pause.c#30  src/pause.c:139
+OLD: Off
+NEW: 
+
+#src/pause.c#33  src/pause.c:142
+OLD: A switch    B back
+NEW: 
+
+#src/pause.c#34  src/pause.c:147
+OLD: QUESTS
+NEW: 
+
+#src/pause.c#35  src/pause.c:148
+OLD: No quests yet.
+NEW: 
+
+#src/pause.c#36  src/pause.c:148
+OLD: The townsfolk may need a hand.
+NEW: 
+
+#src/pause.c#38  src/pause.c:150
+OLD: B back
+NEW: 
+
+#src/pause.c#39  src/pause.c:154
+OLD: DEBUG
+NEW: 
+
+#src/pause.c#48  src/pause.c:164
+OLD: left / right: choose (Z / R: by ten)    A do    B back
+NEW: 
+
+#src/pause.c#49  src/pause.c:167
+OLD: Z mini-map %s    B back
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/pause.c#52  src/pause.c:171
+OLD: PAUSED
+NEW: 
+
+#src/pause.c#54  src/pause.c:182
+OLD: OPTIONS
+NEW: 
+
+#src/pause.c#55  src/pause.c:183
+OLD: Music
+NEW: 
+
+#src/pause.c#56  src/pause.c:184
+OLD: Effects
+NEW: 
+
+#src/pause.c#57  src/pause.c:185
+OLD: Blood
+NEW: 
+
+#src/pause.c#59  src/pause.c:186
+OLD: On
+NEW: 
+
+#src/pause.c#60  src/pause.c:186
+OLD: Off
+NEW: 
+
+#src/pause.c#61  src/pause.c:187
+OLD: Controls
+NEW: 
+
+#src/pause.c#62  src/pause.c:188
+OLD: Back
+NEW: 
+
+#src/pause.c#63  src/pause.c:189
+OLD: left / right: volume    A choose    B back
+NEW: 
+
+#src/pause.c#64  src/pause.c:193
+OLD: CONTROLS
+NEW: 
+
+#src/pause.c#67  src/pause.c:196
+OLD: press...
+NEW: 
+
+#src/pause.c#68  src/pause.c:198
+OLD: Default controls
+NEW: 
+
+#src/pause.c#69  src/pause.c:199
+OLD: Back
+NEW: 
+
+#src/pause.c#70  src/pause.c:200
+OLD: Start
+NEW: 
+
+#src/pause.c#71  src/pause.c:201
+OLD: Pause (fixed)
+NEW: 
+
+#src/pause.c#72  src/pause.c:202
+OLD: press the new button    START cancel
+NEW: 
+
+#src/pause.c#73  src/pause.c:202
+OLD: A change    B back
+NEW: 
+
+#src/title.c#7  src/title.c:244
+OLD: PRESS START
+NEW: 
+
+#src/settings.c#2  src/settings.c:6
+OLD: Attack
+NEW: 
+
+#src/settings.c#3  src/settings.c:6
+OLD: Pick up
+NEW: 
+
+#src/settings.c#4  src/settings.c:6
+OLD: Skill
+NEW: 
+
+#src/settings.c#5  src/settings.c:6
+OLD: Next skill
+NEW: 
+
+#src/settings.c#6  src/settings.c:6
+OLD: Bag
+NEW: 
+
+#src/settings.c#7  src/settings.c:6
+OLD: Use belt slot
+NEW: 
+
+#src/settings.c#8  src/settings.c:6
+OLD: Belt slot left
+NEW: 
+
+#src/settings.c#9  src/settings.c:6
+OLD: Belt slot right
+NEW: 
+
+#src/settings.c#15  src/settings.c:7
+OLD: C-Up
+NEW: 
+
+#src/settings.c#16  src/settings.c:7
+OLD: C-Down
+NEW: 
+
+#src/settings.c#17  src/settings.c:7
+OLD: C-Left
+NEW: 
+
+#src/settings.c#18  src/settings.c:7
+OLD: C-Right
+NEW: 
+
+#src/settings.c#19  src/settings.c:7
+OLD: D-Up
+NEW: 
+
+#src/settings.c#20  src/settings.c:7
+OLD: D-Down
+NEW: 
+
+#src/settings.c#21  src/settings.c:7
+OLD: D-Left
+NEW: 
+
+#src/settings.c#22  src/settings.c:7
+OLD: D-Right
+NEW: 
+
+#src/settings.c#23  src/settings.c:33
+OLD: God Mode
+NEW: 
+
+#src/settings.c#24  src/settings.c:33
+OLD: Midas
+NEW: 
+
+#src/settings.c#25  src/settings.c:33
+OLD: One Hit
+NEW: 
+
+#src/settings.c#26  src/settings.c:33
+OLD: Giant
+NEW: 
+
+#src/settings.c#27  src/settings.c:33
+OLD: Wayfarer
+NEW: 
+
+#src/settings.c#28  src/settings.c:33
+OLD: Scholar
+NEW: 
+
+#src/settings.c#29  src/settings.c:34
+OLD: no harm comes to you
+NEW: 
+
+#src/settings.c#30  src/settings.c:34
+OLD: gold falls ten times as thick
+NEW: 
+
+#src/settings.c#31  src/settings.c:34
+OLD: every foe falls to one blow
+NEW: 
+
+#src/settings.c#32  src/settings.c:35
+OLD: you stand half again as tall
+NEW: 
+
+#src/settings.c#33  src/settings.c:35
+OLD: every waypoint known (once)
+NEW: 
+
+#src/settings.c#34  src/settings.c:35
+OLD: one level gained (once)
+NEW: 
+
+#src/settings.c#35  src/settings.c:69
+OLD: settings too big
+NEW: 
+
+==================== CREDITS ====================
+
+#src/main.c#110  credits line (* at the start: a heading)
+OLD: *ANAROCH 64
+NEW: 
+
+#src/main.c#112  credits line (* at the start: a heading)
+OLD: The Seven Bells ring together.
+NEW: 
+
+#src/main.c#113  credits line (* at the start: a heading)
+OLD: The dead of Anaroch lie down at last,
+NEW: 
+
+#src/main.c#114  credits line (* at the start: a heading)
+OLD: and the gate under Stormreach closes.
+NEW: 
+
+#src/main.c#116  credits line (* at the start: a heading)
+OLD: In the quiet, the hero may rest,
+NEW: 
+
+#src/main.c#117  credits line (* at the start: a heading)
+OLD: having walked long enough.
+NEW: 
+
+#src/main.c#121  credits line (* at the start: a heading)
+OLD: *TENTA GAMES
+NEW: 
+
+#src/main.c#123  credits line (* at the start: a heading)
+OLD: *Design, story and direction
+NEW: 
+
+#src/main.c#124  credits line (* at the start: a heading)
+OLD: Tenta Games
+NEW: 
+
+#src/main.c#126  credits line (* at the start: a heading)
+OLD: *Programming, maps, cutscenes
+NEW: 
+
+#src/main.c#127  credits line (* at the start: a heading)
+OLD: Tenta Games, with Claude
+NEW: 
+
+#src/main.c#129  credits line (* at the start: a heading)
+OLD: *Made with
+NEW: 
+
+#src/main.c#130  credits line (* at the start: a heading)
+OLD: libdragon and tiny3d
+NEW: 
+
+#src/main.c#131  credits line (* at the start: a heading)
+OLD: three.js for the cutscene studio
+NEW: 
+
+#src/main.c#133  credits line (* at the start: a heading)
+OLD: *Characters and monsters
+NEW: 
+
+#src/main.c#134  credits line (* at the start: a heading)
+OLD: the medieval VRM set and the sprite library
+NEW: 
+
+#src/main.c#135  credits line (* at the start: a heading)
+OLD: (their credits: library/README.md)
+NEW: 
+
+#src/main.c#137  credits line (* at the start: a heading)
+OLD: *Tested on
+NEW: 
+
+#src/main.c#142  credits line (* at the start: a heading)
+OLD: *THANK YOU FOR PLAYING
+NEW: 
+
+#src/main.c#144  credits line (* at the start: a heading)
+OLD: New Game+ awaits.
+NEW: 
+
+#src/main.c#145  credits line (* at the start: a heading)
+OLD: Ask the Traveler at the Last Camp.
+NEW: 
+
+==================== DEBUG PAGE ====================
+
+#src/main.c#936  dbNames
+OLD: Go to
+NEW: 
+
+#src/main.c#937  dbNames
+OLD: Spawn
+NEW: 
+
+#src/main.c#938  dbNames
+OLD: Give item
+NEW: 
+
+#src/main.c#939  dbNames
+OLD: Set level
+NEW: 
+
+#src/main.c#940  dbNames
+OLD: Gold
+NEW: 
+
+#src/main.c#941  dbNames
+OLD: Points
+NEW: 
+
+#src/main.c#942  dbNames
+OLD: Acts done
+NEW: 
+
+#src/main.c#943  dbNames
+OLD: Quest
+NEW: 
+
+#src/main.c#944  dbNames
+OLD: Kill all monsters
+NEW: 
+
+#src/main.c#945  dbNames
+OLD: Heal and refill
+NEW: 
+
+#src/main.c#946  dbNames
+OLD: All waypoints
+NEW: 
+
+#src/main.c#947  dbNames
+OLD: God mode
+NEW: 
+
+#src/main.c#948  dbNames
+OLD: One-hit kills
+NEW: 
+
+#src/main.c#949  dbNames
+OLD: Revel rift here
+NEW: 
+
+#src/main.c#950  dbNames
+OLD: Where am I
+NEW: 
+
+#src/main.c#951  dbNames
+OLD: New Game+ now
+NEW: 
+
+#src/main.c#952  dbNames
+OLD: Play the ending
+NEW: 
+
+#src/main.c#953  dbSpawn
+OLD: Monster
+NEW: 
+
+#src/main.c#954  dbSpawn
+OLD: Champion
+NEW: 
+
+#src/main.c#955  dbSpawn
+OLD: Archer
+NEW: 
+
+#src/main.c#956  dbSpawn
+OLD: Cultist
+NEW: 
+
+#src/main.c#957  dbSpawn
+OLD: Gildling
+NEW: 
+
+#src/main.c#958  dbSpawn
+OLD: Act boss
+NEW: 
+
+#src/main.c#959  dbItems
+OLD: Normal piece
+NEW: 
+
+#src/main.c#960  dbItems
+OLD: Magic piece
+NEW: 
+
+#src/main.c#961  dbItems
+OLD: Rare piece
+NEW: 
+
+#src/main.c#962  dbItems
+OLD: Unique piece
+NEW: 
+
+#src/main.c#963  dbItems
+OLD: Life potions
+NEW: 
+
+#src/main.c#964  dbItems
+OLD: Stamina potions
+NEW: 
+
+#src/main.c#965  dbItems
+OLD: Book of Skill
+NEW: 
+
+#src/main.c#966  dbItems
+OLD: Elixir
+NEW: 
+
+#src/main.c#967  dbItems
+OLD: Four Winds scroll
+NEW: 
+
+#src/main.c#968  dbItems
+OLD: Portal scrolls
+NEW: 
+
+#src/main.c#972  dbPoints
+OLD: +5 stat
+NEW: 
+
+#src/main.c#973  dbPoints
+OLD: +1 skill
+NEW: 
+
+#src/main.c#974  dbPoints
+OLD: +5 skill
+NEW: 
+
+==================== OTHER MESSAGES ====================
+
+#src/main.c#403  src/main.c:881
+OLD:   (done)
+NEW: 
+
+#src/main.c#482  src/main.c:2031
+OLD: Saved in slot %d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#483  src/main.c:2032
+OLD: The Controller Pak is full
+NEW: 
+
+#src/main.c#484  src/main.c:2032
+OLD: No Controller Pak in controller 1
+NEW: 
+
+#src/main.c#511  src/main.c:2078
+OLD: %d piece%s to read: %d gold.
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/main.c#516  src/main.c:2092
+OLD: %d identified for %d gold.
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#517  src/main.c:2093
+OLD: %d more when you have the gold.
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#777  src/main.c:2958
+OLD: Your %s? Ask again and it's done.
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#784  src/main.c:2992
+OLD: talk to %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#785  src/main.c:2993
+OLD: trade with %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#786  src/main.c:2994
+OLD: %s identifies, for gold
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#787  src/main.c:2995
+OLD: talk to %s
+NEW: 
+(note: keep %s (numbers and words the game puts in))
+
+#src/main.c#975  src/main.c:3582
+OLD: not given
+NEW: 
+
+#src/main.c#982  src/main.c:3588
+OLD: %d (now %d)
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#985  src/main.c:3591
+OLD: %d of 7
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#986  src/main.c:3592
+OLD: now NG+%d
+NEW: 
+(note: keep %d (numbers and words the game puts in))
+
+#src/main.c#989  src/main.c:3594
+OLD: On
+NEW: 
+
+#src/main.c#990  src/main.c:3594
+OLD: Off
+NEW: 
+
+#src/main.c#992  src/main.c:3595
+OLD: On
+NEW: 
+
+#src/main.c#993  src/main.c:3595
+OLD: Off
+NEW: 
+
+#src/main.c#1076  src/main.c:4688
+OLD: THE TRAVELER
+NEW: 
+
+#src/main.c#1084  src/main.c:4732
+OLD: Tome of Insight
+NEW: 
+
+#src/main.c#1085  src/main.c:4732
+OLD: Healing Potion
+NEW: 
+
+#src/main.c#1091  src/main.c:4778
+OLD: %d STAT + %d SKILL POINTS (%s)
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/main.c#1092  src/main.c:4779
+OLD: %d STAT POINT%s (%s)
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/main.c#1095  src/main.c:4780
+OLD: %d SKILL POINT%s (%s)
+NEW: 
+(note: keep %d %s (numbers and words the game puts in))
+
+#src/main.c#1120  src/main.c:4823
+OLD: NEW GAME
+NEW: 
+
+#src/main.c#1121  src/main.c:4823
+OLD: CONTINUE
+NEW: 
+
+#src/main.c#1122  src/main.c:4823
+OLD: OPTIONS
+NEW: 
+
+#src/main.c#1123  src/main.c:4823
+OLD: SOUND TEST
+NEW: 
+
+#src/main.c#1142  src/main.c:4865
+OLD: RIGHT
+NEW: 
+
+#src/main.c#1143  src/main.c:4865
+OLD: LEFT
+NEW: 
+
+#src/main.c#1144  src/main.c:4865
+OLD: UP
+NEW: 
+
+#src/main.c#1145  src/main.c:4865
+OLD: DOWN
+NEW: 

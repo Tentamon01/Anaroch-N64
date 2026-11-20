@@ -34,7 +34,16 @@ M('-size', `${W}x${H}`, 'xc:#b00810', '(', T('shape'), '-morphology', 'dilate', 
   '-channel', 'A', '-evaluate', 'multiply', '0.6', '+channel', T('glow'));
 M(T('glow'), T('ringback'), '-compose', 'over', '-composite', T('tent'), '-compose', 'over', '-composite', T('suckers'), '-compose', 'over', '-composite',
   T('ringfront'), '-compose', 'over', '-composite', T('drop'), '-compose', 'over', '-composite', T('text'), '-compose', 'over', '-composite', 'PNG32:assets/title_tenta.png');
-for (const n of ['ringback', 'ringfront', 'tent', 'suckers', 'drop', 'mask', 'blood', 'text', 'shape', 'glow']) fs.rmSync(T(n), { force: true });
+// the studio's seal (docs/seal.html, look A, rendered at 840 pixels into tools/seal_840.png): in place of the emblem
+// above when it is there, the same dark red glow behind it
+if (fs.existsSync('tools/seal_840.png')) {
+  M('tools/seal_840.png', '-resize', '196x196', '-background', 'none', '-gravity', 'center', '-extent', `${W}x${H}`, T('seal'));
+  M(T('seal'), '-alpha', 'extract', T('sshape'));
+  M('-size', `${W}x${H}`, 'xc:#b00810', '(', T('sshape'), '-morphology', 'dilate', 'disk:3', '-blur', '0x10', '-level', '0%,150%', ')', '-alpha', 'off', '-compose', 'copy_opacity', '-composite',
+    '-channel', 'A', '-evaluate', 'multiply', '0.6', '+channel', T('sglow'));
+  M(T('sglow'), T('seal'), '-compose', 'over', '-composite', 'PNG32:assets/title_tenta.png');
+}
+for (const n of ['ringback', 'ringfront', 'tent', 'suckers', 'drop', 'mask', 'blood', 'text', 'shape', 'glow', 'seal', 'sshape', 'sglow']) fs.rmSync(T(n), { force: true });
 console.log('wrote assets/title_tenta.png');
 
 // ---------------------------------------------------------------- the splash's scene (the game plays it)

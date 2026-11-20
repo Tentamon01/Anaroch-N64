@@ -246,10 +246,65 @@ def find_literal(lines, kth):
     return None
 
 
+TXT = os.path.join(ROOT, 'docs', 'texts.txt')
+TXT_HEAD = """ANAROCH 64 - EVERY TEXT OF THE GAME
+====================================
+
+How to use this file (it opens in Notepad):
+- Each text has three lines: where it is (#...), what it says now (OLD:), and an empty NEW: line.
+- To change a text, write your version after "NEW: " on its line. Leave NEW: empty to keep the text as it is.
+- Do not change the # lines or the OLD: lines: they tell the import where each text lives.
+- Keep placeholders like %d, %s, %.1f and %% where they are: the game puts numbers and words there.
+- Line limits: about 46 characters for NPC talk, quest lines and messages; about 44 for subtitles.
+  Each line of a two-line text is its own entry.
+- A "(note: ...)" line under some texts says what to keep or how long it may be.
+- Send the file back as it is. Applied with: python tools/texts.py import docs/texts.txt
+
+Example of a change:
+#src/main.c#570  ODA THE FARMER: talk 1, line 1
+OLD: Gideon trades, Brother Ansel reads runes,
+NEW: Gideon sells, Brother Ansel reads runes,
+
+"""
+
+
+def export_txt():
+    rows = all_rows()
+    out, cat = [TXT_HEAD], None
+    for r in rows:
+        if r['cat'] != cat:
+            cat = r['cat']; out.append(f"\n==================== {cat.upper()} ====================\n")
+        out.append(f"\n#{r['id']}  {r['where']}\nOLD: {r['text']}\nNEW: \n")
+        if r['note']:
+            out.append(f"(note: {r['note']})\n")
+    open(TXT, 'w', encoding='utf-8-sig', newline='\r\n').write(''.join(out))
+    print(f'wrote {TXT}: {len(rows)} texts')
+
+
+def read_txt(path):
+    """the rows of docs/texts.txt as [id, category, where, old, new]"""
+    rows, cur, begun = [], None, False
+    for line in open(path, encoding='utf-8-sig').read().replace('\r\n', '\n').split('\n'):
+        if line.startswith('==================== ') and line.strip().endswith('===='):   # (the texts begin at the first category heading: the example above it is not one)
+            begun = True; cur = None; continue
+        if not begun:
+            continue
+        if line.startswith('#') and '#' in line[1:]:
+            rid = line[1:].split('  ', 1)[0].strip()
+            cur = [rid, '', '', None, None]; rows.append(cur)
+        elif cur is not None and line.startswith('OLD: '):
+            cur[3] = line[5:]
+        elif cur is not None and line.startswith('NEW:'):
+            v = line[4:]
+            v = v[1:] if v.startswith(' ') else v
+            cur[4] = v if v.strip() else None
+    return rows
+
+
 def import_(path):
     over = json.load(open(OVERRIDES, encoding='utf-8')) if os.path.exists(OVERRIDES) else {}
     files, changed, problems = {}, 0, []
-    for row in read_xlsx(path, 'Texts')[1:]:
+    for row in (read_txt(path) if path.lower().endswith('.txt') else read_xlsx(path, 'Texts')[1:]):
         rid, cat, where, old, new = row[:5]
         if rid is None or new is None or str(new) == '' or str(new) == str(old):
             continue
@@ -298,6 +353,8 @@ def import_(path):
 
 if __name__ == '__main__':
     if len(sys.argv) > 1 and sys.argv[1] == 'import':
-        import_(sys.argv[2] if len(sys.argv) > 2 else XLSX)
-    else:
+        import_(sys.argv[2] if len(sys.argv) > 2 else TXT)
+    elif len(sys.argv) > 1 and sys.argv[1] == 'xlsx':
         export()
+    else:
+        export_txt()                                   # (the plain text file: it opens anywhere)
