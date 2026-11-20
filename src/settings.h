@@ -25,9 +25,7 @@ int  first_button(joypad_buttons_t b);                   // the first BTN_* set 
 void bind_action(int act, int btn);                      // an action already on that button takes the old button
 
 // the cartridge's EEPROM (16 kbit): settings in the first 32 bytes, the saved game after them
-#define SAVE_SETTINGS_AT 0
-#define SAVE_GAME_AT     32   // (no longer used: the games are on the Controller Pak)
-bool eeprom_ok(void);
+#define SAVE_SETTINGS_AT 0     // (on the cartridge's SRAM; the games from 0x1000: save.c)
 void settings_load(void);                                // defaults when nothing valid is there
 void settings_save(void);
 

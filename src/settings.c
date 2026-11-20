@@ -1,5 +1,7 @@
 #include <string.h>
 #include "settings.h"
+#include "save.h"
+#include "sram.h"
 
 Settings S;
 
@@ -55,19 +57,20 @@ int cheat_feed(int btn) {
   return -1;
 }
 
-// ---- on the EEPROM: "AS" + version + the settings + a checksum byte
+// ---- on the cartridge's SRAM, at its start (save.c keeps the games from 4 KiB): "AS" + version + the settings + a
+// checksum byte
 typedef struct { char tag[2]; uint8_t version; Settings s; uint8_t sum; } SettingsBlock;
 #define SETTINGS_VERSION 4          // (4: the cheats)
+#define SETTINGS_BYTES ((sizeof(SettingsBlock) + 15) & ~(size_t)15)   // (DMA: whole 16-byte lines, aligned)
+_Static_assert(SETTINGS_BYTES <= 0x1000, "settings too big");
+static union { SettingsBlock b; uint8_t raw[SETTINGS_BYTES]; } sio __attribute__((aligned(16)));
 static uint8_t sum_of(const void *p, int n) { const uint8_t *b = p; uint8_t s = 0x5A; for (int i = 0; i < n; i++) s = (uint8_t)(s * 31 + b[i]); return s; }
-
-bool eeprom_ok(void) { return eeprom_present() == EEPROM_16K; }
 
 void settings_load(void) {
   settings_default();
-  if (!eeprom_ok()) return;
-  SettingsBlock b;
-  _Static_assert(sizeof(SettingsBlock) <= SAVE_GAME_AT - SAVE_SETTINGS_AT, "settings too big");
-  eeprom_read_bytes(&b, SAVE_SETTINGS_AT, sizeof b);
+  if (!save_sram_ok()) return;
+  sram_read(sio.raw, SAVE_SETTINGS_AT, SETTINGS_BYTES);
+  SettingsBlock b = sio.b;
   if (b.tag[0] != 'A' || b.tag[1] != 'S' || b.version != SETTINGS_VERSION || b.sum != sum_of(&b.s, sizeof b.s)) return;
   for (int a = 0; a < ACT_COUNT; a++) if (b.s.binds[a] >= BTN_COUNT) return;
   S = b.s;
@@ -78,8 +81,9 @@ void settings_load(void) {
 }
 
 void settings_save(void) {
-  if (!eeprom_ok()) return;
-  SettingsBlock b = {{'A', 'S'}, SETTINGS_VERSION, S, 0};
-  b.sum = sum_of(&b.s, sizeof b.s);
-  eeprom_write_bytes(&b, SAVE_SETTINGS_AT, sizeof b);
+  if (!save_sram_ok()) return;
+  memset(sio.raw, 0, SETTINGS_BYTES);
+  sio.b = (SettingsBlock){{'A', 'S'}, SETTINGS_VERSION, S, 0};
+  sio.b.sum = sum_of(&sio.b.s, sizeof sio.b.s);
+  sram_write(sio.raw, SAVE_SETTINGS_AT, SETTINGS_BYTES);
 }

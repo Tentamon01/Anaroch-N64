@@ -173,7 +173,8 @@ $(BUILD_DIR)/$(PROJECT_NAME).dfs: $(assets_conv)
 $(BUILD_DIR)/$(PROJECT_NAME).elf: $(src:%.c=$(BUILD_DIR)/%.o)
 
 $(PROJECT_NAME).z64: N64_ROM_TITLE = "Anaroch 64"
-$(PROJECT_NAME).z64: N64_ROM_SAVETYPE = eeprom16k
+$(PROJECT_NAME).z64: N64_ROM_SAVETYPE = sram256k        # (the games and settings on the cartridge: src/save.c)
+$(PROJECT_NAME).z64: N64_ROM_EXPANSIONPAK = required
 $(PROJECT_NAME).z64: $(BUILD_DIR)/$(PROJECT_NAME).dfs
 
 clean:

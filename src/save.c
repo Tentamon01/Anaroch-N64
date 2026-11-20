@@ -5,10 +5,12 @@
 #include "save.h"
 #include "settings.h"
 #include "items.h"
+#include "sram.h"
 
-// Three saved games on the Controller Pak in controller 1, a note each ("ANAROCH" A, B, C, game code NANR): the hero
-// (stats, level, experience, gear, bag, belt, skills, waypoints, the acts done, the mercenary) and gold. Loading puts
-// the hero back in the town. The settings stay on the cartridge's EEPROM.
+// Three saved games on the cartridge's SRAM (32 KiB, battery-backed): the hero (stats, level, experience, gear, bag,
+// belt, skills, waypoints, the acts done, the mercenary) and gold. Loading puts the hero back in the town. The settings
+// are on the SRAM too (settings.c). Games saved on a Controller Pak before (controller 1, a note each "ANAROCH" A, B, C,
+// game code NANR) are still read: a slot empty on the cartridge shows the pak's, and saving puts it on the cartridge.
 
 // what is kept: only what the player made; everything else is worked out again by stats_recalc
 typedef struct {
@@ -38,7 +40,19 @@ static uint8_t sum_n(const SaveData *d, unsigned size) {
 }
 static uint8_t sum_of(const SaveData *d) { return sum_n(d, sizeof *d); }
 
-// ---- the pak
+// ---- the cartridge's SRAM: a slot every 4 KiB from 4 KiB (the settings sit at 0)
+#define SLOT_AT(slot) (0x1000 + (slot) * 0x1000)
+_Static_assert(sizeof(SaveData) <= 0x1000, "a saved game must fit its 4 KiB");
+static int sramState;                                    // 0 not looked at, 1 there, -1 missing
+bool save_sram_ok(void) {
+  if (!sramState) { sram_init(); sramState = sram_detect() > 0 ? 1 : -1; }
+  return sramState > 0;
+}
+#define SLOT_BYTES ((sizeof(SaveData) + 15) & ~(size_t)15)   // (DMA: whole 16-byte lines, from an aligned buffer)
+static union { SaveData d; uint8_t raw[SLOT_BYTES]; } io __attribute__((aligned(16)));
+static bool valid(const SaveData *d) { return d->tag[0] == 'A' && d->tag[1] == 'G' && d->version == SAVE_VERSION && d->sum == sum_of(d); }
+
+// ---- the pak (only read: the games saved there before the cartridge kept them)
 static bool mounted;
 static int lastError;
 static bool pak_ready(void) {
@@ -57,7 +71,7 @@ static void note_name(int slot, char *buf, int n) { snprintf(buf, n, "cpak1:/NAN
 #else
 static void note_name(int slot, char *buf, int n) { snprintf(buf, n, "cpak1:/NANR.AN-ANAROCH.%c", 'A' + slot); }
 #endif
-static bool read_slot(int slot, SaveData *d) {
+static bool read_pak_slot(int slot, SaveData *d) {
   if (!pak_ready()) return false;
   char fn[48]; note_name(slot, fn, sizeof fn);
   FILE *f = fopen(fn, "rb");
@@ -81,6 +95,14 @@ static bool read_slot(int slot, SaveData *d) {
   return true;
 }
 
+static bool read_slot(int slot, SaveData *d) {
+  if (!save_sram_ok()) { lastError = SAVE_NO_SRAM; return false; }
+  sram_read(io.raw, SLOT_AT(slot), SLOT_BYTES);
+  if (valid(&io.d)) { *d = io.d; return true; }
+  if (read_pak_slot(slot, d)) return true;               // (an old game on the pak)
+  lastError = SAVE_EMPTY; return false;
+}
+
 int save_error(void) { return lastError; }
 
 bool save_slot_info(int slot, SlotInfo *out) {
@@ -96,19 +118,19 @@ bool save_slot_info(int slot, SlotInfo *out) {
 bool save_any(void) { SlotInfo s; for (int i = 0; i < SAVE_SLOTS; i++) if (save_slot_info(i, &s)) return true; return false; }
 
 bool save_game(int slot, int gold) {
-  if (!pak_ready()) return false;
+  if (!save_sram_ok()) { lastError = SAVE_NO_SRAM; return false; }
   static SaveData d; memset(&d, 0, sizeof d);
   d.tag[0] = 'A'; d.tag[1] = 'G'; d.version = SAVE_VERSION;
   d.gold = gold; d.hp = P.hp; d.str = P.str; d.def = P.def; d.dex = P.dex; d.ene = P.ene; d.level = P.level; d.points = P.points; d.xp = P.xp;
   d.merc = P.merc; d.mercName = P.mercName; d.mercClass = P.mercClass; d.mercSkills = P.mercSkills; d.mercVar = P.mercVar; d.waypoints = P.waypoints; d.actDone = P.actDone; d.skillPoints = P.skillPoints; memcpy(d.skill, P.skill, sizeof d.skill); d.activeSkill = P.activeSkill; d.quests = (uint32_t)P.quests; d.quests2 = (uint32_t)(P.quests >> 32); d.flags = P.flags; d.ngPlus = P.ngPlus;
   memcpy(d.bag, P.bag, sizeof d.bag); memcpy(d.equip, P.equip, sizeof d.equip); memcpy(d.belt, P.belt, sizeof d.belt);
   d.sum = sum_of(&d);
-  char fn[48]; note_name(slot, fn, sizeof fn);
-  FILE *f = fopen(fn, "wb");
-  if (!f) { lastError = SAVE_PAK_FULL; return false; }
-  int put = fwrite(&d, 1, sizeof d, f);
-  fclose(f);
-  if (put != (int)sizeof d) { lastError = SAVE_PAK_FULL; return false; }
+  _Static_assert(SLOT_BYTES <= 0x1000, "slot overrun");
+  memset(io.raw, 0, SLOT_BYTES); io.d = d;
+  sram_write(io.raw, SLOT_AT(slot), SLOT_BYTES);
+  memset(io.raw, 0, SLOT_BYTES);                          // read back: a cartridge without working SRAM says so
+  sram_read(io.raw, SLOT_AT(slot), SLOT_BYTES);
+  if (!valid(&io.d)) { lastError = SAVE_NO_SRAM; return false; }
   return true;
 }
 

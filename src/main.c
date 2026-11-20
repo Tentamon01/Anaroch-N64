@@ -2026,7 +2026,7 @@ static void wp_draw(void) {
   text_c(FS_GREY, 230, "up / down choose    A travel    B close");
 }
 
-// ---------------------------------------------------------------- the saved games: three slots on the Controller Pak
+// ---------------------------------------------------------------- the saved games: three slots on the cartridge (SRAM)
 // One list for saving (from the pause menu: any slot, the old game in it is replaced) and loading (from the pause menu
 // or the title's Continue: a used slot).
 static int slotMode, slotCur, slotBack;          // 0 save, 1 load; the game mode to go back to
@@ -2035,7 +2035,7 @@ static int slotErr;
 static char slotNote[48]; static float slotNoteT;
 static void slots_read(void) {
   slotErr = SAVE_OK;
-  for (int i = 0; i < SAVE_SLOTS; i++) if (!save_slot_info(i, &slotInfo[i]) && (save_error() == SAVE_NO_PAK || save_error() == SAVE_PAK_BAD)) slotErr = save_error();
+  for (int i = 0; i < SAVE_SLOTS; i++) if (!save_slot_info(i, &slotInfo[i]) && save_error() == SAVE_NO_SRAM) slotErr = save_error();   // (a missing pak is fine: it only held old games)
 }
 static void slots_open(int mode, int back) {
   slots_read();
@@ -2049,10 +2049,10 @@ static void slots_input(joypad_inputs_t in, joypad_buttons_t pressed) {
   if (slotNoteT > 0) slotNoteT -= 1.0f / FPS_LIMIT;
   if (pressed.b) { gameMode = slotBack; return; }
   if (!pressed.a) return;
-  if (slotErr != SAVE_OK) { slots_read(); return; }          // (A tries the pak again: it may have been put in)
+  if (slotErr != SAVE_OK) return;                             // (no SRAM: nothing to try again)
   if (slotMode == 0) {
     if (save_game(slotCur, gold)) { hasSave = true; slots_read(); snprintf(slotNote, sizeof slotNote, "Saved in slot %d", slotCur + 1); }
-    else snprintf(slotNote, sizeof slotNote, save_error() == SAVE_PAK_FULL ? "The Controller Pak is full" : "No Controller Pak in controller 1");
+    else snprintf(slotNote, sizeof slotNote, "The cartridge could not save");
     slotNoteT = 2.5f;
   } else if (slotInfo[slotCur].used) {
     int g;
@@ -2069,8 +2069,8 @@ static void slots_draw(void) {
   hud_rect(49, 49, 222, 112, (color_t){96, 74, 40, 255}); hud_rect(50, 50, 220, 110, (color_t){22, 19, 17, 240});
   text_c(FS_GOLD, 40, slotMode == 0 ? "SAVE THE GAME" : "LOAD A GAME");
   if (slotErr != SAVE_OK) {
-    text_c(FS_RED, 92, "%s", slotErr == SAVE_NO_PAK ? "No Controller Pak in controller 1" : "The Controller Pak cannot be read");
-    text_c(FS_GREY, 110, "put one in and press A");
+    text_c(FS_RED, 92, "This cartridge cannot save");
+    text_c(FS_GREY, 110, "(it has no save memory: SRAM)");
   } else for (int i = 0; i < SAVE_SLOTS; i++) {
     int y = 58 + i * 34;
     if (i == slotCur) hud_rect(54, y, 212, 30, (color_t){70, 54, 30, 255});
@@ -3518,7 +3518,7 @@ static void separate(void) {
 // ---------------------------------------------------------------- the map (a page of the pause menu) and the mini-map
 // The place's collision grid as a picture, a pixel a cell: walls light, low things dimmer, open ground dark, what the
 // hero has not seen left out (towns and houses are known whole). What he has seen is kept for the last MAP_SLOTS places
-// (for this session: the Controller Pak has no room for it). On it: the hero, the ways out, the waypoint, the
+// (for this session only: not saved). On it: the hero, the ways out, the waypoint, the
 // hireling, the Traveler.
 #define MAP_SLOTS 8
 #define MAP_SEE 7                                          // (how far round him he sees: cells)
@@ -4000,6 +4000,14 @@ int main(void) {
   settings_load();
   hasSave = save_any();
   areas_init();
+#ifdef SAVE_TEST
+  {                                                     // test: SAVE_TEST=1 saves a level-7 hero with 4321 gold in slot 1 and reads it back; =2 only reads (after a restart)
+    bool ok = true; SlotInfo si;
+    if (SAVE_TEST == 1) { items_new_player(); P.level = 7; stats_recalc(); ok = save_game(0, 4321); }
+    bool rd = save_slot_info(0, &si);
+    assertf(0, "SAVE_TEST %d: sram %d, saved %d, read %d, level %d, gold %d, error %d", SAVE_TEST, save_sram_ok(), ok, rd, si.level, si.gold, save_error());
+  }
+#endif
   sfx_init();
   MEMAT(1);
 
