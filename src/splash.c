@@ -20,11 +20,12 @@
 #define T_LIFT (T_STAB + 0.35f)        // it lifts him off his feet, his blood running
 #define T_PULL 4.4f                    // it yanks him back into the dark
 #define PULL_ACC 900.0f
-#define T_GLEAM 5.9f                   // the words left behind: a gleam across them
-#define T_OUT 7.7f                     // the fade out
-#define T_END 8.4f
+#define T_FIGHT 2.0f                   // he fights it, held up: four times it drags him, four times he strikes at it
+#define T_GLEAM 7.4f                   // the words left behind: a gleam across them
+#define T_OUT 9.0f                     // the fade out
+#define T_END 9.7f
 
-static sprite_t *guy[3], *tent, *sucker, *logo, *glowSpr;
+static sprite_t *guy[5], *tent, *sucker, *logo, *glowSpr;
 static float T;
 static float clampf_(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float S_;
@@ -39,7 +40,7 @@ static float rnd(void) { seed = seed * 1103515245u + 12345u; return ((seed >> 8)
 
 void splash_start(void) {
   char fn[32];
-  for (int i = 0; i < 3; i++) { snprintf(fn, sizeof fn, "rom:/sg_%d.sprite", i); guy[i] = sprite_load(fn); }
+  for (int i = 0; i < 5; i++) { snprintf(fn, sizeof fn, "rom:/sg_%d.sprite", i); guy[i] = sprite_load(fn); }
   tent = sprite_load("rom:/title_tent.sprite");
   sucker = sprite_load("rom:/title_sucker.sprite");
   logo = sprite_load("rom:/title_tenta.sprite");
@@ -49,7 +50,7 @@ void splash_start(void) {
 }
 static void splash_free(void) {
   rspq_wait();
-  for (int i = 0; i < 3; i++) sprite_free(guy[i]);
+  for (int i = 0; i < 5; i++) sprite_free(guy[i]);
   sprite_free(tent); sprite_free(sucker); sprite_free(logo); sprite_free(glowSpr);
 }
 
@@ -57,17 +58,30 @@ static void splash_free(void) {
 static float guy_x(void) {
   if (T < T_STAB) return WALK_X0 - WALK_V * T;
   float x = WALK_X0 - WALK_V * T_STAB;
-  if (T > T_PULL) x -= 0.5f * PULL_ACC * (T - T_PULL) * (T - T_PULL);
+  if (T > T_PULL) {
+    float d = T - T_PULL;
+    if (d < T_FIGHT) {                                   // four jerks, a half second each: a yank, then he holds and strikes
+      int k = (int)(d / 0.5f); float u = clampf_((d / 0.5f - k) / 0.3f, 0, 1); u = u * u * (3 - 2 * u);
+      x -= 62.5f * (k + u);
+    } else x -= 250 + 0.5f * PULL_ACC * 1.6f * (d - T_FIGHT) * (d - T_FIGHT);   // (then it has him: dragged off, still fighting)
+  }
   return x;
 }
 static float guy_lift(void) {
   if (T < T_LIFT) return 0;
   float k = clampf_((T - T_LIFT) / 0.6f, 0, 1); k = k * k * (3 - 2 * k);
-  return 34 * k + (T < T_PULL ? sinf(T * 31) * 1.5f : 0);   // (held up, twitching)
+  float jolt = 0;
+  if (T > T_PULL && T < T_PULL + T_FIGHT) { float d = T - T_PULL, u = d / 0.5f - (int)(d / 0.5f); jolt = u < 0.3f ? sinf(u / 0.3f * 3.14159f) * 6 : 0; }   // (each yank jolts him)
+  return 34 * k + (T < T_PULL ? sinf(T * 31) * 1.5f : sinf(T * 23) * 2.5f) - jolt;   // (held up, twitching; then thrashing)
 }
 static void guy_frame(int *a, int *f) {
   if (T < T_STAB) { *a = 0; *f = (int)(T * WALK_RATE / sgAnim[0].secs * sgAnim[0].frames) % sgAnim[0].frames; }
-  else { *a = 1; *f = (int)clampf_((T - T_STAB) / sgAnim[1].secs * sgAnim[1].frames, 0, sgAnim[1].frames - 1); }   // (held on it, still upright as he is dragged away: he does not fall)
+  else if (T < T_PULL) { *a = 1; *f = (int)clampf_((T - T_STAB) / sgAnim[1].secs * sgAnim[1].frames, 0, sgAnim[1].frames - 1); }   // (held on it)
+  else {                                                 // dragged: he strikes at it, jab, cross, jab, cross, and on as it takes him
+    float d = T - T_PULL; int k = (int)(d / 0.5f); float u = d / 0.5f - k;
+    if (d < T_FIGHT && u < 0.3f) { *a = 1; *f = sgAnim[1].frames - 1; }   // (yanked: struck again)
+    else { *a = 3 + (k & 1); float v = d < T_FIGHT ? (u - 0.3f) / 0.7f : fmodf(d * 2.2f, 1.0f); *f = (int)clampf_(v * sgAnim[*a].frames, 0, sgAnim[*a].frames - 1); }
+  }
 }
 static void wound(float *x, float *y) { *x = guy_x() + BELLY_DX; *y = GROUND - BELLY_Y - guy_lift(); }
 
@@ -90,7 +104,7 @@ int splash_update(float dt, bool skip) {
   }
   if (was < T_STAB + 0.15f && T >= T_STAB + 0.15f) ev |= SPLASH_SCREAM;
   if (was < T_PULL && T >= T_PULL) ev |= SPLASH_THUD;
-  if (T > T_STAB && T < T_PULL + 0.8f && rnd() < (T < T_PULL ? 0.55f : 0.9f)) {   // it runs from him, onto the floor (and as he is pulled)
+  if (T > T_STAB && T < T_PULL + T_FIGHT + 0.6f && rnd() < (T < T_PULL ? 0.55f : 0.9f)) {   // it runs from him, onto the floor (and as he is pulled)
     float x, y; wound(&x, &y); bleed(x + 4, y + 6, 1, 40, T > T_PULL ? 60 : 0);
   }
   for (int i = 0; i < DROPS; i++) if (drop[i].on) {   // the drops fall; where they land, the floor is red
