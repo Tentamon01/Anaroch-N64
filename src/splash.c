@@ -67,8 +67,7 @@ static float guy_lift(void) {
 }
 static void guy_frame(int *a, int *f) {
   if (T < T_STAB) { *a = 0; *f = (int)(T * WALK_RATE / sgAnim[0].secs * sgAnim[0].frames) % sgAnim[0].frames; }
-  else if (T < T_PULL) { *a = 1; *f = (int)clampf_((T - T_STAB) / sgAnim[1].secs * sgAnim[1].frames, 0, sgAnim[1].frames - 1); }
-  else { *a = 2; *f = (int)clampf_((T - T_PULL) * 2.2f / sgAnim[2].secs * (sgAnim[2].frames - 1), 0, 5); }   // (thrown back, limp)
+  else { *a = 1; *f = (int)clampf_((T - T_STAB) / sgAnim[1].secs * sgAnim[1].frames, 0, sgAnim[1].frames - 1); }   // (held on it, still upright as he is dragged away: he does not fall)
 }
 static void wound(float *x, float *y) { *x = guy_x() + BELLY_DX; *y = GROUND - BELLY_Y - guy_lift(); }
 

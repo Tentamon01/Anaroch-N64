@@ -1187,10 +1187,12 @@ static void gain_exp(int amount) {
   }
 }
 
+static void boss_death_start(Actor *g);
 static char sayText[2][64]; static float sayT;
 static void say(const char *a, const char *b) { snprintf(sayText[0], sizeof sayText[0], "%s", a); snprintf(sayText[1], sizeof sayText[1], "%s", b ? b : ""); sayT = 4.5f; }
 static void ghoul_killed(Actor *g) {
   if (g->boss) {                                       // the act is done: the traveler will take the hero on
+    boss_death_start(g);                                 // (his own death: see boss_death_update)
     g->boss = false; P.actDone |= 1 << act_of(areaId);
     static const char *const done[7][2] = {{"ACT I COMPLETE", "The Storm Bell rings. The Traveler awaits"}, {"ACT II COMPLETE", "The Sand Bell rings in Sunscar Post"}, {"ACT III COMPLETE", "The Reed Bell rings over Mirewatch"}, {"ACT IV COMPLETE", "The ice splits: a way opens beyond the throne"}, {"ACT V COMPLETE", "The Iron Bell rings, and the ice answers"}, {"ACT VI COMPLETE", "The Tide Bell rings: the way to the gate opens"}, {"THE PALE KING IS ENDED", "The Seven Bells ring together"}};
     if (act_of(areaId) == 6) endT = 4.5f;                // (the end: the bells, then its cutscene and the credits)
@@ -1410,6 +1412,89 @@ static void arrow_shoot(void) {
     if (d < P.reach && d < best && (dx * sinf(hero.rot) + dz * cosf(hero.rot)) / (d + 1e-3f) > 0.82f) { best = d; fx = dx / d; fz = dz / d; }
   }
   shot(fx, fz, 0, 1.0f, 0, false, 0);
+}
+// ---- the lords' deaths, each its own: the Carrion Warden bursts in blood and bone and his carrion crows scatter; the
+// Nameless Pharaoh runs out as sand; the Bramble Mother withers inside a ring of thorns; the Hoarfrost Jarl freezes,
+// then shatters; the Cinder Smith erupts and falls to ash; the storm strikes the Bellringer down; the Pale King goes out
+// in a pillar of white light
+static struct { bool on; int act; Actor *g; float t, x, z, last; } bd;
+static float bdFlash; static color_t bdFlashCol;
+static void boss_death_start(Actor *g) {
+  bd = (typeof(bd)){ true, act_of(areaId), g, 0, g->x, g->z, -1 };
+  shake = fmaxf(shake, 0.35f);
+}
+static bool bd_at(float when) { return bd.last < when && bd.t >= when; }   // (once, as the time passes `when`)
+static void bd_flash(color_t c, float k) { bdFlash = fmaxf(bdFlash, k); bdFlashCol = c; }
+static void boss_death_update(float dt) {
+  bdFlash = fmaxf(0, bdFlash - dt * 1.6f);
+  if (!bd.on) return;
+  bd.last = bd.t; bd.t += dt;
+  float x = bd.x, z = bd.z, t = bd.t;
+  #define RND (frand() - 0.5f)
+  switch (bd.act) {
+    case 0:                                                  // the Carrion Warden: blood and bone, the crows
+      if (bd_at(0.01f)) { for (int k = 0; k < 4; k++) gore_add(x + RND * 2.4f, z + RND * 2.4f, k & 1, 1.2f + frand() * 0.6f); bd_flash(RGBA32(120, 10, 10, 255), 0.5f);
+        for (int k = 0; k < 40; k++) parts_emit(x, 1.0f, z, RND * 5, 2 + frand() * 3, RND * 5, 1.4f, 0, 0.12f, 0.08f, RGBA32(220, 210, 185, 255), RGBA32(140, 120, 90, 0), -6); }
+      if (t < 2.4f && frand() < 0.8f) { float a = frand() * 6.28f; parts_emit(x + cosf(a) * 0.6f, 1.2f, z + sinf(a) * 0.6f, cosf(a) * 2.2f, 1.5f + frand() * 1.5f, sinf(a) * 2.2f, 1.6f, 0, 0.28f, 0.16f, RGBA32(20, 16, 18, 255), RGBA32(10, 8, 8, 0), 0.4f); }
+      break;
+    case 1:                                                  // the Nameless Pharaoh: sand, in a whirl going up
+      if (bd_at(0.01f)) bd_flash(RGBA32(255, 210, 120, 255), 0.6f);
+      if (t < 3.2f) for (int k = 0; k < 2; k++) { float a = t * 6 + k * 3.14f + RND, r = 0.4f + t * 0.35f; parts_emit(x + cosf(a) * r, 0.2f + t * 0.6f, z + sinf(a) * r, -sinf(a) * 1.5f, 1.2f, cosf(a) * 1.5f, 1.2f, 0, 0.22f, 0.1f, RGBA32(230, 190, 110, 230), RGBA32(200, 150, 80, 0), 0); }
+      break;
+    case 2:                                                  // the Bramble Mother: thorns round her, leaves falling, she withers
+      if (bd_at(0.01f)) { fx_add(FX_RING, x, z, 0.4f, 4.0f, 0.7f, RGBA32(120, 200, 80, 255), 0); fx_add(FX_RING, x, z, 0.3f, 2.6f, 0.6f, RGBA32(90, 150, 50, 255), 0.25f); bd_flash(RGBA32(150, 230, 110, 255), 0.4f); }
+      if (t < 3.0f && frand() < 0.7f) parts_emit(x + RND * 3, 2.6f + frand(), z + RND * 3, RND * 0.6f, -0.4f, RND * 0.6f, 2.2f, 0, 0.2f, 0.16f, RGBA32(110, 150, 60, 255), RGBA32(110, 80, 40, 0), 0.6f);
+      if (t < 1.6f && frand() < 0.6f) parts_emit(x + RND * 1.2f, 0.1f, z + RND * 1.2f, 0, 2.4f, 0, 0.9f, 0, 0.16f, 0.06f, RGBA32(80, 60, 30, 255), RGBA32(60, 40, 20, 0), 0);
+      break;
+    case 3:                                                  // the Hoarfrost Jarl: frozen solid, then in pieces
+      if (bd_at(0.01f)) { fx_add(FX_RING, x, z, 0.3f, 2.2f, 0.5f, C_FROST, 0); bd_flash(RGBA32(200, 230, 255, 255), 0.3f); }
+      if (t < 1.3f && bd.g) bd.g->stateTime = fminf(bd.g->stateTime, 0.15f);   // (his fall stops: the ice has him)
+      if (bd_at(1.3f)) {
+        bd_flash(RGBA32(230, 245, 255, 255), 0.9f); shake = fmaxf(shake, 0.5f);
+        fx_add(FX_RING, x, z, 0.5f, 5.0f, 0.6f, C_FROST, 0);
+        for (int k = 0; k < 60; k++) parts_emit(x, 1.1f + frand(), z, RND * 7, 1 + frand() * 4, RND * 7, 1.4f, 0, 0.18f, 0.1f, RGBA32(220, 240, 255, 255), RGBA32(140, 190, 240, 0), -7);
+      }
+      break;
+    case 4:                                                  // the Cinder Smith: three eruptions, then the ash
+      for (int e = 0; e < 3; e++) if (bd_at(e * 0.6f + 0.01f)) {
+        bd_flash(RGBA32(255, 150, 60, 255), 0.45f); shake = fmaxf(shake, 0.3f);
+        fx_add(FX_RING, x, z, 0.3f, 3.0f + e, 0.5f, C_FIRE, 0);
+        for (int k = 0; k < 30; k++) parts_emit(x + RND * 0.8f, 0.4f, z + RND * 0.8f, RND * 3, 3 + frand() * 4, RND * 3, 1.0f, 0, 0.35f, 0.1f, RGBA32(255, 200, 90, 255), RGBA32(200, 40, 10, 0), 2);
+      }
+      if (t > 1.8f && t < 3.6f && frand() < 0.8f) parts_emit(x + RND * 1.6f, 1.6f + frand(), z + RND * 1.6f, RND * 0.4f, -0.3f, RND * 0.4f, 2.0f, 0, 0.14f, 0.1f, RGBA32(90, 86, 82, 255), RGBA32(50, 48, 46, 0), 0.3f);
+      break;
+    case 5:                                                  // the Bellringer: the storm takes him
+      for (int e = 0; e < 3; e++) if (bd_at(e * 0.8f + 0.01f)) {
+        boltT = 0; thunderIn = 0.15f; shake = fmaxf(shake, 0.4f);
+        fx_bolt(x + RND * 1.5f, z - 3.5f, x, z, C_LIGHT); fx_bolt(x, z, x + RND * 3, z + RND * 3, C_LIGHT);
+        fx_add(FX_RING, x, z, 0.3f, 3.5f, 0.5f, RGBA32(120, 220, 210, 255), 0);
+        for (int k = 0; k < 24; k++) { float a = frand() * 6.28f; parts_emit(x, 0.2f, z, cosf(a) * 3.5f, 2 + frand() * 2, sinf(a) * 3.5f, 0.9f, 0, 0.16f, 0.06f, RGBA32(170, 230, 230, 255), RGBA32(80, 160, 180, 0), -6); }
+      }
+      break;
+    case 6:                                                  // the Pale King: a pillar of white light, and he is gone
+      if (t < 2.8f) for (int k = 0; k < 3; k++) parts_emit(x + RND * 1.0f, frand() * 0.5f, z + RND * 1.0f, 0, 3 + frand() * 3, 0, 1.4f, 0, 0.34f, 0.12f, RGBA32(255, 255, 255, 255), RGBA32(220, 210, 255, 0), 0);
+      if (bd_at(2.6f)) { bd_flash(RGBA32(255, 255, 255, 255), 1.0f); shake = fmaxf(shake, 0.45f); fx_add(FX_RING, x, z, 0.5f, 6.0f, 0.8f, C_GOLD, 0); }
+      break;
+  }
+  #undef RND
+  if (bd.t > 4.5f) bd.on = false;
+}
+// how the dying lord looks now: his tint, how far he has sunk; false: gone
+static bool boss_death_look(const Actor *a, color_t *tint, float *sink) {
+  if (!bd.on || a != bd.g) return true;
+  float t = bd.t; *sink = 0;
+  #define MIXC(c0, c1, k) RGBA32((c0).r + ((c1).r - (c0).r) * (k), (c0).g + ((c1).g - (c0).g) * (k), (c0).b + ((c1).b - (c0).b) * (k), 255)
+  switch (bd.act) {
+    case 0: *tint = MIXC(*tint, RGBA32(110, 90, 80, 255), fminf(1, t / 2)); if (t > 1.6f) *sink = (t - 1.6f) * 0.7f; break;
+    case 1: *tint = MIXC(*tint, RGBA32(230, 195, 130, 255), fminf(1, t / 1.2f)); if (t > 1.0f) *sink = (t - 1.0f) * 0.8f; break;
+    case 2: *tint = MIXC(*tint, RGBA32(110, 80, 50, 255), fminf(1, t / 2.2f)); if (t > 2.0f) *sink = (t - 2.0f) * 0.6f; break;
+    case 3: if (t >= 1.3f) return false; *tint = MIXC(*tint, RGBA32(235, 248, 255, 255), fminf(1, t / 1.0f)); break;
+    case 4: *tint = MIXC(*tint, RGBA32(60, 52, 48, 255), fminf(1, t / 2.0f)); if (t > 2.2f) *sink = (t - 2.2f) * 0.8f; break;
+    case 5: if (t > 2.0f) *sink = (t - 2.0f) * 0.7f; break;
+    case 6: if (t >= 2.6f) return false; *tint = MIXC(*tint, RGBA32(255, 255, 255, 255), fminf(1, t / 2.4f)); break;
+  }
+  #undef MIXC
+  return *sink < 2.2f;
 }
 static void burst_at(float x, float z, float radius, float mult, bool weapon, color_t c) {
   for (int k = 0; k < ghoulCount; k++) {
@@ -3514,7 +3599,10 @@ void debug_value(int row, int v, char *b, int n) {
 static void debug_give(const Item *it) { if (!bag_add(it)) drop_item(it, hero.x, hero.z + 0.8f); }
 static Actor *debug_slot(void) {                         // a free monster's place (a dead one's, or one more)
   for (int i = 0; i < ghoulCount; i++) if (ghouls[i].state == ST_GONE) return &ghouls[i];
-  return ghoulCount < MAX_GHOULS ? &ghouls[ghoulCount++] : NULL;
+  if (ghoulCount < MAX_GHOULS) return &ghouls[ghoulCount++];
+  int far = -1; float fd = -1;                             // (all in use: the one farthest from the hero, not a lord or a quest's foe)
+  for (int i = 0; i < ghoulCount; i++) { Actor *g = &ghouls[i]; if (g->boss || g->questFoe) continue; float d = dist2(g, &hero); if (d > fd) { fd = d; far = i; } }
+  return far >= 0 ? &ghouls[far] : NULL;
 }
 // true: back to the game (the menu closes)
 static bool debug_do(int row, int v) {
@@ -3658,6 +3746,13 @@ static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
 #endif
 #ifdef MAP_VIEW
   { static bool opened; if (!opened && t > MAP_VIEW) { opened = true; pause_open_map(); gameMode = 5; return; } }   // test: the map page after MAP_VIEW seconds
+#endif
+#ifdef BOSSDEATH_TEST
+  { static int st; static float t0;                         // test: the act's lord appears before the hero and dies at once
+    S.cheatOn |= 1 << CH_GOD;
+    if (st == 0 && t > 7.5f) { st = 1; t0 = t; debug_do(DB_SPAWN, 5); }
+    else if (st == 1 && t > t0 + 1.0f) { st = 2; for (int i = 0; i < ghoulCount; i++) if (ghouls[i].boss) { ghouls[i].hp = 0; actor_set_state(&ghouls[i], ST_DEAD); ghoul_killed(&ghouls[i]); } }
+    if (st) return; }
 #endif
 #ifdef ENDING_TEST
   { static bool done; if (!done && t > 9.0f) { done = true; debug_do(DB_ENDING, 0); } return; }   // test: the end (its cutscene, the credits)
@@ -4168,6 +4263,7 @@ int main(void) {
     if (pendingIdentify >= 0) { gameMode = 4; menu_open_identify(pendingIdentify); pendingIdentify = -1; }
     if (gameMode == 1) {
       rift_update(dt);
+      boss_death_update(dt);
       for (int i = 0; i < A->nPiles && i < 160; i++) if (pileOn[i]) {
         float dx = A->piles[i][0] - hero.x, dz = A->piles[i][1] - hero.z;
         if (dx * dx + dz * dz < 0.7f * 0.7f) { int n = 1 + rand() % 20; pileOn[i] = 0; gold += n; sfx_play(SFX_COIN, 0.4f); char b[12]; snprintf(b, sizeof b, "+%d", n); float_add(hero.x, 1.9f, hero.z, FS_GOLD, b); }
@@ -4549,7 +4645,12 @@ int main(void) {
           if (a->kind == KIND_GOBLIN) { spr_draw(&viewport, &camPos, &sprGoblin, a, -1, 0.8f, a->flash > 0 ? RGBA32(255, 140, 120, 255) : RGBA32(255, 225, 120, 255)); continue; }   // (the Gildling: gilt)
           float big = a->kind == KIND_GHOUL && (act_of(areaId) == 2 || act_of(areaId) == 5) ? 1.3f : 1.0f;   // (the Rotmire's toads, the coast's fish-folk: giant)
           if (a->kind == KIND_CASTER && !(a->flash > 0)) t = a->champion ? RGBA32(150, 160, 255, 255) : RGBA32(200, 160, 230, 255);
-          spr_draw(&viewport, &camPos, a->kind == KIND_CASTER ? &sprCult : a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), t);
+          float sinkB = 0; bool dying = bd.on && a == bd.g;
+          if (dying) { t = act_of(areaId) == 6 ? RGBA32(230, 220, 255, 255) : act_of(areaId) == 5 ? RGBA32(140, 230, 210, 255) : act_of(areaId) == 4 ? RGBA32(255, 150, 90, 255) : act_of(areaId) == 3 ? RGBA32(170, 215, 255, 255) : act_of(areaId) == 2 ? RGBA32(150, 210, 110, 255) : act_of(areaId) == 1 ? RGBA32(255, 215, 120, 255) : RGBA32(200, 130, 115, 255);
+            if (!boss_death_look(a, &t, &sinkB)) continue; }
+          float liftWas = a->lift; if (sinkB > 0) ((Actor *)a)->lift = liftWas - sinkB;
+          spr_draw(&viewport, &camPos, a->kind == KIND_CASTER ? &sprCult : a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss || dying ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), t);
+          ((Actor *)a)->lift = liftWas;
         }
       }
     }
@@ -4679,6 +4780,7 @@ int main(void) {
       else snprintf(pts, sizeof pts, "%d SKILL POINT%s (%s)", P.skillPoints, P.skillPoints > 1 ? "S" : "", btn_names[S.binds[ACT_BAG]]);
       text_c(FS_GOLD, 204, "%s", pts);
     }
+    if (bdFlash > 0.01f) { rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); hud_rect(0, 0, 320, 240, RGBA32(bdFlashCol.r, bdFlashCol.g, bdFlashCol.b, (uint8_t)(clampf(bdFlash, 0, 1) * 220))); rdpq_mode_blender(0); }   // (a lord's death: its flash)
     if (gameMode == 1) minimap_draw();
     text(FS_GREY, 252, 20, "%.0f FPS", fpsShown);
 #ifdef WALK_TEST

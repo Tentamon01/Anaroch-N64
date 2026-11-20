@@ -1,0 +1,87 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Tenta Games seal</title>
+<style>
+  :root { --bg: #0c0606; --bone: #e8dcc4; --ink: #c9b896; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: Georgia, 'Times New Roman', serif; }
+  h1 { font-weight: normal; letter-spacing: .2em; text-align: center; color: var(--bone); margin: 24px 16px 4px; font-size: 22px; }
+  p.sub { text-align: center; margin: 0 16px 20px; font-size: 14px; opacity: .8; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; padding: 0 16px 32px; max-width: 1150px; margin: 0 auto; }
+  .card { background: radial-gradient(circle at 50% 45%, #3a0808, #140808 70%); border: 1px solid #2a1010; border-radius: 6px; padding: 12px; }
+  .card svg { width: 100%; height: auto; display: block; }
+  .card b { display: block; color: var(--bone); font-weight: normal; letter-spacing: .12em; margin-top: 6px; font-size: 14px; }
+  .card span { font-size: 13px; opacity: .8; }
+</style></head>
+<body>
+<h1>TENTA GAMES · THE SEAL</h1>
+<p class="sub">The seal, worked up: tentacles with taper, shading and suckers; rings with beads, a rope twist and notches.</p>
+<div class="grid" id="grid"></div>
+<script>
+// a tentacle as a filled shape: a cubic curve from its root (thick) to its tip (thin, curled), shaded across, its suckers
+// along one side, smaller toward the tip
+function bez(p, t) { const u = 1 - t; return [0, 1].map(i => u*u*u*p[0][i] + 3*u*u*t*p[1][i] + 3*u*t*t*p[2][i] + t*t*t*p[3][i]); }
+function tentacle(p, w0, curl, fill, light, sucker, side = 1) {
+  const n = 40, L = [], R = [], mid = [];
+  // the curve, then a curl at its end
+  const pts = [];
+  for (let i = 0; i <= n; i++) pts.push(bez(p, i / n));
+  const e = pts[n], e2 = pts[n - 1], ang0 = Math.atan2(e[1] - e2[1], e[0] - e2[0]);
+  for (let i = 1; i <= 14; i++) { const a = ang0 + side * i * 0.32, r = curl * (1 - i / 18); const q = pts[pts.length - 1]; pts.push([q[0] + Math.cos(a) * r * 0.45, q[1] + Math.sin(a) * r * 0.45]); }
+  const N = pts.length - 1;
+  for (let i = 0; i <= N; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    const w = w0 * Math.pow(1 - i / (N + 2), 1.15) + 0.6, nx = -dy / l, ny = dx / l;
+    L.push([pts[i][0] + nx * w, pts[i][1] + ny * w]); R.push([pts[i][0] - nx * w, pts[i][1] - ny * w]); mid.push({ p: pts[i], nx, ny, w });
+  }
+  const d = 'M' + L.map(q => q.map(v => v.toFixed(1)).join(' ')).join(' L') + ' L' + R.reverse().map(q => q.map(v => v.toFixed(1)).join(' ')).join(' L') + ' Z';
+  let s = `<path d="${d}" fill="${fill}" stroke="#1a0404" stroke-width="1.2"/>`;
+  // the light along its top
+  const hl = mid.slice(0, N - 6).map(m => [m.p[0] + m.nx * m.w * 0.45, m.p[1] + m.ny * m.w * 0.45]);
+  s += `<path d="M${hl.map(q => q.map(v => v.toFixed(1)).join(' ')).join(' L')}" fill="none" stroke="${light}" stroke-width="${(w0 * 0.35).toFixed(1)}" stroke-linecap="round" opacity=".45"/>`;
+  // ridges across it, now and then
+  for (let i = 3; i < N - 4; i += 3) { const m = mid[i]; s += `<path d="M${(m.p[0] + m.nx * m.w * 0.9).toFixed(1)} ${(m.p[1] + m.ny * m.w * 0.9).toFixed(1)} Q${(m.p[0] + m.nx * m.w * 0.1 + m.ny * 1.5).toFixed(1)} ${(m.p[1] + m.ny * m.w * 0.1 - m.nx * 1.5).toFixed(1)} ${(m.p[0] - m.nx * m.w * 0.5).toFixed(1)} ${(m.p[1] - m.ny * m.w * 0.5).toFixed(1)}" fill="none" stroke="#1a0404" stroke-width=".8" opacity=".45"/>`; }
+  // the suckers, along its underside
+  for (let i = 2; i < N - 3; i += 2) { const m = mid[i], r = Math.max(0.9, m.w * 0.36); const cx = m.p[0] - m.nx * m.w * 0.82, cy = m.p[1] - m.ny * m.w * 0.82;
+    s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${sucker}" stroke="#2a0606" stroke-width=".7"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r * 0.42).toFixed(1)}" fill="#2a0606"/>`; }
+  return s;
+}
+// the rings: an outer band of beads between two lines, a notched edge, a rope twist inside, the motto on a path
+function rings(c, bone, red) {
+  const cx = 200, cy = 200; let s = '';
+  s += `<circle cx="${cx}" cy="${cy}" r="172" fill="${c.field}" stroke="${bone}" stroke-width="4"/>`;
+  for (let i = 0; i < 96; i++) { const a = i / 96 * Math.PI * 2, r0 = 172, r1 = i % 2 ? 165 : 162; s += `<line x1="${(cx + Math.cos(a) * r0).toFixed(1)}" y1="${(cy + Math.sin(a) * r0).toFixed(1)}" x2="${(cx + Math.cos(a) * r1).toFixed(1)}" y2="${(cy + Math.sin(a) * r1).toFixed(1)}" stroke="${bone}" stroke-width="1.6"/>`; }
+  s += `<circle cx="${cx}" cy="${cy}" r="158" fill="none" stroke="${bone}" stroke-width="1.5"/>`;
+  for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; s += `<circle cx="${(cx + Math.cos(a) * 151).toFixed(1)}" cy="${(cy + Math.sin(a) * 151).toFixed(1)}" r="2.6" fill="${bone}"/>`; }
+  s += `<circle cx="${cx}" cy="${cy}" r="144" fill="none" stroke="${bone}" stroke-width="1.5"/>`;
+  s += `<path id="motto" d="M ${cx - 124} ${cy} A 124 124 0 0 1 ${cx + 124} ${cy}" fill="none"/>`;
+  s += `<path id="motto2" d="M ${cx - 130} ${cy} A 130 130 0 0 0 ${cx + 130} ${cy}" fill="none"/>`;
+  s += `<text font-size="13" letter-spacing="3" fill="${bone}"><textPath href="#motto" startOffset="50%" text-anchor="middle">FROM THE DEEP</textPath></text>`;
+  s += `<text font-size="13" letter-spacing="5" fill="${bone}" opacity=".8"><textPath href="#motto2" startOffset="50%" text-anchor="middle">✦ MMXXVI ✦</textPath></text>`;
+  // the rope twist
+  for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, b = (i + 0.7) / 64 * Math.PI * 2; s += `<path d="M${(cx + Math.cos(a) * 108).toFixed(1)} ${(cy + Math.sin(a) * 108).toFixed(1)} Q${(cx + Math.cos((a + b) / 2) * 116).toFixed(1)} ${(cy + Math.sin((a + b) / 2) * 116).toFixed(1)} ${(cx + Math.cos(b) * 112).toFixed(1)} ${(cy + Math.sin(b) * 112).toFixed(1)}" fill="none" stroke="${red}" stroke-width="3" stroke-linecap="round"/>`; }
+  s += `<circle cx="${cx}" cy="${cy}" r="104" fill="none" stroke="${bone}" stroke-width="1.2"/>`;
+  return s;
+}
+function seal(c) {
+  let s = `<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">`;
+  s += rings(c, c.bone, c.rope);
+  // four tentacles from the quarters, curling inward round the name (behind the inner ring at their roots)
+  const T = [
+    [[200, 28], [164, 62], [246, 78], [218, 106]], [[372, 200], [338, 164], [322, 246], [294, 218]],
+    [[200, 372], [236, 338], [154, 322], [182, 294]], [[28, 200], [62, 236], [78, 154], [106, 182]],
+  ];
+  s += '<g transform="rotate(45 200 200)">';             // (from the diagonals: the motto and the year stay clear)
+  T.forEach((p, i) => { s += tentacle(p, 13, 22, c.tent, c.tentLight, c.sucker, i % 2 ? -1 : 1); });
+  s += '</g>';
+  s += `<text x="200" y="208" text-anchor="middle" font-size="44" letter-spacing="6" fill="${c.bone}" stroke="#1a0404" stroke-width="1">TENTA</text>`;
+  s += `<line x1="140" y1="222" x2="260" y2="222" stroke="${c.bone}" stroke-width="1"/>`;
+  s += `<text x="200" y="244" text-anchor="middle" font-size="17" letter-spacing="12" fill="${c.bone}">GAMES</text>`;
+  return s + '</svg>';
+}
+const looks = [
+  { name: 'A · BONE AND BLOOD', note: 'Bone-white rings and lettering, blood-red tentacles, as the splash is now.', field: '#1c0606', bone: '#e8dcc4', rope: '#8a1414', tent: '#9a1c1c', tentLight: '#ff9a7a', sucker: '#e8c8a8' },
+  { name: 'B · BONE TENTACLES', note: 'Pale, deep-sea tentacles over a red field: colder, older.', field: '#4a0a0a', bone: '#f0e6d2', rope: '#e8dcc4', tent: '#d8c8a8', tentLight: '#ffffff', sucker: '#8a5a4a' },
+  { name: 'C · DROWNED GOLD', note: 'Old gold rings, dark green-black tentacles: a sunken treasure.', field: '#0e0a06', bone: '#d8b048', rope: '#7a5a20', tent: '#2a3a2a', tentLight: '#8aa070', sucker: '#c8b070' },
+];
+document.getElementById('grid').innerHTML = looks.map(c => `<div class="card">${seal(c)}<b>${c.name}</b><span>${c.note}</span></div>`).join('');
+</script>
+</body></html>

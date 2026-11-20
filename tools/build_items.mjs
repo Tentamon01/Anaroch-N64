@@ -117,5 +117,7 @@ h += `#define GHOUL_HP_SHARE ${zombie.hp.toFixed(2)}f${NL}#define GHOUL_STR_SHAR
 h += `#define GHOUL_GOLD ${H.BUILTIN_REWARDS.Zombie.gold}${NL}#define GHOUL_SP ${H.BUILTIN_REWARDS.Zombie.ap}${NL}#define GOLD_DROP_CHANCE ${H.GOLD_DROP_CHANCE.toFixed(2)}f${NL}`;
 h += `// combat (combat.cjs)${NL}#define DR_BASE 80.0f${NL}#define DR_CAP 0.65f${NL}#define CRIT_BASE_CHANCE 0.05f${NL}#define CRIT_MULT 1.6f${NL}`;
 
+// the texts changed in docs/texts.xlsx (tools/texts.py import): put back over the web engine's own words
+if (fs.existsSync('tools/text_overrides.json')) for (const [from, to] of Object.entries(JSON.parse(fs.readFileSync('tools/text_overrides.json', 'utf8')))) h = h.split(`"${from}"`).join(`"${to}"`);
 fs.writeFileSync('src/items_data.h', h);
 console.log(`wrote src/items_data.h: ${bases.length} bases (${MELEE.length} weapon families x 8 tiers + 6 armor slots x 8), ${affs.length} affixes, ${uniques.length} uniques`);

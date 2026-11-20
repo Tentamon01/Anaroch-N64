@@ -547,7 +547,7 @@ function build(def, seed) {
         fire(dX + 0.75, 1.55, fz + 0.15, 0.35);                                               // a lamp by the door
       }
       const stalls = [];
-      for (let k = 0, made = 0; k < 80 && made < 4; k++) {   // market stalls round the square
+      for (let k = 0, made = 0; theme === 'post' && k < 80 && made < 4; k++) {   // market stalls round the square (Sunscar Post only: the others had no use)
         const a = rnd() * 6.283, cx = Math.round(hub[0] + Math.cos(a) * 6.5), cz = Math.round(hub[1] + Math.sin(a) * 5.4);
         if (blocked(cx, cz) || blocked(cx + 1, cz) || isRoad(cx, cz) || isRoad(cx + 1, cz)) continue;
         if (stalls.some(([sx, sz]) => Math.hypot(sx - cx, sz - cz) < 5)) continue;   // (room between them, and round the bell or the well)
