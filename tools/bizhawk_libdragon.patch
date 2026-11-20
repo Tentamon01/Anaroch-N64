@@ -1,0 +1,120 @@
+diff -ru -x '*.o' -x '*.d' a/src/entropy.c b/src/entropy.c
+--- a/src/entropy.c	2026-11-13 18:45:21.028612200 -0500
++++ b/src/entropy.c	2026-11-20 10:28:41.966481600 -0500
+@@ -9,6 +9,7 @@
+ #include "rand_internal.h"
+ #include "interrupt_internal.h"
+ #include <stdatomic.h>
++#include "interrupt.h"
+ #include <string.h>
+ 
+ /** @brief Current entropy state */
+@@ -93,7 +94,7 @@
+ static void reseed_from_entropy(void) {
+     __entropy_add_internal();
+     uint64_t e = __entropy_get();
+-    atomic_fetch_xor_explicit(&xs_state, e, memory_order_relaxed);
++    disable_interrupts(); *(volatile uint64_t *)&xs_state ^= e; enable_interrupts();   // (BizHawk build: no LLD/SCD)
+ }
+ 
+ int getentropy(void *buf, size_t len) {
+diff -ru -x '*.o' -x '*.d' a/src/n64sys.c b/src/n64sys.c
+--- a/src/n64sys.c	2026-11-13 18:45:21.536556500 -0500
++++ b/src/n64sys.c	2026-11-20 10:32:49.094804800 -0500
+@@ -386,25 +386,29 @@
+ 
+ void* sys_hw_memset(void *ptr, uint8_t value, size_t len)
+ {
+-    assertf(!hw_memset_broken, "Your emulator is not accurate enough to run this ROM.\nSpecifically, it doesn't support MI repeat mode");
++    // (BizHawk build: old Mupen64Plus has no MI repeat mode: filled by the CPU instead)
++    if (hw_memset_broken) return memset(ptr, value, len);
+     return __mi_memset(ptr, value, len);
+ }
+ 
+ void* sys_hw_memset16(void *ptr, uint16_t value, size_t len)
+ {
+-    assertf(!hw_memset_broken, "Your emulator is not accurate enough to run this ROM.\nSpecifically, it doesn't support MI repeat mode");
++    // (BizHawk build: old Mupen64Plus has no MI repeat mode: filled by the CPU instead)
++    if (hw_memset_broken) { for (size_t i = 0; i < len / 2; i++) ((uint16_t*)ptr)[i] = value; return ptr; }
+     return __mi_memset16(ptr, value, len);
+ }
+ 
+ void* sys_hw_memset32(void *ptr, uint32_t value, size_t len)
+ {
+-    assertf(!hw_memset_broken, "Your emulator is not accurate enough to run this ROM.\nSpecifically, it doesn't support MI repeat mode");
++    // (BizHawk build: old Mupen64Plus has no MI repeat mode: filled by the CPU instead)
++    if (hw_memset_broken) { for (size_t i = 0; i < len / 4; i++) ((uint32_t*)ptr)[i] = value; return ptr; }
+     return __mi_memset32(ptr, value, len);
+ }
+ 
+ void* sys_hw_memset64(void *ptr, uint64_t value, size_t len)
+ {
+-    assertf(!hw_memset_broken, "Your emulator is not accurate enough to run this ROM.\nSpecifically, it doesn't support MI repeat mode");
++    // (BizHawk build: old Mupen64Plus has no MI repeat mode: filled by the CPU instead)
++    if (hw_memset_broken) { for (size_t i = 0; i < len / 8; i++) ((uint64_t*)ptr)[i] = value; return ptr; }
+     return __mi_memset64(ptr, value, len);
+ }
+ 
+diff -ru -x '*.o' -x '*.d' a/src/rand.c b/src/rand.c
+--- a/src/rand.c	2026-11-13 18:45:21.541524400 -0500
++++ b/src/rand.c	2026-11-20 10:28:41.960594900 -0500
+@@ -8,6 +8,7 @@
+ #include "n64types.h"
+ #include "entropy.h"
+ #include <stdatomic.h>
++#include "interrupt.h"
+ #include <unistd.h>
+ #include <string.h>
+ 
+@@ -16,17 +17,15 @@
+ 
+ __attribute__((noinline))
+ uint64_t __xorshift64(_Atomic uint64_t *state) {
+-    uint64_t old = atomic_load_explicit(state, memory_order_relaxed);
+-    while (1) {
+-        uint64_t x = old;
+-        x ^= x >> 12;
+-        x ^= x << 25;
+-        x ^= x >> 27;
+-        if (atomic_compare_exchange_weak_explicit(
+-                state, &old, x,
+-                memory_order_relaxed, memory_order_relaxed))  
+-            return x * __xorshift64_mul_K;
+-    }
++    // (BizHawk build: no 64-bit LLD/SCD, which old Mupen64Plus lacks; interrupts held off around the update instead)
++    disable_interrupts();
++    uint64_t x = *(volatile uint64_t *)state;
++    x ^= x >> 12;
++    x ^= x << 25;
++    x ^= x >> 27;
++    *(volatile uint64_t *)state = x;
++    enable_interrupts();
++    return x * __xorshift64_mul_K;
+ }
+ 
+ __attribute__((noinline))
+diff -ru a/include/cop0.h b/include/cop0.h
+--- a/include/cop0.h	2026-11-13 18:45:20.251037800 -0500
++++ b/include/cop0.h	2026-11-20 10:30:51.466636600 -0500
+@@ -92,7 +92,7 @@
+  */
+ #define C0_BADVADDR() ({ \
+ 	uint64_t x; \
+-	asm volatile("dmfc0 %0,$8" : "=r" (x) : ); \
++	asm volatile("mfc0 %0,$8" : "=r" (x) : ); /* (BizHawk build: old Mupen64Plus has no DMFC0) */ \
+ 	x; \
+ })
+ 
+diff -ru a/include/n64sys.h b/include/n64sys.h
+--- a/include/n64sys.h	2026-11-13 18:45:20.396628900 -0500
++++ b/include/n64sys.h	2026-11-20 10:24:55.561350800 -0500
+@@ -119,7 +119,8 @@
+  * 
+  * @return A 64-bit virtual address to access the physical address
+  */
+- #define VirtualUncachedAddr64(_addr) ((vaddr64_t)(((_addr))|0x9000000000000000ull))
++ // (BizHawk build: below 512 MiB, the classic uncached segment, which old Mupen64Plus understands; the console too)
++ #define VirtualUncachedAddr64(_addr) ((vaddr64_t)((uint64_t)(_addr) < 0x20000000ull ? (uint64_t)(int64_t)(int32_t)(0xA0000000u | (uint32_t)(_addr)) : ((_addr))|0x9000000000000000ull))
+ 
+ /**
+  * @brief Return the uncached memory address for a given virtual address
