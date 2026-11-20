@@ -136,6 +136,40 @@ const PERSON = {
   // faces, the blade before his middle), a step into it; the strike at 0.45 of the swing (the game deals it at 0.44)
   chop: { ms: 560, stance: 'Idle_Loop', kf: [[0, {}], [0.28, { rx: -2.9, rz: 0.05, lx: -0.5, lz: -0.2, cx: -0.14 }], [0.45, { rx: -1.05, rz: 0.18, lx: -0.7, lz: -0.25, cx: 0.32, lg: 0.22 }],
     [0.64, { rx: -0.65, rz: 0.15, lx: -0.5, cx: 0.26, lg: 0.18 }], [1, {}]] },
+  // the hero's own attacks, one for each kind of weapon, all from a square stance and aimed along the way he faces; each
+  // lands at the moment the game deals the blow (heroAtkHit in src/main.c: the second number of the strike's key)
+  // dagger: a quick stab from the hip (0.40)
+  hdagger: { ms: 380, stance: 'Idle_Loop', kf: [[0, {}], [0.22, { rx: -0.35, rz: -0.2, re: -1.7, cy: 0.35, lx: -0.4, le: -1.0 }],
+    [0.40, { rx: -1.5, rz: 0.15, re: -0.05, cy: -0.4, cx: 0.18, lg: 0.25, lx: 0.3 }], [0.62, { rx: -1.35, rz: 0.1, re: -0.2, cy: -0.3, cx: 0.14, lg: 0.2 }], [1, {}]] },
+  // sword: a slash from high over the right shoulder, down across him to the left (0.44)
+  hsword: { ms: 540, stance: 'Idle_Loop', kf: [[0, {}], [0.26, { rx: -2.6, rz: -0.55, re: -0.6, cy: 0.45, cx: -0.1, lx: -0.5, lz: -0.3 }],
+    [0.44, { rx: -1.3, rz: 0.45, re: -0.1, cy: -0.2, cx: 0.22, lg: 0.2, lx: -0.3 }], [0.62, { rx: -0.7, rz: 0.85, cy: -0.5, cx: 0.2, lg: 0.18 }], [1, {}]] },
+  // axe: both hands high behind the head, leaning back, then a hard chop straight down before him (0.52)
+  haxe: { ms: 640, stance: 'Idle_Loop', kf: [[0, {}], [0.32, { rx: -3.0, lx: -3.0, rz: 0.3, lz: -0.3, re: -0.9, le: -0.9, cx: -0.25, dy: 0.02 }],
+    [0.52, { rx: -0.9, lx: -0.9, rz: 0.4, lz: -0.4, re: -0.1, le: -0.1, cx: 0.45, lg: 0.3, dy: -0.06 }], [0.72, { rx: -0.6, lx: -0.6, rz: 0.4, lz: -0.4, cx: 0.4, lg: 0.26, dy: -0.06 }], [1, {}]] },
+  // mace: a flat sweep at chest height, out to the right and round across the front (0.50)
+  hmace: { ms: 560, stance: 'Idle_Loop', kf: [[0, {}], [0.28, { rx: -1.35, rz: -1.25, re: -0.5, cy: 0.65, lx: -0.4 }],
+    [0.50, { rx: -1.45, rz: 0.2, re: -0.05, cy: 0.0, cx: 0.12, lg: 0.15, lx: -0.2 }], [0.70, { rx: -1.3, rz: 1.0, cy: -0.6, cx: 0.1, lg: 0.15 }], [1, {}]] },
+  // flail: the head whirled round above him, then brought down before him on its chain (0.50)
+  hflail: { ms: 620, stance: 'Idle_Loop', kf: [[0, {}], [0.12, { rx: -2.4, rz: -0.6, re: -0.3, cx: -0.08 }], [0.22, { rx: -2.8, rz: 0.4, re: -0.3, cy: -0.2 }],
+    [0.32, { rx: -2.4, rz: -0.7, re: -0.3, cy: 0.3, cx: -0.12 }], [0.50, { rx: -1.0, rz: 0.2, re: 0, cx: 0.35, lg: 0.22 }], [0.70, { rx: -0.7, rz: 0.2, cx: 0.3, lg: 0.2 }], [1, {}]] },
+  // hammer: swung up from low behind him, crouching, over the top and slammed into the ground before him (0.56)
+  hhammer: { ms: 800, stance: 'Idle_Loop', kf: [[0, {}], [0.20, { rx: 0.6, lx: 0.6, rz: 0.3, lz: -0.3, cx: 0.15, cy: 0.5, dy: -0.06, lg: 0.2 }],
+    [0.38, { rx: -3.1, lx: -3.1, rz: 0.3, lz: -0.3, re: -0.7, le: -0.7, cx: -0.3, cy: 0.1 }],
+    [0.56, { rx: -0.45, lx: -0.45, rz: 0.4, lz: -0.4, cx: 0.6, lg: 0.35, dy: -0.12 }], [0.80, { rx: -0.4, lx: -0.4, rz: 0.4, lz: -0.4, cx: 0.55, lg: 0.32, dy: -0.12 }], [1, {}]] },
+  // spear: drawn back in both hands, then a long lunge straight ahead (0.45)
+  hspear: { ms: 620, stance: 'Idle_Loop', kf: [[0, {}], [0.25, { rx: -0.6, re: -1.6, lx: -0.9, lz: -0.2, le: -1.0, cy: 0.45, cx: -0.1 }],
+    [0.45, { rx: -1.55, rz: 0.2, re: 0, lx: -1.35, lz: -0.45, le: -0.2, cy: -0.15, cx: 0.25, lg: 0.35 }], [0.66, { rx: -1.45, rz: 0.2, lx: -1.3, lz: -0.4, le: -0.3, cy: -0.1, cx: 0.2, lg: 0.3 }], [1, {}]] },
+  // whip: cocked back over the shoulder, elbow high, then a quick snap out in front (0.50)
+  hwhip: { ms: 520, stance: 'Idle_Loop', kf: [[0, {}], [0.30, { rx: -2.5, rz: -0.35, re: -1.8, cy: 0.4, cx: -0.12, lx: -0.6 }],
+    [0.42, { rx: -2.0, rz: -0.1, re: -0.6, cy: 0.1 }], [0.50, { rx: -1.2, rz: 0.15, re: 0, cy: -0.25, cx: 0.2, lg: 0.15 }], [0.70, { rx: -0.8, rz: 0.2, cy: -0.2, cx: 0.15, lg: 0.12 }], [1, {}]] },
+  // bow: held out before him, the string drawn back to his cheek, aimed, loosed (0.50): no swing
+  hbow: { ms: 760, stance: 'Idle_Loop', kf: [[0, {}], [0.18, { rx: -1.5, rz: 0.05, re: 0, lx: -1.3, lz: -0.55, le: -0.6, cy: -0.25 }],
+    [0.46, { rx: -1.5, rz: 0.05, re: 0, lx: -1.45, lz: -1.05, le: -2.2, cy: -0.35 }], [0.50, { rx: -1.5, rz: 0.05, re: 0, lx: -1.2, lz: -1.25, le: -1.6, cy: -0.4 }],
+    [0.72, { rx: -1.45, rz: 0.05, re: -0.1, lx: -0.8, lz: -1.0, le: -1.0, cy: -0.3 }], [1, {}]] },
+  // bare hands: a right jab (0.40)
+  hfist: { ms: 380, stance: 'Idle_Loop', kf: [[0, {}], [0.2, { rx: -0.7, rz: -0.15, re: -1.9, lx: -0.9, le: -1.8, cy: 0.3 }],
+    [0.40, { rx: -1.5, rz: 0.3, re: 0, lx: -0.8, le: -1.8, cy: -0.4, cx: 0.12, lg: 0.15 }], [0.62, { rx: -1.3, rz: 0.25, re: -0.4, lx: -0.8, le: -1.8, cy: -0.3 }], [1, {}]] },
   // the splash's man: both hands on the tentacle in his stomach, straining to push it out (close, then shoving, leaning back)
   grab: { ms: 900, stance: 'Idle_Loop', kf: [[0, G0 = { rx: -0.8, lx: -0.8, rz: 0.35, lz: -0.35, re: -1.3, le: -1.3, cx: 0.12 }],
     [0.5, { rx: -0.75, lx: -0.75, rz: 0.4, lz: -0.4, re: -0.25, le: -0.25, cx: -0.38, cy: 0.2 }], [1, G0]] },
@@ -326,7 +360,8 @@ if (glbPath) {
 let weapon = null;
 if (weaponName) {
   const wg = readGLB(`assets/${weaponName}.glb`);
-  const grip = { gear_w0: -0.06, gear_w1: -0.085, gear_w6: -0.45 }[weaponName.replace(/_\d+$/, '')] || 0;
+  const fam = +(weaponName.match(/^gear_w(\d)_/) || [0, -1])[1];
+  const grip = [-0.06, -0.085, -0.43, -0.34, -0.35, -0.41, -0.45, -0.18, 0][fam] ?? 0;   // (src/gear_grip.h)
   const tris = [];
   for (const p of wg.json.meshes[0].primitives) {
     const P = accessor(wg, p.attributes.POSITION).data, N = accessor(wg, p.attributes.NORMAL).data, C = accessor(wg, p.attributes.COLOR_0).data;
@@ -341,7 +376,14 @@ if (weaponName) {
   const tilt = 68 * Math.PI / 180;
   const blade = new THREE.Vector3(0, 0, 1).multiplyScalar(Math.cos(tilt)).add(handDir.clone().multiplyScalar(Math.sin(tilt))).normalize();
   const edge = new THREE.Vector3(0, 1, 0), flat = new THREE.Vector3().crossVectors(edge, blade);
-  const weaponRest = new THREE.Matrix4().makeBasis(blade, flat, edge).setPosition(palm);
+  let weaponRest = new THREE.Matrix4().makeBasis(blade, flat, edge).setPosition(palm);
+  if (fam === 8) {                                      // a bow: across the fist, upright, its belly out along the arm (a staff held so would be a spear)
+    const up = new THREE.Vector3(...(process.env.BOWUP || '0,0,1').split(',').map(Number)).normalize(), along = blade.clone();
+    weaponRest = new THREE.Matrix4().makeBasis(up, new THREE.Vector3().crossVectors(along, up), along).setPosition(palm);
+  }
+  // turned about its haft, so an edge faces into the blow (the axe's head was edge-up)
+  const roll = process.env.WROLL !== undefined ? +process.env.WROLL : ({ 2: -Math.PI / 2 }[fam] || 0);
+  if (roll) weaponRest.multiply(new THREE.Matrix4().makeRotationX(roll));
   weapon = { parts: tris, hand, local: restWorld[hand].clone().invert().multiply(weaponRest) };
   if (G && holdSpec) {                                  // (the converted model's own hold matrix, in model units: x64)
     const [file, name] = holdSpec.split(':'), hs = fs.readFileSync(file, 'utf8');

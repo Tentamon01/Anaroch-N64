@@ -5,6 +5,7 @@
 #include "settings.h"
 #include "icons.h"
 #include "skills.h"
+#include "weapon_kinds.h"
 
 // ---------------------------------------------------------------- layout (320 x 240 units)
 #define CELL 15                          // a bag cell
@@ -334,6 +335,7 @@ static void tooltip(const Item *it, int y) {
   int f = item_family(it);
   if (item_slot(it) == SLOT_WEAPON && f >= 0) {
     text(FS_WHITE, 16, y, "Damage %d-%d   %s   %.2f s   %s %.1f", wMin, wMax, families[f].name, families[f].swing, families[f].ranged ? "range" : "reach", families[f].reach); y += 10;
+    text(FS_GREY, 16, y, "%s.  %s", dtNames[weaponKinds[f].dtype], weaponKinds[f].about); y += 10;
   }
   line[0] = 0;
   if (def) { snprintf(buf, sizeof buf, "Defense +%d   ", def); strcat(line, buf); }

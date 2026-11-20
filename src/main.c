@@ -20,7 +20,8 @@
 #include "settings.h"
 #include "save.h"
 #include "hero_rig.h"
-#include "spr_hero.h"
+#include "weapon_kinds.h"
+#include "hero_sets.h"   // (the hero: a set of pictures per weapon kind and body armor look)
 #include "spr_ghoul.h"
 #include "spr_merc.h"
 #include "spr_merc1.h"
@@ -1329,11 +1330,25 @@ static void hurt(Actor *a, int dmg, float fromX, float fromZ, bool crit) {
 }
 
 // ---------------------------------------------------------------- the hero's blows
+// the weapon in his hand (FAMILY_COUNT: bare hands) and what a monster's body is made of (src/weapon_kinds.h)
+static int wkind_now(void) { return P.equip[SLOT_WEAPON].used ? item_family(&P.equip[SLOT_WEAPON]) : FAMILY_COUNT; }
+static int body_of(const Actor *g) {
+  if (g->kind == KIND_ARCHER) return BODY_BONE;                          // the skeleton archers
+  if (g->kind != KIND_GHOUL) return BODY_FLESH;                          // cultists, the Gildling
+  switch (act_of(areaId)) {
+    case 2: case 3: return BODY_HIDE;                                    // the toads; the wolves
+    case 4: case 5: return BODY_HARD;                                    // the demons; the fish-folk
+    case 6: return BODY_BONE;                                            // the skull-ghosts
+    default: return BODY_FLESH;                                          // the ghouls, the mummies
+  }
+}
 static float cryLeft, cryBonus;     // Battle Cry: seconds left, damage bonus (0.35 = +35 %)
 static bool hero_strike_x(Actor *g, float mult, bool *critOut) {
-  float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f;
-  int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT] + (int)((mult * (1 + (cryLeft > 0 ? cryBonus : 0)) - 1) * 100) + (aura_on_hero(MA_MIGHT) ? 25 : 0);
+  const WeaponKind *wk = &weaponKinds[wkind_now()];
+  float critChance = CRIT_BASE_CHANCE + (P.mod[K_CRIT_CHANCE_PERCENT] + P.mod[K_DEADLY_STRIKE_PERCENT]) / 100.0f + (wk->trick == WT_CRIT ? 0.20f : 0);
+  int enh = P.mod[K_ENHANCE_DAMAGE_PERCENT] + (int)((mult * (1 + (cryLeft > 0 ? cryBonus : 0)) - 1) * 100) + (aura_on_hero(MA_MIGHT) ? 25 : 0) + (wk->trick == WT_FOCUS ? 20 : 0);
   Hit h = calc_damage(P.ranged ? P.Dex : P.Str, P.wMin, P.wMax, enh, critChance + P.critBonus, g->def, 0, 0);   // bows: Dexterity
+  h.dmg = h.dmg * bodyTakes[body_of(g)][wk->dtype] / 100;              // slash, blunt, pierce against its body
   int dmg = h.dmg * (100 + P.mod[K_DAMAGE_VS_UNDEAD_PERCENT]) / 100   // ghouls are undead
           + P.mod[K_FIRE_DAMAGE] + P.mod[K_COLD_DAMAGE] + P.mod[K_LIGHTNING_DAMAGE] + P.mod[K_POISON_DAMAGE];
   if (P.mod[K_CULLING_STRIKE_PERCENT] && g->hp - dmg > 0 && (g->hp - dmg) * 100 < g->maxHp * P.mod[K_CULLING_STRIKE_PERCENT]) dmg = g->hp;
@@ -2325,13 +2340,34 @@ static void hero_update(float dt, joypad_inputs_t in, joypad_buttons_t pressed) 
       if (casting >= 0) { skill_fire(casting); casting = -1; }
       else if (P.ranged) arrow_shoot();
       else {
+        // the weapon's kind says whom the blow finds: the nearest one or two in its cone, all in it, all round, or a line
+        const WeaponKind *wk = &weaponKinds[wkind_now()];
         float fx = sinf(hero.rot), fz = cosf(hero.rot);
         bool landed = false, anyCrit = false;
+        Actor *hit[MAX_GHOULS]; float hd[MAX_GHOULS]; int nh = 0;
         for (int i = 0; i < ghoulCount; i++) {
           Actor *g = &ghouls[i];
           if (!alive(g)) continue;
-          float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz);
-          if (d < P.reach + 0.3f && (dx * fx + dz * fz) / (d + 0.001f) > 0.2f) { bool crit; hero_strike(g, &crit); landed = true; anyCrit |= crit; }
+          float dx = g->x - hero.x, dz = g->z - hero.z, d = sqrtf(dx * dx + dz * dz), ahead = dx * fx + dz * fz;
+          bool in = wk->line > 0 ? ahead > -0.2f && ahead < P.reach + 0.3f && fabsf(dx * fz - dz * fx) < wk->line
+                                 : d < P.reach + 0.3f && ahead / (d + 0.001f) > wk->cone;
+          if (!in) continue;
+          int k = nh++;                                    // (kept nearest first)
+          while (k > 0 && hd[k - 1] > d) { hit[k] = hit[k - 1]; hd[k] = hd[k - 1]; k--; }
+          hit[k] = ghouls + i; hd[k] = d;
+        }
+        if (wk->targets && nh > wk->targets) nh = wk->targets;
+        for (int j = 0; j < nh; j++) {
+          Actor *g = hit[j]; bool crit;
+          hero_strike(g, &crit); landed = true; anyCrit |= crit;
+          if (!alive(g)) continue;
+          if (wk->trick == WT_STUN && frand() < 0.20f) g->stun = fmaxf(g->stun, 0.8f);
+          if (wk->trick == WT_CRUSH) {                    // the hammer: thrown back, and often dazed
+            float dx = g->x - hero.x, dz = g->z - hero.z, l = sqrtf(dx * dx + dz * dz) + 0.001f;
+            move_slide(&g->x, &g->z, dx / l * 0.5f, dz / l * 0.5f, 0.3f);
+            if (frand() < 0.35f) g->stun = fmaxf(g->stun, 1.0f);
+          }
+          if (wk->trick == WT_SLOW) g->chill = fmaxf(g->chill, 1.5f);
         }
         if (landed) strike_feedback(anyCrit);
         props_struck(fx, fz, P.reach);
@@ -3422,26 +3458,35 @@ static void heavy_drop(void) {
   for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) { sprite_free(sprHero.sheet[i][d]); sprite_free(sprSkel.sheet[i][d]); }
   heavyOut = true;
 }
-// the hero's pictures follow his body armor: his clothes, leather (tiers 0-1), mail (2-3), plate (4 and up). One set is in
-// memory at a time (the sets have the same frames, so the same table).
+// the hero's pictures follow his weapon (each kind its own set, with its own attack; bare hands too) and his body armor:
+// his clothes, leather (tiers 0-1), mail (2-3), plate (4 and up). One set is in memory at a time.
 static int heroSprLook = 0;
-static void hero_spr_look(void);
-static void hero_spr_look(void) {
+static void hero_spr_load(void) {
+  const typeof(heroSets[0][0]) *S = &heroSets[heroSprLook / 4][heroSprLook % 4];
+  spr_load(&sprHero, S->name, S->w, S->h, S->ay, S->anim, S->cell);
+}
+static int hero_spr_want(void) {
   const Item *a = &P.equip[SLOT_CHEST];
   int t = a->used ? icon_id(a) - (FAMILY_COUNT * TIER_COUNT + TIER_COUNT) : -1;
-  int want = t < 0 ? 0 : t < 2 ? 1 : t < 4 ? 2 : 3;
+  int look = t < 0 ? 0 : t < 2 ? 1 : t < 4 ? 2 : 3;
+  int fam = P.equip[SLOT_WEAPON].used ? item_family(&P.equip[SLOT_WEAPON]) : FAMILY_COUNT;
+  return fam * 4 + look;
+}
+static void hero_spr_look(void);
+static void hero_spr_look(void) {
+  int want = hero_spr_want();
   if (want == heroSprLook) return;
   if (heavyOut) { heroSprLook = want; return; }        // (not loaded yet: heavy_load brings this set)
-  static const char *const names[4] = {"hero", "hero_l1", "hero_l2", "hero_l3"};
+  if (hero.state == ST_ATTACK) return;                  // (not in the middle of a blow: after it)
   rspq_wait();
   for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprHero.sheet[i][d]);
   heroSprLook = want;
-  spr_load(&sprHero, names[want], SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim, spr_hero_cell);
+  hero_spr_load();
 }
 static void heavy_load(void) {
   if (!heavyOut) return;
-  static const char *const names[4] = {"hero", "hero_l1", "hero_l2", "hero_l3"};
-  spr_load(&sprHero, names[heroSprLook], SPR_HERO_W, SPR_HERO_H, SPR_HERO_ANCHOR_Y, spr_hero_anim, spr_hero_cell);
+  heroSprLook = hero_spr_want();
+  hero_spr_load();
   spr_load(&sprSkel, "skel", SPR_SKEL_W, SPR_SKEL_H, SPR_SKEL_ANCHOR_Y, spr_skel_anim, spr_skel_cell);
   heavyOut = false;
 }

@@ -31,9 +31,8 @@ if [ "$1" = "assets" ]; then
   node tools/build_armor_looks.mjs     # (after convert_char.mjs hero: restyles his baked clothes per body armor tier)
   python tools/build_skill_icons.py
   # the characters' pictures (8 directions, every animation): the sprite version draws these instead of the 3D models
-  node tools/build_sprites.mjs hero --model squire --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_chop:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3
-  # the hero in body armor: leather (Wooden, Copper), mail (Bronze, Iron), plate (Steel and up)
-  for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_chop:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
+  # the hero: a set of pictures for each weapon kind in his hand and each body armor look, each with its own attack
+  sh tools/bake_hero.sh
   node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --undead --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12
   node tools/build_sprites.mjs mummy --model beggar --size 48x60 --tint mummy --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12   # Act II's dead: the ghoul's body, wrapped
   node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_2

@@ -27,6 +27,9 @@ const KEYS = [
   'fire_resist_percent', 'cold_resist_percent', 'lightning_resist_percent', 'poison_resist_percent', 'resist_all_percent',
 ];
 const TENTHS = new Set(['life_regen_percent']);         // stored as tenths of a percent
+// the sprite version's own swing times (seconds): each kind of weapon plays differently (src/weapon_kinds.h), the axe and
+// the hammer slow, as their blows strike everything before him
+const SPEED = { dagger: 0.45, sword: 0.70, axe: 1.15, mace: 0.90, flail: 1.00, hammer: 1.30, spear: 0.85, whip: 0.75, bow: 0.80 };
 const MELEE = [...Object.keys(PROFILES).filter(k => PROFILES[k].kind === 'melee' && k !== 'none'), 'bow'];   // dagger sword axe mace flail hammer spear whip, and the bow
 const SLOTS = ['weapon', 'head', 'chest', 'legs', 'shield', 'ring', 'amulet'];
 const TAG = { weapon: 1, melee: 2, ranged: 4, armor: 8, shield: 16, legs: 32, jewelry: 64 };
@@ -54,7 +57,7 @@ h += `#define FAMILY_COUNT ${MELEE.length}${NL}`;
 // w, h: the size of the weapon in the bag's grid (cells), as in Diablo
 const GRID = { dagger: [1, 2], sword: [1, 3], axe: [2, 3], mace: [1, 3], flail: [2, 3], hammer: [2, 3], spear: [1, 4], whip: [2, 2], bow: [2, 3] };
 h += `typedef struct { const char *name; float swing, reach, proj; uint8_t ranged, w, h; } Family;${NL}`;
-h += `static const Family families[FAMILY_COUNT] = {${NL}${MELEE.map(k => { const p = PROFILES[k], r = p.kind === 'ranged'; return `  {${cstr(B.WEAPON_NAMES[k])}, ${p.speed.toFixed(2)}f, ${(r ? p.range : p.reach).toFixed(2)}f, ${(r ? p.proj : 0).toFixed(1)}f, ${r ? 1 : 0}, ${GRID[k][0]}, ${GRID[k][1]}},`; }).join(NL)}${NL}};${NL}`;
+h += `static const Family families[FAMILY_COUNT] = {${NL}${MELEE.map(k => { const p = PROFILES[k], r = p.kind === 'ranged'; return `  {${cstr(B.WEAPON_NAMES[k])}, ${(SPEED[k] ?? p.speed).toFixed(2)}f, ${(r ? p.range : p.reach).toFixed(2)}f, ${(r ? p.proj : 0).toFixed(1)}f, ${r ? 1 : 0}, ${GRID[k][0]}, ${GRID[k][1]}},`; }).join(NL)}${NL}};${NL}`;
 h += `#define FAMILY_BOW ${MELEE.indexOf('bow')}${NL}`;
 h += `// the bag size of the other slots: head chest legs shield ring amulet${NL}static const uint8_t slot_grid[SLOT_COUNT][2] = {{0, 0}, {2, 2}, {2, 3}, {2, 2}, {2, 3}, {1, 1}, {1, 1}};${NL}`;
 h += `#define BARE_SWING ${PROFILES.none.speed.toFixed(2)}f${NL}#define BARE_REACH ${PROFILES.none.reach.toFixed(2)}f${NL}${NL}`;

@@ -49,14 +49,14 @@ enum { SLOT_WEAPON, SLOT_HEAD, SLOT_CHEST, SLOT_LEGS, SLOT_SHIELD, SLOT_RING, SL
 #define FAMILY_COUNT 9
 typedef struct { const char *name; float swing, reach, proj; uint8_t ranged, w, h; } Family;
 static const Family families[FAMILY_COUNT] = {
-  {"Dagger", 0.55f, 1.50f, 0.0f, 0, 1, 2},
-  {"Sword", 0.75f, 1.80f, 0.0f, 0, 1, 3},
-  {"Axe", 0.85f, 1.80f, 0.0f, 0, 2, 3},
+  {"Dagger", 0.45f, 1.50f, 0.0f, 0, 1, 2},
+  {"Sword", 0.70f, 1.80f, 0.0f, 0, 1, 3},
+  {"Axe", 1.15f, 1.80f, 0.0f, 0, 2, 3},
   {"Mace", 0.90f, 1.80f, 0.0f, 0, 1, 3},
-  {"Flail", 0.85f, 2.10f, 0.0f, 0, 2, 3},
-  {"Hammer", 1.10f, 1.90f, 0.0f, 0, 2, 3},
-  {"Spear", 0.80f, 2.60f, 0.0f, 0, 1, 4},
-  {"Whip", 0.70f, 3.00f, 0.0f, 0, 2, 2},
+  {"Flail", 1.00f, 2.10f, 0.0f, 0, 2, 3},
+  {"Hammer", 1.30f, 1.90f, 0.0f, 0, 2, 3},
+  {"Spear", 0.85f, 2.60f, 0.0f, 0, 1, 4},
+  {"Whip", 0.75f, 3.00f, 0.0f, 0, 2, 2},
   {"Bow", 0.80f, 8.00f, 13.0f, 1, 2, 3},
 };
 #define FAMILY_BOW 8
