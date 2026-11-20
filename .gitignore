@@ -11,3 +11,4 @@ sprite.zip
 build_demo/
 build_demo_fs/
 build_bh/
+*.ram
