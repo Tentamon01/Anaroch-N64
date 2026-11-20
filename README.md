@@ -343,8 +343,8 @@ the sources (the item tables' changes are kept in tools/text_overrides.json for 
 `node tools/cutscene/subs.mjs` and `./build.sh`. (`python tools/texts.py xlsx` makes a spreadsheet instead.)
 
 ## The studio's seal
-The splash's logo is the seal of `docs/seal.html` (look A, bone and blood), rendered at 840 pixels into
-`tools/seal_840.png`; `tools/build_splash.mjs` fits it into `assets/title_tenta.png` with a dark red glow.
+The splash's logo: the seal of `docs/seal.html` (look A, bone and blood, an eye in its middle), rendered at 840 pixels into
+`tools/seal_840.png`, over the big TENTA GAMES; `tools/build_splash.mjs` makes `assets/title_tenta.png` of both, a dark red glow behind.
 
 ## The map and the mini-map
 - The pause menu's Map page: the place as a picture made from its collision grid (a pixel a cell: walls light, low

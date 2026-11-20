@@ -72,16 +72,35 @@ function seal(c) {
   s += '<g transform="rotate(45 200 200)">';             // (from the diagonals: the motto and the year stay clear)
   T.forEach((p, i) => { s += tentacle(p, 13, 22, c.tent, c.tentLight, c.sucker, i % 2 ? -1 : 1); });
   s += '</g>';
-  s += `<text x="200" y="208" text-anchor="middle" font-size="44" letter-spacing="6" fill="${c.bone}" stroke="#1a0404" stroke-width="1">TENTA</text>`;
-  s += `<line x1="140" y1="222" x2="260" y2="222" stroke="${c.bone}" stroke-width="1"/>`;
-  s += `<text x="200" y="244" text-anchor="middle" font-size="17" letter-spacing="12" fill="${c.bone}">GAMES</text>`;
+  s += center(c.center || 'name', c);
   return s + '</svg>';
+}
+// what is in the middle: the name, an eye from the deep, a coiled tentacle round a drop of blood, or a tentacle T
+function center(kind, c) {
+  const b = c.bone, r = c.tent;
+  if (kind === 'eye') return `<path d="M128 200 Q200 146 272 200 Q200 254 128 200 Z" fill="#120303" stroke="${b}" stroke-width="5"/>`
+    + `<path d="M140 200 Q200 160 260 200" fill="none" stroke="${b}" stroke-width="1.5" opacity=".5"/>`
+    + `<circle cx="200" cy="200" r="27" fill="${r}" stroke="#1a0404" stroke-width="2"/><circle cx="200" cy="200" r="20" fill="none" stroke="#ff8a6a" stroke-width="1.2" opacity=".5"/>`
+    + `<ellipse cx="200" cy="200" rx="6" ry="22" fill="#060202"/><circle cx="191" cy="190" r="4" fill="#ffffff" opacity=".75"/>`
+    + [-1, 1].map(sx => `<path d="M${200 + sx * 72} 200 L${200 + sx * 84} 200" stroke="${b}" stroke-width="3"/>`).join('');
+  if (kind === 'coil') return tentacle([[150, 262], [120, 190], [250, 150], [236, 214]], 15, 34, c.tent, c.tentLight, c.sucker, 1)
+    + `<path d="M200 214 C 192 228, 190 236, 200 244 C 210 236, 208 228, 200 214 Z" fill="#c8101a" stroke="#1a0404" stroke-width="1.5"/>`;
+  if (kind === 'tee') return `<rect x="150" y="146" width="100" height="18" rx="3" fill="${b}" stroke="#1a0404" stroke-width="1.5"/>`
+    + tentacle([[196, 160], [190, 200], [222, 222], [196, 248]], 13, 24, c.tent, c.tentLight, c.sucker, -1);
+  return `<text x="200" y="208" text-anchor="middle" font-size="44" letter-spacing="6" fill="${b}" stroke="#1a0404" stroke-width="1">TENTA</text>`
+    + `<line x1="140" y1="222" x2="260" y2="222" stroke="${b}" stroke-width="1"/>`
+    + `<text x="200" y="244" text-anchor="middle" font-size="17" letter-spacing="12" fill="${b}">GAMES</text>`;
 }
 const looks = [
   { name: 'A · BONE AND BLOOD', note: 'Bone-white rings and lettering, blood-red tentacles, as the splash is now.', field: '#1c0606', bone: '#e8dcc4', rope: '#8a1414', tent: '#9a1c1c', tentLight: '#ff9a7a', sucker: '#e8c8a8' },
   { name: 'B · BONE TENTACLES', note: 'Pale, deep-sea tentacles over a red field: colder, older.', field: '#4a0a0a', bone: '#f0e6d2', rope: '#e8dcc4', tent: '#d8c8a8', tentLight: '#ffffff', sucker: '#8a5a4a' },
   { name: 'C · DROWNED GOLD', note: 'Old gold rings, dark green-black tentacles: a sunken treasure.', field: '#0e0a06', bone: '#d8b048', rope: '#7a5a20', tent: '#2a3a2a', tentLight: '#8aa070', sucker: '#c8b070' },
 ];
-document.getElementById('grid').innerHTML = looks.map(c => `<div class="card">${seal(c)}<b>${c.name}</b><span>${c.note}</span></div>`).join('');
+// the chosen look (A) with the words under it, as on the splash, and each thing that may be in its middle
+const A = looks[0];
+const centers = [['eye', 'THE EYE', 'Something in the deep looks back.'], ['coil', 'THE COIL', 'A tentacle coiled round a drop of blood.'], ['tee', 'THE T', 'The T of Tenta, its stem a tentacle.']];
+const word = `<div style="text-align:center;font-size:30px;letter-spacing:.18em;margin-top:6px;background:linear-gradient(#f2e6d4,#8a0a10);-webkit-background-clip:text;background-clip:text;color:transparent">TENTA GAMES</div>`;
+document.getElementById('grid').innerHTML = centers.map(([k, n, note]) => `<div class="card">${seal({ ...A, center: k })}${word}<b>${n}</b><span>${note}</span></div>`).join('')
+  + looks.map(c => `<div class="card">${seal(c)}<b>${c.name}</b><span>${c.note}</span></div>`).join('');
 </script>
 </body></html>
