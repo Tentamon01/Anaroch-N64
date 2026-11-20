@@ -88,6 +88,12 @@ filesystem/gear_%.sprite: assets/gear_%.png
 	$(N64_BINDIR)/mksprite -f I8 -o $(dir $@) "$<"
 
 # the characters' pictures (tools/build_sprites.mjs): 256 colours, sheets of frames
+# the pictures between the acts (tools/cutscene/stills.sh): 256 colours, dithered, a little crusty on purpose
+filesystem/st_%.sprite: assets/st_%.png
+	@mkdir -p $(dir $@)
+	@echo "    [STORY] $@"
+	$(N64_BINDIR)/mksprite -f CI8 -D ORDERED -c 1 -o $(dir $@) "$<"
+
 filesystem/spr_%.sprite: assets/spr_%.png
 	@mkdir -p $(dir $@)
 	@echo "    [CHARACTER] $@"

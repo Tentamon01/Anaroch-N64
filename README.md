@@ -387,6 +387,11 @@ version 3, so they never came back after a restart. Test flag CHEAT_TEST.
   (`spr_cult`, from the executioner model). Their pictures are loaded only where they walk.
 
 ## Cutscenes
+- Two videos: the intro (a new game) and the ending (the Pale King fallen), MPEG-1 at quality 45: soft and a little
+  crusty, on purpose. Between the acts, three pictures each (`assets/st_<act>_<k>.png`, frames of the studio's staged
+  scenes made by `sh tools/cutscene/stills.sh`): 256 colours, dithered, stretched to the screen, each drifting slowly
+  closer and fading into the next, timed to the act's subtitles, over its music; A or Start skips
+  (`story_play`). A cutscene with no video plays its pictures.
 - Pre-rendered videos (MPEG-1, 320 wide, 30 frames a second from 15 rendered) with the game's music and subtitles the
   game draws itself in the HUD's lettering, played over the game's own screen by libdragon's video player; A or Start
   skips. The intro (the tale until now: the silent bells, the rite under the crypt, the king who rose, the dead of the

@@ -961,9 +961,64 @@ static bool heavyOut;                                    // (the hero's and arch
 #ifdef MEM_TEST
 static int memAtCs;                                        // test: free memory when the last cutscene began
 #endif
+// between the acts: two or three pictures (assets/st_<name>_<k>, tools/cutscene/stills.sh) under the act's subtitles,
+// each drifting slowly closer, one fading into the next; A or Start skips. Only the intro and the ending are videos.
+static void story_play(const char *name) {
+  char fn[40]; int n = 0;
+  for (int k = 0; k < 3; k++) { snprintf(fn, sizeof fn, "rom:/st_%s_%d.sprite", name, k); FILE *f = fopen(fn, "rb"); if (!f) break; fclose(f); n++; }
+  if (!n) return;
+  const CsCue *cues = NULL;
+  for (int i = 0; csSubs[i].name; i++) if (!strcmp(csSubs[i].name, name)) cues = csSubs[i].cues;
+  float total = 6.0f * n;
+  for (const CsCue *c = cues; c && c->a; c++) if (c->t1 + 1.0f > total) total = c->t1 + 1.0f;
+  // when each picture comes: with the subtitles (the first under the first line, the last under the last, the middle
+  // one across those between), else evenly
+  float at[4]; int m = 0; for (const CsCue *c = cues; c && c->a; c++) m++;
+  for (int k = 0; k < n; k++) at[k] = m >= n ? (k ? cues[(k * m + n / 2) / n].t0 - 0.3f : 0) : total * k / n;
+  if (m >= n && n > 1) at[n - 1] = cues[m - 1].t0 - 0.3f;
+  at[n] = total;
+  sprite_t *pic[3] = {0};
+  music_play("graveyard");
+  uint64_t start = get_ticks_us();
+  for (;;) {
+    float t = (get_ticks_us() - start) / 1e6f;
+    if (t >= total) break;
+    joypad_poll();
+    joypad_buttons_t b = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+    if (t > 0.6f && (b.a || b.start)) break;
+    int i = 0; while (i + 1 < n && t >= at[i + 1]) i++;
+    float u = (t - at[i]) / (at[i + 1] - at[i]), fadeIn = 0.7f / (at[i + 1] - at[i]);   // (the last 0.7 s: the next one fades in)
+    bool next = i + 1 < n && u > 1 - fadeIn;
+    for (int k = 0; k < n; k++) {                          // (in memory: the picture shown and, as it ends, the next)
+      bool want = k == i || (next && k == i + 1);
+      if (want && !pic[k]) { snprintf(fn, sizeof fn, "rom:/st_%s_%d.sprite", name, k); pic[k] = sprite_load(fn); }
+      if (!want && pic[k]) { rspq_wait(); sprite_free(pic[k]); pic[k] = NULL; }
+    }
+    surface_t *disp = display_get();
+    rdpq_attach_clear(disp, NULL);
+    float W = display_get_width(), H = display_get_height();
+    for (int k = i; k <= (next ? i + 1 : i); k++) {
+      float v = k == i ? u : 0, zoom = 1.04f + 0.08f * v, sc = W / 256.0f * zoom;   // (a slow drift closer, sideways by turns)
+      float x = (W - 256 * sc) / 2 + ((k & 1) ? -1 : 1) * 14 * hs * (v - 0.5f), y = (H - 192 * sc) / 2;
+      rdpq_set_mode_standard(); rdpq_mode_filter(FILTER_BILINEAR);
+      if (k != i) { rdpq_mode_combiner(RDPQ_COMBINER1((0, 0, 0, TEX0), (0, 0, 0, PRIM))); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY); rdpq_set_prim_color(RGBA32(255, 255, 255, (uint8_t)(clampf((u - (1 - fadeIn)) / fadeIn, 0, 1) * 255))); }
+      rdpq_sprite_blit(pic[k], x, y, &(rdpq_blitparms_t){ .scale_x = sc, .scale_y = sc });
+    }
+    rdpq_set_mode_standard(); rdpq_mode_combiner(RDPQ_COMBINER_FLAT); rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+    float black = fmaxf(1 - t / 0.6f, (t - (total - 0.9f)) / 0.9f);
+    if (black > 0) hud_rect(0, 0, 320, 240, RGBA32(0, 0, 0, (uint8_t)(clampf(black, 0, 1) * 255)));
+    rdpq_mode_blender(0);
+    for (const CsCue *c = cues; c && c->a; c++) if (t >= c->t0 && t < c->t1) { text_c_outlined(FS_WHITE, 200, c->a); if (c->b[0]) text_c_outlined(FS_WHITE, 214, c->b); }
+    rdpq_detach_show();
+    mixer_try_play();
+  }
+  rspq_wait();
+  for (int k = 0; k < n; k++) if (pic[k]) sprite_free(pic[k]);
+}
 static void cutscene_play(const char *name) {
   char fn[40]; snprintf(fn, sizeof fn, "rom:/cs_%s.m1v", name);
-  FILE *f = fopen(fn, "rb"); if (!f) return; fclose(f);
+  FILE *f = fopen(fn, "rb"); if (!f) { story_play(name); return; }   // (no video: the pictures)
+  fclose(f);
   music_stop();
   rspq_wait();
   npcs_free(); area_drop(); goblin_sheets(false); cult_sheets(false);   // (room for the video: a place is entered right after)

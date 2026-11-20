@@ -15,7 +15,7 @@ for p in a2_ a3_ a4_ a5_ a6_ a7_; do for f in $p*; do case "$f" in a3_revel*) ;;
 rm -f sd_i_bazaar* sd_i_nefer* sd_i_cistern* sd_i_rowan* sd_i_sallow* sd_i_leech* sd_i_sigrun* sd_i_halvard* sd_i_mead* \
       sd_i_brann* sd_i_ulla* sd_i_gorm* sd_i_marin* sd_i_osric* sd_i_bess* sd_caravan* sd_flats* sd_well1* sd_well2*
 # the cutscenes after the intro
-rm -f cs_act* cs_ending*
+rm -f cs_act* cs_ending* st_act*
 # their monsters, hirelings, townsfolk and captains
 rm -f spr_mummy_* spr_m_big_frog_* spr_m_wolf_* spr_m_big_demon_* spr_m_big_fish_* spr_m_fly_ghost_skull_* \
       spr_merc1_* spr_merc2_* spr_merc3_* spr_merc4_* spr_merc5_* spr_merc6_* spr_npcm2_* spr_npca2_* \
