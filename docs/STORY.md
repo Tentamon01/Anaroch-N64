@@ -138,13 +138,35 @@ simple and does not change: to make the dead lie down.
   Winds, +10 % to all resistances for good).
 - **Its monsters.** Frost wolves (their bite half cold), with the skeleton archers and the cultists.
 
-### Act V: Cinderforge
+### Act V: Cinderforge (built)
+- **Opening.** *The Jarl falls, and the ice under his throne splits open. Beyond it, the mountains of fire, where the
+  Seven Bells were cast.* (The Jarl's rift leads there; so does the Traveler, from Rimehold.)
+- **The land.** Cinderforge (houses of black basalt, chimneys aglow, the Iron Bell in a stone frame beside the open
+  forge where it was cast); the Cinder Flats (ash, charred snags, lava; the Molten Cave 1-2 under it); the Burning
+  Fields (more lava than ground; the Slag Pits); the Ashen Peak (obsidian spikes; the Forge of Ash under it, four
+  levels down).
+- **Optional quests.** The Kiln-Mother (Hild: her sons went to see what nests in the Molten Cave; 5000 gold or a rare
+  piece); the Slagborn (Dagr the gateward: a failure the Smith poured into the Slag Pits got up; a skill point or five
+  stat points).
+- **Its monsters.** Fire demons (their blows half fire), with the archers and cultists.
 - *Under the mountains of fire, the forges that cast the Seven Bells.* The Cinder Smith cast the bells for King Aldric's
   grandfather; the Pale King promised him a forge that would never go cold, and he makes the dead their armor in it.
   The Iron Bell was his first and finest. Dungeons: the Molten Cave, the Molten Deep, the Forge of Ash. With his fall
   the hero takes his last casting, a brand that thaws the Ice Bell (and both bells ring, IV's and V's).
 
-### Act VI: the Drowned Coast
+### Act VI: the Drowned Coast (built)
+- **Opening.** *The Iron Bell rings over Cinderforge, and far in the north the ice answers. Five bells now; the last
+  lies under the sea.* (The Traveler takes the hero down to the coast from Cinderforge.)
+- **The land.** Drowned Harbor (weathered wood on piles, slate roofs, the sea along its south side, the Tide Bell green
+  with the sea in its stone frame); the Crystalmere Shallows (clear pools, crystal spires; the Sea Caves 1-2); the
+  Wrecking Coast (beach, driftwood, wrecks' ribs; the Wreck of the Heron); the Salt Cliffs (rocks over the sea; the
+  Sunken Cathedral under them, four levels down).
+- **Optional quests.** The Drowned Captain (Corwin: his captain calls the crew from the Sea Caves; 6000 gold or a rare
+  piece); the Wreck of the Heron (Ysolde of the Watch: the Bosun of Bones keeps the hold, and she wants its bell back;
+  two skill points or a rare piece).
+- **Its monsters.** Fish-folk (their blows half lightning, the sea's storms), with the archers and cultists.
+- **Ending (in the game for now).** The Bellringer fallen, a white rift opens where he stood: the way to the gate, Act
+  VII, which only says so until it is built.
 - *West, the sea. The bell of Drowned Harbor rings every night, and every night the drowned come home.* The Bellringer
   is the only lord who rings his bell rather than silencing it: the Tide Bell's clapper in his hands rings the drowned up
   out of the sea. The Traveler tells the hero here who he is (the herald who carried the clappers to the rite).
@@ -168,7 +190,7 @@ simple and does not change: to make the dead lie down.
   freed.
 - Waypoints: one in each town and a few in each act; the long dungeons one every second level, never on the last level
   or next to a lord.
-- Monster levels climb through the acts (Act I: 0 to 17, Act II: 16 to 29, Act III: about 28 to 40, Act IV: 40 to 52); every act has its
+- Monster levels climb through the acts (Act I: 0 to 17, Act II: 16 to 29, Act III: about 28 to 40, Act IV: 40 to 52, Act V: 52 to 64, Act VI: 64 to 76); every act has its
   own kinds, and a few wander from land to land (the Pale King's skeleton archers).
 
 ## Story screens (to build)

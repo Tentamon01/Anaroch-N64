@@ -261,10 +261,33 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   (`writeAct`), and their waypoints borrow side places' bits from one shared list.
 - Optional quests: the White Wolf (Einar: Fenra the White, the Ice Caverns 2) and the Four Winds (Halvard: the Last
   Seer, the Seers' Barrow; the scroll, read from the belt). Eleven quests in all.
-- When the Jarl falls a white rift opens where he stood: the way to Act V, which only says so until Act V is built.
+- When the Jarl falls a white rift opens where he stood: it leads to Cinderforge (Act V), its cutscene the first time.
 - Acts in the code: 0 to 3 for Acts I to IV; the Golden Revel is act 9 now (it was 3).
 - Its songs are borrowed from the ROM's (the Windshear Peak's for the town, the Frost Caves' for the caverns) until
   its own are added.
+
+## Acts V and VI: Cinderforge, the Drowned Coast (sprite version)
+- Act V (act 4 in the code): Cinderforge, the Cinder Flats (the Molten Cave 1-2), the Burning Fields (the Slag Pits),
+  the Ashen Peak and the Forge of Ash 1-4: the Cinder Smith. Monster levels 52 to 64; fire demons (`spr_m_big_demon`).
+  Themes `ash`, `lavafield`, `cinderpeak`, `ashtown` (places marked `ember`): basalt, ash, glowing lava (drawn with its
+  own light, no light sources), charred snags, obsidian spikes.
+- Act VI (act 5): Drowned Harbor, the Crystalmere Shallows (the Sea Caves 1-2), the Wrecking Coast (the Wreck of the
+  Heron), the Salt Cliffs and the Sunken Cathedral 1-4: the Bellringer. Monster levels 64 to 76; fish-folk
+  (`spr_m_big_fish`). Themes `harbor`, `coast`, `shallows` (places marked `sea`): the sea along the south, beaches,
+  driftwood, wrecks' ribs, crystal spires.
+- Four more quests (the Kiln-Mother, the Slagborn, the Drowned Captain, the Wreck of the Heron): fifteen, all the bits
+  P.quests has. The marks that sat above the quests (the free hire, cutscenes seen, the Four Winds) are in P.flags now
+  (saves version 13; version 12 games move them over on loading).
+- The Traveler goes Rimehold - Cinderforge - Drowned Harbor and back; the `act5` and `act6` cutscenes. The Bellringer
+  leaves a rift toward Act VII (not built: it only says so).
+- Each town has its own hireling captain (name and picture): the Captain of the Guard, Tariq of the Spears, Bosun
+  Hadley, Valdis the War-Sage, Chieftain Orm, Harbormaster Quill. (Acts III to VI still hire Act II's spearmen until
+  their own kinds have pictures.)
+- Their waypoints borrow the bits of the side houses and of Act I and II places without a waypoint, after the side
+  places'.
+- Size: the ROM is about 62 MB of the cartridge's 64. The menu songs and the cutscenes' sound are Opus now (they were
+  ULC and plain ADPCM), which won back about 6 MB; Act VII will need more room (fewer or shorter cutscenes, smaller
+  textures).
 
 ## Debug page
 The pause menu's Debug page (left / right picks, Z / R by ten, A does): go to any place; spawn a monster, a champion,
@@ -313,7 +336,7 @@ version 3, so they never came back after a restart. Test flag CHEAT_TEST.
 - Pre-rendered videos (MPEG-1, 320 wide, 30 frames a second from 15 rendered) with the game's music and subtitles the
   game draws itself in the HUD's lettering, played over the game's own screen by libdragon's video player; A or Start
   skips. The intro (the tale until now: the silent bells, the rite under the crypt, the king who rose, the dead of the
-  Graveyard, the stranger on the road) plays at a new game; `act2`, `act3` and `act4` play the first time the Traveler takes
+  Graveyard, the stranger on the road) plays at a new game; `act2` to `act6` play the first time the Traveler takes
   the hero on, once they exist. A missing cutscene is simply not played.
 - Made in the cutscene studio (`tools/cutscene`), a page that stages each shot with the game's own maps (their baked
   light), its characters (the medieval VRMs and their clips, the ghoul, the hero) and a few made-up things (the gate of

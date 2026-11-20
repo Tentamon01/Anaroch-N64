@@ -141,7 +141,7 @@ filesystem/%.sprite: assets/%.png
 filesystem/%.wav64: assets/music/%.mp3
 	@mkdir -p $(dir $@)
 	@echo "    [MUSIC] $@"
-	$(N64_AUDIOCONV) --wav-resample 32000 --wav-compress ulc,mode=abr,bitrate=128 --wav-loop true -o filesystem "$<"
+	$(N64_AUDIOCONV) --wav-resample 32000 --wav-compress opus --wav-loop true -o filesystem "$<"   # (Opus, as the other songs: a fifth of the size)
 
 filesystem/%.wav64: assets/sfx/%.wav
 	@mkdir -p $(dir $@)

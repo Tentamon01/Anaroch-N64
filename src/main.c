@@ -52,6 +52,24 @@
 #include "spr_tf_einar.h"
 #include "spr_tf_thorkel.h"
 #include "spr_m_wolf.h"
+#include "spr_m_big_demon.h"
+#include "spr_m_big_fish.h"
+#include "spr_tf_brann.h"
+#include "spr_tf_ulla.h"
+#include "spr_tf_gorm.h"
+#include "spr_tf_hild.h"
+#include "spr_tf_dagr.h"
+#include "spr_tf_marin.h"
+#include "spr_tf_osric.h"
+#include "spr_tf_bess.h"
+#include "spr_tf_corwin.h"
+#include "spr_tf_ysolde.h"
+#include "spr_tf_cap1.h"
+#include "spr_tf_cap2.h"
+#include "spr_tf_cap3.h"
+#include "spr_tf_cap4.h"
+#include "spr_tf_cap5.h"
+#include "spr_tf_cap6.h"
 #include "spr_m_big_frog.h"
 #include "spr_m_big_bunny.h"
 #include "spr_m_blob_orc.h"
@@ -151,16 +169,18 @@ enum { AREA_TOWN, AREA_GRAVEYARD };
 #include "act2.h"              // (Act II, the desert: AREA_POST, its town ... AREA_A2_END)
 #include "sides.h"             // (the side places: the quests' forks, the towns' houses ... AREA_S_END)
 #include "act3.h"              // (Act III, the Rotmire: AREA_MIRE, its town on stilts ... AREA_A3_END)
-#include "act4.h"              // (Act IV, the glacier: AREA_RIME, its longhouses ... AREA_COUNT)
+#include "act4.h"              // (Act IV, the glacier: AREA_RIME, its longhouses ... AREA_A4_END)
+#include "act5.h"              // (Act V, the mountains of fire: AREA_FORGE ... AREA_A5_END)
+#include "act6.h"              // (Act VI, the Drowned Coast: AREA_HARBOR ... AREA_COUNT)
 static Area areas[AREA_COUNT];
 static const Area *A;          // the place the hero is in
 static int areaId = AREA_TOWN, prevArea = AREA_TOWN;   // (prevArea: where the hero came from)
 static int act_of(int id) { return areas[id].act; }                   // the act a place is in: 0 Act I, 1 Act II
-static int act_of_town(int act) { return act == 3 ? AREA_RIME : act == 2 ? AREA_MIRE : act == 1 ? AREA_POST : AREA_TOWN; }
+static int act_of_town(int act) { return act == 5 ? AREA_HARBOR : act == 4 ? AREA_FORGE : act == 3 ? AREA_RIME : act == 2 ? AREA_MIRE : act == 1 ? AREA_POST : AREA_TOWN; }
 #define ACT_REVEL 9                                      // (the Golden Revel's: no act's)
 static int riftBackArea = AREA_TOWN; static float riftBackX, riftBackZ;   // where the Golden Revel's rift leads back to
 static int town_of(int act) { return act == ACT_REVEL ? (areas[riftBackArea].act == ACT_REVEL ? AREA_TOWN : act_of_town(areas[riftBackArea].act)) : act_of_town(act); }   // (the Revel: the town of the act it was entered from)
-static bool is_town(int id) { return id == AREA_TOWN || id == AREA_POST || id == AREA_MIRE || id == AREA_RIME; }
+static bool is_town(int id) { return id == AREA_TOWN || id == AREA_POST || id == AREA_MIRE || id == AREA_RIME || id == AREA_FORGE || id == AREA_HARBOR; }
 static uint64_t wp_mask(int id) { return 1ull << (areas[id].wpBit ? areas[id].wpBit - 1 : id); }   // its waypoint's bit
 static bool is_safe(int id) { return is_town(id) || areas[id].inside; }
 static bool is_realm(int id) { return areas[id].act == ACT_REVEL; }   // the Golden Revel   // a town or one of its houses: no monsters
@@ -187,6 +207,8 @@ static void areas_init(void) {
   sides_init(areas);
   act3_init(areas);
   act4_init(areas);
+  act5_init(areas);
+  act6_init(areas);
   A = &areas[AREA_TOWN];
 }
 
@@ -346,7 +368,13 @@ static void weather_roll(int area) {
   static float townR;                                    // (out of one of its houses: the town's weather as it was)
   if (is_town(area)) { if (areas[prevArea].inside) r = townR; townR = r; }
   if (act_of(area) == ACT_REVEL) { weather_set(WX_CLEAR); fogCol = RGBA32(170, 205, 255, 255); }   // the Revel: a fair day, a sky-blue haze
-  else if (act_of(area) == 3) {                          // the north: still and cold, or snow-haze on the wind (no rain)
+  else if (act_of(area) == 4) {                          // the mountains of fire: clear, or ash on the wind (no rain)
+    weather_set(r < (is_town(area) ? 0.6f : 0.45f) ? WX_CLEAR : WX_FOG);
+    fogCol = weather == WX_FOG ? RGBA32(74, 42, 32, 255) : RGBA32(30, 14, 10, 255);
+  } else if (act_of(area) == 5) {                        // the coast: sea mist, rain off the water, storms
+    weather_set(is_town(area) ? (r < 0.5f ? WX_CLEAR : r < 0.8f ? WX_FOG : WX_RAIN) : (r < 0.3f ? WX_CLEAR : r < 0.6f ? WX_FOG : r < 0.85f ? WX_RAIN : WX_STORM));
+    fogCol = weather == WX_FOG ? RGBA32(64, 78, 88, 255) : RGBA32(14, 20, 28, 255);
+  } else if (act_of(area) == 3) {                        // the north: still and cold, or snow-haze on the wind (no rain)
     weather_set(r < (is_town(area) ? 0.6f : 0.4f) ? WX_CLEAR : WX_FOG);
     fogCol = weather == WX_FOG ? RGBA32(150, 162, 182, 255) : RGBA32(22, 28, 42, 255);
   }
@@ -668,11 +696,10 @@ static void town_people(int id);
 // ---------------------------------------------------------------- the optional quests
 // None is needed to go on (like the original's side quests): each is given by someone in a town, its foe waits at the
 // bottom of a fork off the act's roads, and its giver then offers a choice of two rewards. Four bits each in P.quests.
-enum { Q_BARROW, Q_CODEX, Q_CARAVAN, Q_WELL, Q_TOWER, Q_QUARRY, Q_CHOIR, Q_FEVER, Q_NET, Q_HUNT, Q_WINDS, Q_COUNT };
-#define Q_WINDS_READ (1ull << 60)        // (the Scroll of the Four Winds: read; +10 % to all resistances)
-#define CS_SEEN_ACT4 (1ull << 59)
+enum { Q_BARROW, Q_CODEX, Q_CARAVAN, Q_WELL, Q_TOWER, Q_QUARRY, Q_CHOIR, Q_FEVER, Q_NET, Q_HUNT, Q_WINDS, Q_KILN, Q_SLAG, Q_TIDE, Q_HERON, Q_COUNT };   // (fifteen at most: four bits each)
+// P.flags: marks (items.c reads FL_WINDS)
+enum { FL_HIRE_SPENT = 1, FL_CS_ACT2 = 2, FL_CS_ACT3 = 4, FL_WINDS = 8, FL_CS_ACT4 = 16, FL_CS_ACT5 = 32, FL_CS_ACT6 = 64 };
 enum { Q_GIVEN = 1, Q_SLAIN = 2, Q_REWARDED = 4, Q_CHOSE_B = 8 };
-#define Q_HIRE_SPENT (1ull << 63)        // (the Barrow's free hireling: taken)
 typedef struct {
   const char *title, *giver, *foe;
   const char *offer[2], *remind[2], *slain[2], *thanks, *choice[2], *after[2];
@@ -767,6 +794,38 @@ static const QuestDef quests[Q_COUNT] = {
     {"", ""},
     {"The winds bend round you now. Fire, frost,", "the storm, the rot: all of them, a little."},
     {"The Last Seer: the Seers' Barrow (Frostpine)", "The Seer is silent. Back to Halvard."} },
+  { "THE KILN-MOTHER", "Hild", "THE KILN-MOTHER",
+    {"Something nests in the Molten Cave and lays", "its eggs in the lava. My sons went to see."},
+    {"The Kiln-Mother, at the cave's bottom. Under", "the Cinder Flats, west of the gate."},
+    {"THE KILN-MOTHER HAS FALLEN", "Hild waits by the Iron Bell"},
+    "The nest's cold. Take what you will.",
+    {"What my sons earned: 5000 gold", "Their mother's gift: a rare piece"},
+    {"My boys work the bellows again. Loud as", "ever. I've never been so glad of noise."},
+    {"The Kiln-Mother: the Molten Cave, level 2", "She has fallen. Back to Hild."} },
+  { "THE SLAGBORN", "Dagr", "THE SLAGBORN",
+    {"The Smith pours his failures in the Slag Pits.", "One of them got up. It's still walking."},
+    {"In the Burning Fields, the Slag Pits: what", "the Smith threw away, he made too well."},
+    {"THE SLAGBORN IS BROKEN", "Dagr waits at the forge's gate"},
+    "Broken at last. A smith's thanks:",
+    {"A smith's lesson: one skill point", "A smith's eye: five stat points"},
+    {"The pits are quiet. I'd still not walk", "past them at night. Nobody does."},
+    {"The Slagborn: the Slag Pits (Burning Fields)", "It is broken. Back to Dagr."} },
+  { "THE DROWNED CAPTAIN", "Corwin", "THE DROWNED CAPTAIN",
+    {"My captain went down with the Gull, and now", "he's calling the crew from the Sea Caves."},
+    {"The Sea Caves, under the Shallows. Captain", "Rusk is at the bottom. Mind the tide."},
+    {"THE DROWNED CAPTAIN HAS FALLEN", "Corwin waits on the quay"},
+    "He'll stop calling now. For you:",
+    {"The Gull's last pay chest: 6000 gold", "The captain's own: a rare piece"},
+    {"I dreamed of him last night, and he was", "only angry about the rum. Good."},
+    {"The Drowned Captain: the Sea Caves, level 2", "He has fallen. Back to Corwin."} },
+  { "THE WRECK OF THE HERON", "Ysolde", "THE BOSUN OF BONES",
+    {"The Heron ran aground on the Wrecking Coast.", "Her bosun keeps the hold. I want her bell."},
+    {"West of the Shallows, the Wrecking Coast:", "the wreck's hold. The Bosun of Bones."},
+    {"THE BOSUN OF BONES HAS FALLEN", "Ysolde waits by the Tide Bell"},
+    "The Heron's bell, back. You've earned this:",
+    {"The harbor's thanks: two skill points", "The Heron's strongbox: a rare piece"},
+    {"The Heron's bell hangs by the Tide Bell now.", "Two bells, and neither will ring. Yet."},
+    {"The Bosun: the Wreck of the Heron (the Coast)", "He has fallen. Back to Ysolde."} },
 };
 static int q_state(int q) { return (int)(P.quests >> (q * 4)) & 15; }
 static void q_set(int q, int bits) { P.quests |= (uint64_t)bits << (q * 4); }
@@ -1014,8 +1073,8 @@ static void say(const char *a, const char *b) { snprintf(sayText[0], sizeof sayT
 static void ghoul_killed(Actor *g) {
   if (g->boss) {                                       // the act is done: the traveler will take the hero on
     g->boss = false; P.actDone |= 1 << act_of(areaId);
-    static const char *const done[4][2] = {{"ACT I COMPLETE", "The Storm Bell rings. The Traveler awaits"}, {"ACT II COMPLETE", "The Sand Bell rings in Sunscar Post"}, {"ACT III COMPLETE", "The Reed Bell rings over Mirewatch"}, {"ACT IV COMPLETE", "The ice splits: a way opens beyond the throne"}};
-    if (act_of(areaId) == 3) rift.t = 0;                 // (the way on: it opens where the Jarl fell)
+    static const char *const done[6][2] = {{"ACT I COMPLETE", "The Storm Bell rings. The Traveler awaits"}, {"ACT II COMPLETE", "The Sand Bell rings in Sunscar Post"}, {"ACT III COMPLETE", "The Reed Bell rings over Mirewatch"}, {"ACT IV COMPLETE", "The ice splits: a way opens beyond the throne"}, {"ACT V COMPLETE", "The Iron Bell rings, and the ice answers"}, {"ACT VI COMPLETE", "The Tide Bell rings: the way to the gate opens"}};
+    if (act_of(areaId) == 3 || act_of(areaId) == 5) rift.t = 0;   // (the way on: it opens where the Jarl fell, where the Bellringer fell)
     say(done[act_of(areaId)][0], done[act_of(areaId)][1]);
     sfx_play(SFX_LEVELUP, 1.0f);
     for (int k = 0; k < 3; k++) { Item it; if (item_roll_drop(&it, g->level, SRC_BOSS, P.mod[K_MAGIC_FIND_PERCENT])) drop_item(&it, g->x + (frand() - 0.5f), g->z + (frand() - 0.5f)); }
@@ -1112,6 +1171,8 @@ static int mon_element(const Actor *g, int *pct) {
     case 1: *pct = 25; return EL_POISON;                                   // the mummies' rot
     case 2: *pct = 35; return EL_POISON;                                   // the toads' venom
     case 3: *pct = g->boss ? 60 : 40; return EL_COLD;                      // the north's frost: the wolves' bite, the Jarl's
+    case 4: *pct = g->boss ? 60 : 45; return EL_FIRE;                      // the demons' fire, the Cinder Smith's
+    case 5: *pct = g->boss ? 60 : 40; return EL_LIGHTNING;                 // the sea's storms: the fish-folk's spears, the Bellringer's
     default: *pct = 0; return EL_NONE;
   }
 }
@@ -1311,7 +1372,8 @@ static bool read_portal_scroll(void) {
   sfx_play(SFX_LEVELUP, 0.5f);
   return true;
 }
-static bool act5_way(void) { return areaId == AREA_THRONE4 && (P.actDone & 8); }   // (the Frozen Throne, the Jarl fallen)
+static bool act5_way(void) { return (areaId == AREA_THRONE4 && (P.actDone & 8)) || (areaId == AREA_CATH4 && (P.actDone & 32)); }   // (the Frozen Throne, the Jarl fallen; the Cathedral, the Bellringer fallen)
+static void cutscene_play(const char *name);
 static void rift_update(float dt) {
   if (fadeDir != 0) return;
   rift.t += dt;
@@ -1322,7 +1384,12 @@ static void rift_update(float dt) {
     rx = A->boss[0]; rz = A->boss[1] - 1.2f;
     if (frand() < 0.7f) { float a = frand() * 6.28f; parts_emit(rx + cosf(a) * 0.55f * cosf(CAM_YAW), 1.05f + sinf(a) * 0.95f, rz - cosf(a) * 0.55f * sinf(CAM_YAW), 0, 0.3f, 0, 0.6f, 0, 0.3f, 0.1f, RGBA32(220, 235, 255, 240), RGBA32(120, 150, 255, 0), 0); }
     float dx = hero.x - rx, dz = hero.z - rz;
-    if (dx * dx + dz * dz < 0.8f * 0.8f && wayNote <= 0) { wayNote = 5.0f; say("Beyond the ice: a land not walked yet.", "(Act V is still to come)"); }
+    if (dx * dx + dz * dz < 0.8f * 0.8f && wayNote <= 0) {
+      if (areaId == AREA_THRONE4) {                      // through the ice, to the mountains of fire
+        if (!(P.flags & FL_CS_ACT5)) { P.flags |= FL_CS_ACT5; cutscene_play("act5"); }
+        travelTo = (typeof(travelTo)){ AREA_FORGE, areas[AREA_FORGE].start[0], areas[AREA_FORGE].start[1], T3D_PI, false }; fadeDir = 1; wayNote = 5.0f;
+      } else { wayNote = 5.0f; say("Beyond the bells: the road to the gate.", "(Act VII is still to come)"); }
+    }
     return;
   }
   if (rift.on && areaId == rift.area) { rx = rift.x; rz = rift.z; to = AREA_REVEL; }
@@ -1533,7 +1600,7 @@ static bool use_consumable(const Item *it) {
     P.points += 3; float_add(hero.x, 1.9f, hero.z, FS_GOLD, "+3 STAT POINTS"); sfx_play(SFX_LEVELUP, 0.6f); return true;
   }
   if (it->kind == KIND_SCROLL && it->base == SCROLL_WINDS) {   // +10 % to all resistances, for good
-    P.quests |= Q_WINDS_READ; stats_recalc(); float_add(hero.x, 1.9f, hero.z, FS_GOLD, "+10% ALL RESISTANCES"); sfx_play(SFX_LEVELUP, 0.6f); return true;
+    P.flags |= FL_WINDS; stats_recalc(); float_add(hero.x, 1.9f, hero.z, FS_GOLD, "+10% ALL RESISTANCES"); sfx_play(SFX_LEVELUP, 0.6f); return true;
   }
   if (it->kind == KIND_SCROLL && it->base == SCROLL_SKILLBOOK) {   // one skill point
     P.skillPoints++; float_add(hero.x, 1.9f, hero.z, FS_GOLD, "+1 SKILL POINT"); sfx_play(SFX_LEVELUP, 0.6f); return true;
@@ -1755,7 +1822,7 @@ static void slots_input(joypad_inputs_t in, joypad_buttons_t pressed) {
     int g;
     if (load_game(slotCur, &g)) {
       new_game(); load_game(slotCur, &gold); sync_hero(); hero.hp = hero.maxHp;
-      { int t = (P.actDone & 4) ? AREA_RIME : (P.actDone & 2) ? AREA_MIRE : (P.actDone & 1) ? AREA_POST : -1; if (t >= 0) enter_area(t, areas[t].start[0], areas[t].start[1], T3D_PI); }   // (the furthest act reached)
+      { int t = (P.actDone & 16) ? AREA_HARBOR : (P.actDone & 8) ? AREA_FORGE : (P.actDone & 4) ? AREA_RIME : (P.actDone & 2) ? AREA_MIRE : (P.actDone & 1) ? AREA_POST : -1; if (t >= 0) enter_area(t, areas[t].start[0], areas[t].start[1], T3D_PI); }   // (the furthest act reached)
       merc_place(); gameMode = 1; music_play(A->song); areaBanner = 3.0f;
     }
   }
@@ -1774,7 +1841,7 @@ static void slots_draw(void) {
     text(FS_GOLD, 62, y + 12, "SLOT %d", i + 1);
     if (slotInfo[i].used) {
       text(FS_WHITE, 120, y + 12, "Level %d", slotInfo[i].level);
-      text(FS_GREY, 120, y + 25, "%s   %d gold", slotInfo[i].actDone & 8 ? "Act IV done" : slotInfo[i].actDone & 4 ? "Act IV" : slotInfo[i].actDone & 2 ? "Act III" : slotInfo[i].actDone & 1 ? "Act II" : "Act I", slotInfo[i].gold);
+      text(FS_GREY, 120, y + 25, "%s   %d gold", slotInfo[i].actDone & 32 ? "Act VI done" : slotInfo[i].actDone & 16 ? "Act VI" : slotInfo[i].actDone & 8 ? "Act V" : slotInfo[i].actDone & 4 ? "Act IV" : slotInfo[i].actDone & 2 ? "Act III" : slotInfo[i].actDone & 1 ? "Act II" : "Act I", slotInfo[i].gold);
     } else text(FS_GREY, 120, y + 12, "empty");
   }
   if (slotNoteT > 0) text_c(FS_GOLD, 178, "%s", slotNote);
@@ -1820,16 +1887,24 @@ static void trav_go(int town) {
 }
 static void trav_talk(void) {
   if (areaId == AREA_TOWN) {
-    if (P.actDone & 1) { if (!(P.quests & (1ull << 62))) { P.quests |= 1ull << 62; cutscene_play("act2"); } say("East, then, to the Sunscar Wastes.", "Mind the sand: it remembers."); trav_go(AREA_POST); }
+    if (P.actDone & 1) { if (!(P.flags & FL_CS_ACT2)) { P.flags |= FL_CS_ACT2; cutscene_play("act2"); } say("East, then, to the Sunscar Wastes.", "Mind the sand: it remembers."); trav_go(AREA_POST); }
     else say("The roads beyond are death for now.", "Silence what stirs under the Ruined Abbey first.");
   } else if (areaId == AREA_POST) {
-    if (P.actDone & 2) { if (!(P.quests & (1ull << 61))) { P.quests |= 1ull << 61; cutscene_play("act3"); } say("South, then, where the rivers met.", "They call it the Rotmire now. It grows."); trav_go(AREA_MIRE); }
+    if (P.actDone & 2) { if (!(P.flags & FL_CS_ACT3)) { P.flags |= FL_CS_ACT3; cutscene_play("act3"); } say("South, then, where the rivers met.", "They call it the Rotmire now. It grows."); trav_go(AREA_MIRE); }
     else { say("Back to Stormreach, then.", "The Pharaoh will wait. He is good at it."); trav_go(AREA_TOWN); }
   } else if (areaId == AREA_MIRE) {
-    if (P.actDone & 4) { if (!(P.quests & CS_SEEN_ACT4)) { P.quests |= CS_SEEN_ACT4; cutscene_play("act4"); } say("North, then, to Rimehold.", "Wrap up: the ice is older than the dead."); trav_go(AREA_RIME); }
+    if (P.actDone & 4) { if (!(P.flags & FL_CS_ACT4)) { P.flags |= FL_CS_ACT4; cutscene_play("act4"); } say("North, then, to Rimehold.", "Wrap up: the ice is older than the dead."); trav_go(AREA_RIME); }
     else { say("Back to Sunscar Post, then.", "The mud will remember your boots."); trav_go(AREA_POST); }
+  } else if (areaId == AREA_RIME) {
+    if (P.actDone & 8) { if (!(P.flags & FL_CS_ACT5)) { P.flags |= FL_CS_ACT5; cutscene_play("act5"); } say("South-east, then, to the mountains of fire.", "Cinderforge: they cast the bells there."); trav_go(AREA_FORGE); }
+    else { say("Back to Mirewatch, then.", "Mind the thaw: it smells of the Rotmire."); trav_go(AREA_MIRE); }
+  } else if (areaId == AREA_FORGE) {
+    if (P.actDone & 16) { if (!(P.flags & FL_CS_ACT6)) { P.flags |= FL_CS_ACT6; cutscene_play("act6"); } say("Down to the sea, then. The Drowned Coast.", "The last bell is under the water."); trav_go(AREA_HARBOR); }
+    else { say("Back to Rimehold, then.", "Your boots will freeze. Mine always do."); trav_go(AREA_RIME); }
   } else {
-    say("Back to Mirewatch, then.", "Mind the thaw: it smells of the Rotmire."); trav_go(AREA_MIRE);
+    if (P.actDone & 32) say("The gate's road is open, but not walked yet.", "(Act VII is still to come) Back to the forges.");
+    else say("Back to Cinderforge, then.", "Dry your boots by the forges.");
+    trav_go(AREA_FORGE);
   }
 }
 
@@ -2396,7 +2471,9 @@ static void spr_draw(T3DViewport *vp, const T3DVec3 *cam, const SprChar *c, cons
 // (stand and walk; the place's people change, their pictures with them).
 enum { LOOK_GIDEON, LOOK_ANSEL, LOOK_ZAHRA, LOOK_NEFER, LOOK_INN, LOOK_BARD, LOOK_FARMER, LOOK_OLDW, LOOK_GUARD, LOOK_WATER, LOOK_NAILA, LOOK_SEFU, LOOK_PILGRIM,
        LOOK_ROWAN, LOOK_SALLOW, LOOK_BARNABY, LOOK_KESTER, LOOK_VEYNE, LOOK_TOMS,
-       LOOK_SIGRUN, LOOK_HALVARD, LOOK_TORVALD, LOOK_EINAR, LOOK_THORKEL, LOOK_COUNT };
+       LOOK_SIGRUN, LOOK_HALVARD, LOOK_TORVALD, LOOK_EINAR, LOOK_THORKEL,
+       LOOK_BRANN, LOOK_ULLA, LOOK_GORM, LOOK_HILD, LOOK_DAGR, LOOK_MARIN, LOOK_OSRIC, LOOK_BESS, LOOK_CORWIN, LOOK_YSOLDE,
+       LOOK_CAP1, LOOK_CAP2, LOOK_CAP3, LOOK_CAP4, LOOK_CAP5, LOOK_CAP6, LOOK_COUNT };   // (LOOK_CAP1 + act: the hireling captain of each town)
 #define LOOK(N, n) { #n, SPR_##N##_W, SPR_##N##_H, SPR_##N##_ANCHOR_Y, spr_##n##_anim, spr_##n##_cell }
 static const struct { const char *file; int w, h, ay; const void *anim, *cell; } looks[LOOK_COUNT] = {
   LOOK(NPCM1, npcm1), LOOK(NPCA1, npca1), LOOK(NPCM2, npcm2), LOOK(NPCA2, npca2), LOOK(TF_INN, tf_inn), LOOK(TF_BARD, tf_bard),
@@ -2404,6 +2481,9 @@ static const struct { const char *file; int w, h, ay; const void *anim, *cell; }
   LOOK(TF_SEFU, tf_sefu), LOOK(TF_PILGRIM, tf_pilgrim), LOOK(TF_ROWAN, tf_rowan), LOOK(TF_SALLOW, tf_sallow), LOOK(TF_BARNABY, tf_barnaby),
   LOOK(TF_KESTER, tf_kester), LOOK(TF_VEYNE, tf_veyne), LOOK(TF_TOMS, tf_toms),
   LOOK(TF_SIGRUN, tf_sigrun), LOOK(TF_HALVARD, tf_halvard), LOOK(TF_TORVALD, tf_torvald), LOOK(TF_EINAR, tf_einar), LOOK(TF_THORKEL, tf_thorkel),
+  LOOK(TF_BRANN, tf_brann), LOOK(TF_ULLA, tf_ulla), LOOK(TF_GORM, tf_gorm), LOOK(TF_HILD, tf_hild), LOOK(TF_DAGR, tf_dagr),
+  LOOK(TF_MARIN, tf_marin), LOOK(TF_OSRIC, tf_osric), LOOK(TF_BESS, tf_bess), LOOK(TF_CORWIN, tf_corwin), LOOK(TF_YSOLDE, tf_ysolde),
+  LOOK(TF_CAP1, tf_cap1), LOOK(TF_CAP2, tf_cap2), LOOK(TF_CAP3, tf_cap3), LOOK(TF_CAP4, tf_cap4), LOOK(TF_CAP5, tf_cap5), LOOK(TF_CAP6, tf_cap6),
 };
 enum { NR_TALK, NR_SHOP, NR_APPRAISE };
 typedef struct {
@@ -2488,6 +2568,34 @@ static const NpcDef npcDefs[] = {
     {"Mead's hot, the fire's hotter. Sit as long", "as you like. Pay as long as you sit."},
     {"The Throne Hall's under the Glacier. My", "father saw its door. He stopped talking after."},
     {"Hunters come in with frost on their beards", "and leave with mead in them. Fair trade."} } },
+  // Cinderforge (Act V): by the Iron Bell and its forge
+  { AREA_FORGE, LOOK_HILD, NR_TALK, Q_KILN, -1, 5.0f, -4.5f, 1.5f, "HILD", 2, {
+    {"Every family here works a forge. Every one", "of them lost someone to the Smith's."},
+    {"The Iron Bell was cast in that pit, right", "there. The Smith's first. He's proud of it."} } },
+  { AREA_FORGE, LOOK_DAGR, NR_TALK, Q_SLAG, -1, -24.0f, 1.0f, 2.0f, "DAGR THE GATEWARD", 3, {
+    {"West, the Cinder Flats; then the Burning", "Fields; then the Peak. Then the Forge of Ash."},
+    {"Brann sells, Ulla reads, Gorm pours. Their", "doors face the bell."},
+    {"The Smith made the dead their armor. Good", "work, too. That's the worst of it."} } },
+  { AREA_I_BRANN, LOOK_BRANN, NR_SHOP, -1, 0, 0, 0, 1.4f, "BRANN THE SMITH", 0, {{0}} },
+  { AREA_I_ULLA, LOOK_ULLA, NR_APPRAISE, -1, 0, 0, 0, 1.0f, "ULLA THE ASSAYER", 0, {{0}} },
+  { AREA_I_GORM, LOOK_GORM, NR_TALK, -1, 0, 0, 0, 1.0f, "GORM", 3, {
+    {"They call it the Quenching Tub because the", "smiths come here to cool off. And to drink."},
+    {"Ash in the ale? That's the house flavor.", "It's in everything here, friend."},
+    {"The Smith cast seven bells for the old king.", "Now he casts chains. Same fire."} } },
+  // Drowned Harbor (Act VI): on the quays, by the Tide Bell
+  { AREA_HARBOR, LOOK_CORWIN, NR_TALK, Q_TIDE, -1, 5.0f, -4.5f, 1.5f, "CORWIN THE SAILOR", 2, {
+    {"Half the harbor's under the sea since the", "Bellringer came. The other half's waiting."},
+    {"Ships don't come in any more. The ones that", "do, nobody's sailing them."} } },
+  { AREA_HARBOR, LOOK_YSOLDE, NR_TALK, Q_HERON, -1, -24.0f, 1.0f, 2.0f, "YSOLDE OF THE WATCH", 3, {
+    {"West, the Shallows, the Wrecking Coast, the", "Salt Cliffs. The Cathedral's under the sea."},
+    {"Marin sells, Osric reads, Bess pours. Their", "doors face the bell."},
+    {"They say the Bellringer rang the Tide Bell", "once, and the sea came in to listen."} } },
+  { AREA_I_MARIN, LOOK_MARIN, NR_SHOP, -1, 0, 0, 0, 1.4f, "MARIN THE CHANDLER", 0, {{0}} },
+  { AREA_I_OSRIC, LOOK_OSRIC, NR_APPRAISE, -1, 0, 0, 0, 1.0f, "BROTHER OSRIC", 0, {{0}} },
+  { AREA_I_BESS, LOOK_BESS, NR_TALK, -1, 0, 0, 0, 1.0f, "BESS", 3, {
+    {"Salt fish, salt pork, salt ale. You get used", "to it. Or you get thirsty."},
+    {"My husband went out with the Gull. I keep", "his chair. He'll want it, one way or another."},
+    {"The cathedral bells rang under the water last", "night. Nobody's been in it for a hundred years."} } },
 };
 #define NPC_DEFS (int)(sizeof npcDefs / sizeof npcDefs[0])
 #define MAX_NPC 4
@@ -2496,8 +2604,12 @@ static Npc npcs[MAX_NPC];
 static int npcN;
 static SprChar sprLook[MAX_NPC];
 static int lookOf[MAX_NPC] = {-1, -1, -1, -1};
+// each town's hireling captain: his own name and picture (loaded with the townsfolk, freed with them)
+static const char *const captainNames[6] = {"CAPTAIN OF THE GUARD", "TARIQ OF THE SPEARS", "BOSUN HADLEY", "VALDIS THE WAR-SAGE", "CHIEFTAIN ORM", "HARBORMASTER QUILL"};
+static SprChar sprCapt; static int captLoaded = -1;
 static void npcs_free(void) {
   rspq_wait();                                         // (the last frames may still draw the old pictures)
+  if (captLoaded >= 0) { for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprCapt.sheet[i][d]); captLoaded = -1; }
   for (int k = 0; k < MAX_NPC; k++) if (lookOf[k] >= 0) {
     for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprLook[k].sheet[i][d]);
     lookOf[k] = -1;
@@ -2506,6 +2618,7 @@ static void npcs_free(void) {
 }
 static void npcs_enter(int id) {
   npcs_free();
+  if (is_town(id)) { int k = act_of(id); if (k > 5) k = 0; const typeof(looks[0]) *L = &looks[LOOK_CAP1 + k]; spr_load(&sprCapt, L->file, L->w, L->h, L->ay, L->anim, L->cell); captLoaded = k; }
   for (int i = 0; i < NPC_DEFS && npcN < MAX_NPC; i++) {
     const NpcDef *d = &npcDefs[i];
     if (d->area != id) continue;
@@ -2563,6 +2676,11 @@ static void quest_reward(int q, int b) {
     case 4: gold += 3000; sfx_play(SFX_COIN, 0.9f); say("3000 GOLD", "Zahra counts it out twice"); break;
     case 6: gold += 2000; sfx_play(SFX_COIN, 0.9f); say("2000 GOLD", "Amun pays in water-coin"); break;
     case 8: case 9: say("Bring me a plain piece: white, no magic.", "My armorer will make it rare. Once."); break;   // (Bram's: his armorer, once)
+    case 22: gold += 5000; sfx_play(SFX_COIN, 0.9f); say("5000 GOLD", "Hild counts it out in iron coin"); break;
+    case 24: P.skillPoints++; say("ONE SKILL POINT", "Spend it on the skill page"); break;
+    case 25: P.points += 5; say("FIVE STAT POINTS", "Spend them on the character page"); break;
+    case 26: gold += 6000; sfx_play(SFX_COIN, 0.9f); say("6000 GOLD", "The Gull's chest, salt and all"); break;
+    case 28: P.skillPoints += 2; say("TWO SKILL POINTS", "Spend them on the skill page"); break;
     case 18: gold += 4000; sfx_play(SFX_COIN, 0.9f); say("4000 GOLD", "Einar's brother saved it, coin by coin"); break;
     case 20: case 21: { Item w = item_make_scroll(SCROLL_WINDS); if (!bag_add(&w)) drop_item(&w, hero.x, hero.z + 0.8f); say("SCROLL OF THE FOUR WINDS", "+10% to all resistances, for good (read it)"); break; }
     case 14: case 15: { Item e = item_make_elixir(); if (!bag_add(&e)) drop_item(&e, hero.x, hero.z + 0.8f); say("ELIXIR OF THE MIRE", "Three stat points for any stat (drink it)"); break; }
@@ -2748,7 +2866,9 @@ static void monster_sheets(int act) {
   if (act == monsterSheetsOf) return;
   if (monsterSheetsOf >= 0) { rspq_wait(); for (int i = 0; i < SA_COUNT; i++) for (int d = 0; d < SPR_DIRS; d++) sprite_free(sprGhoul.sheet[i][d]); }
   monsterSheetsOf = act;
-  if (act == 3) spr_load(&sprGhoul, "m_wolf", SPR_M_WOLF_W, SPR_M_WOLF_H, SPR_M_WOLF_ANCHOR_Y, spr_m_wolf_anim, spr_m_wolf_cell);   // (the north's frost wolves)
+  if (act == 5) spr_load(&sprGhoul, "m_big_fish", SPR_M_BIG_FISH_W, SPR_M_BIG_FISH_H, SPR_M_BIG_FISH_ANCHOR_Y, spr_m_big_fish_anim, spr_m_big_fish_cell);   // (the coast's fish-folk)
+  else if (act == 4) spr_load(&sprGhoul, "m_big_demon", SPR_M_BIG_DEMON_W, SPR_M_BIG_DEMON_H, SPR_M_BIG_DEMON_ANCHOR_Y, spr_m_big_demon_anim, spr_m_big_demon_cell);   // (the fire's demons)
+  else if (act == 3) spr_load(&sprGhoul, "m_wolf", SPR_M_WOLF_W, SPR_M_WOLF_H, SPR_M_WOLF_ANCHOR_Y, spr_m_wolf_anim, spr_m_wolf_cell);   // (the north's frost wolves)
   else if (act == ACT_REVEL) spr_load(&sprGhoul, "m_big_bunny", SPR_M_BIG_BUNNY_W, SPR_M_BIG_BUNNY_H, SPR_M_BIG_BUNNY_ANCHOR_Y, spr_m_big_bunny_anim, spr_m_big_bunny_cell);   // (the Revel's merry beasts)
   else if (act == 2) spr_load(&sprGhoul, "m_big_frog", SPR_M_BIG_FROG_W, SPR_M_BIG_FROG_H, SPR_M_BIG_FROG_ANCHOR_Y, spr_m_big_frog_anim, spr_m_big_frog_cell);   // (the Rotmire's giant toads)
   else if (act == 1) spr_load(&sprGhoul, "mummy", SPR_MUMMY_W, SPR_MUMMY_H, SPR_MUMMY_ANCHOR_Y, spr_mummy_anim, spr_mummy_cell);
@@ -2780,8 +2900,8 @@ static void merc_sheets(void) {
 }
 // ---- the Captain of the guard (in the town, at the post): his list of hirelings
 static Actor captain;
-static float townPeople[4][4];      // per act's town: the Traveler's x, z, the Captain's post x, z (Act I's: set at the start)
-static const char *const merchantNames[4] = {"GIDEON THE MERCHANT", "ZAHRA THE TRADER", "ROWAN THE TRADER", "SIGRUN THE TRADER"};
+static float townPeople[6][4];      // per act's town: the Traveler's x, z, the Captain's post x, z (Act I's: set at the start)
+static const char *const merchantNames[6] = {"GIDEON THE MERCHANT", "ZAHRA THE TRADER", "ROWAN THE TRADER", "SIGRUN THE TRADER", "BRANN THE SMITH", "MARIN THE CHANDLER"};
 static void place_free(float *q, float x, float z, float step) {   // (the nearest free ground along x)
   q[0] = x; q[1] = z;
   for (int i = 0; i < 40 && solid_at(q[0], q[1], 0.45f); i++) { q[0] += step * ((i & 1) ? 1 : -1) * (i / 2 + 1); }
@@ -2797,11 +2917,11 @@ static void town_people(int id) {
   }
   traveler.x = townPeople[k][0]; traveler.z = townPeople[k][1];
   mercPost[0] = captain.x = townPeople[k][2]; mercPost[1] = captain.z = townPeople[k][3];
-  if (!areas[prevArea].inside) shop_stock(merchantNames[k], k == 3 && P.level < 40 ? 40 : k == 2 && P.level < 30 ? 30 : k == 1 && P.level < 18 ? 18 : P.level);   // (not on coming out of a house)   // (his wares are new each time the hero comes)
+  if (!areas[prevArea].inside) shop_stock(merchantNames[k], k == 5 && P.level < 64 ? 64 : k == 4 && P.level < 52 ? 52 : k == 3 && P.level < 40 ? 40 : k == 2 && P.level < 30 ? 30 : k == 1 && P.level < 18 ? 18 : P.level);   // (not on coming out of a house)   // (his wares are new each time the hero comes)
 }
 typedef struct { uint8_t name, skills, cls; int8_t var; int cost; } MercOffer;
 static MercOffer offers[4];
-static bool q_free_hire(void) { return (q_state(Q_BARROW) & (Q_REWARDED | Q_CHOSE_B)) == Q_REWARDED && !(P.quests & Q_HIRE_SPENT); }
+static bool q_free_hire(void) { return (q_state(Q_BARROW) & (Q_REWARDED | Q_CHOSE_B)) == Q_REWARDED && !(P.flags & FL_HIRE_SPENT); }
 static int offersLevel = -1, hireCur, hireN;
 static char hireNote[48]; static float hireNoteT;
 static bool merc_offer(void) {                           // the hero stands by the Captain with nothing to pick up
@@ -2833,7 +2953,7 @@ static void hire_take(const MercOffer *o, bool revive) {
   if (free_) cost = 0;
   if (gold < cost) { snprintf(hireNote, sizeof hireNote, "Not enough gold (%d)", cost); hireNoteT = 2.5f; return; }
   gold -= cost;
-  if (free_) P.quests |= Q_HIRE_SPENT;
+  if (free_) P.flags |= FL_HIRE_SPENT;
   if (!revive) { P.mercName = o->name; P.mercSkills = o->skills; P.mercVar = o->var; P.mercClass = o->cls; merc_sheets(); }
   P.merc = 1; merc.hp = 0;
   merc_place();
@@ -3008,8 +3128,6 @@ static void separate(void) {
   }
 }
 
-#ifdef AUTOPLAY
-// Test driver: press start, then walk to the nearest ghoul and fight it, pick up loot, drink when low.
 // ---------------------------------------------------------------- the debug page (pause menu): go anywhere, make things
 enum { DB_GO, DB_SPAWN, DB_ITEM, DB_LEVEL, DB_GOLD, DB_POINTS, DB_ACTS, DB_QUEST, DB_KILL, DB_HEAL, DB_WAYPOINTS, DB_GOD, DB_ONEHIT, DB_RIFT, DB_WHERE, DB_COUNT };
 static const char *const dbNames[DB_COUNT] = {"Go to", "Spawn", "Give item", "Set level", "Gold", "Points", "Acts done", "Quest",
@@ -3023,7 +3141,7 @@ const char *debug_name(int row) { return dbNames[row]; }
 int debug_count(int row) {
   switch (row) {
     case DB_GO: return AREA_COUNT; case DB_SPAWN: return 6; case DB_ITEM: return 10; case DB_LEVEL: return 99;
-    case DB_GOLD: return 3; case DB_POINTS: return 3; case DB_ACTS: return 5; case DB_QUEST: return Q_COUNT; default: return 1;
+    case DB_GOLD: return 3; case DB_POINTS: return 3; case DB_ACTS: return 7; case DB_QUEST: return Q_COUNT; default: return 1;
   }
 }
 void debug_value(int row, int v, char *b, int n) {
@@ -3036,7 +3154,7 @@ void debug_value(int row, int v, char *b, int n) {
     case DB_LEVEL: snprintf(b, n, "%d (now %d)", v + 1, P.level); break;
     case DB_GOLD: snprintf(b, n, "%s (%d)", dbGold[v], gold); break;
     case DB_POINTS: snprintf(b, n, "%s", dbPoints[v]); break;
-    case DB_ACTS: snprintf(b, n, "%d of 4", v); break;
+    case DB_ACTS: snprintf(b, n, "%d of 6", v); break;
     case DB_QUEST: { int st = q_state(v); snprintf(b, n, "%.18s: %s", quests[v].title, qs[st & Q_REWARDED ? 3 : st & Q_SLAIN ? 2 : st & Q_GIVEN ? 1 : 0]); break; }
     case DB_GOD: snprintf(b, n, "%s", (S.cheatOn >> CH_GOD) & 1 ? "On" : "Off"); break;
     case DB_ONEHIT: snprintf(b, n, "%s", (S.cheatOn >> CH_ONEHIT) & 1 ? "On" : "Off"); break;
@@ -3099,6 +3217,8 @@ static bool debug_do(int row, int v) {
   }
   return false;
 }
+#ifdef AUTOPLAY
+// Test driver: press start, then walk to the nearest ghoul and fight it, pick up loot, drink when low.
 static void autoplay(float t, joypad_inputs_t *in, joypad_buttons_t *pressed) {
   static const float wp[][2] = {{0, 10}, {-8, 4}, {-9, -6}, {0, -6}, {8, -5}, {9, 6}};
   static int w = 0;
@@ -3830,6 +3950,8 @@ int main(void) {
       float b = bolt_light();
       if (A->dark) { colAmbient[0] = 70; colAmbient[1] = 62; colAmbient[2] = 58; colMoon[0] = colMoon[1] = colMoon[2] = 0; }
       else if (act_of(areaId) == 1) { colAmbient[0] = 74; colAmbient[1] = 58; colAmbient[2] = 54; colMoon[0] = 175; colMoon[1] = 140; colMoon[2] = 108; }   // (the desert's dusk)
+      else if (act_of(areaId) == 4) { colAmbient[0] = 70; colAmbient[1] = 58; colAmbient[2] = 58; colMoon[0] = 170; colMoon[1] = 126; colMoon[2] = 104; }   // (the fire's glow)
+      else if (act_of(areaId) == 5) { colAmbient[0] = 56; colAmbient[1] = 70; colAmbient[2] = 88; colMoon[0] = 130; colMoon[1] = 160; colMoon[2] = 192; }   // (the sea's night)
       else if (act_of(areaId) == 3) { colAmbient[0] = 70; colAmbient[1] = 80; colAmbient[2] = 104; colMoon[0] = 150; colMoon[1] = 168; colMoon[2] = 205; }   // (moon on snow)
       else if (act_of(areaId) == ACT_REVEL) { colAmbient[0] = 200; colAmbient[1] = 195; colAmbient[2] = 205; colMoon[0] = 150; colMoon[1] = 140; colMoon[2] = 120; }   // (the Revel's sun)
       else if (act_of(areaId) == 2) { colAmbient[0] = 48; colAmbient[1] = 60; colAmbient[2] = 50; colMoon[0] = 100; colMoon[1] = 128; colMoon[2] = 108; }   // (the swamp's green night)
@@ -4004,7 +4126,7 @@ int main(void) {
         else if (a >= &ghouls[0] && a <= &ghouls[MAX_GHOULS - 1] && a->kind == KIND_GOBLIN) { ghostCol = RGBA32(255, 220, 90, 130); spr_draw(&viewport, &camPos, &sprGoblin, a, -1, 0.8f, ghostCol); }
         else if (a >= &ghouls[0] && a <= &ghouls[MAX_GHOULS - 1]) {
           ghostCol = RGBA32(255, 90, 70, 110);
-          float big = a->kind == KIND_GHOUL && act_of(areaId) == 2 ? 1.3f : 1.0f;
+          float big = a->kind == KIND_GHOUL && (act_of(areaId) == 2 || act_of(areaId) == 5) ? 1.3f : 1.0f;
           spr_draw(&viewport, &camPos, a->kind == KIND_CASTER ? &sprCult : a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), ghostCol);
         }
       }
@@ -4021,8 +4143,8 @@ int main(void) {
         if (a == &hero) {
           float k = hero.state == ST_ATTACK ? t3d_anim_get_time(hero.rig.atk) / t3d_anim_get_length(hero.rig.atk) : -1;
           spr_draw(&viewport, &camPos, &sprHero, &hero, k, cheat_on(CH_GIANT) ? 1.5f : 1.0f, hero.flash > 0 ? RGBA32(255, 120, 110, 255) : RGBA32(235, 230, 225, 255));
-        } else if (a == &captain) {                     // the Captain: a guard's picture, in his darker colours
-          spr_draw(&viewport, &camPos, &sprMerc, a, -1, 1.05f, RGBA32(190, 160, 150, 255));
+        } else if (a == &captain) {                     // the town's hireling captain
+          if (captLoaded >= 0) spr_draw(&viewport, &camPos, &sprCapt, a, -1, 1.05f, RGBA32(235, 228, 220, 255));
         } else if (a >= &npcs[0].a && a <= &npcs[MAX_NPC - 1].a) {   // the townsfolk, warm in the light of their homes
           spr_draw(&viewport, &camPos, &sprLook[(Npc *)a - npcs], a, -1, 1.0f, A->inside ? RGBA32(255, 236, 210, 255) : RGBA32(240, 232, 220, 255));
         } else if (a == &traveler) {
@@ -4034,10 +4156,10 @@ int main(void) {
           color_t t = a->flash > 0 ? RGBA32(255, 100, 90, 255) : a->chill > 0 ? RGBA32(150, 195, 255, 255) : a->champion ? RGBA32(150, 165, 255, 255) : RGBA32(205, 215, 200, 255);
           if (a->kind == KIND_ARCHER && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(230, 225, 210, 255);   // bone, not dead skin
           else if (act_of(areaId) == 1 && !(a->flash > 0) && !(a->chill > 0) && !a->champion) t = RGBA32(255, 240, 212, 255);   // (a mummy: old linen, not dead skin)
-          if (a->boss && !(a->flash > 0)) t = act_of(areaId) == 3 ? RGBA32(170, 215, 255, 255) : act_of(areaId) == 2 ? RGBA32(150, 210, 110, 255) : act_of(areaId) == 1 ? RGBA32(255, 215, 120, 255) : RGBA32(200, 130, 115, 255);   // (the Pharaoh: gilded; the Bramble Mother: thorn-green)
+          if (a->boss && !(a->flash > 0)) t = act_of(areaId) == 5 ? RGBA32(140, 230, 210, 255) : act_of(areaId) == 4 ? RGBA32(255, 150, 90, 255) : act_of(areaId) == 3 ? RGBA32(170, 215, 255, 255) : act_of(areaId) == 2 ? RGBA32(150, 210, 110, 255) : act_of(areaId) == 1 ? RGBA32(255, 215, 120, 255) : RGBA32(200, 130, 115, 255);   // (the Pharaoh: gilded; the Bramble Mother: thorn-green)
           if (a->questFoe && !(a->flash > 0)) t = RGBA32(200, 175, 255, 255);
           if (a->kind == KIND_GOBLIN) { spr_draw(&viewport, &camPos, &sprGoblin, a, -1, 0.8f, a->flash > 0 ? RGBA32(255, 140, 120, 255) : RGBA32(255, 225, 120, 255)); continue; }   // (the Gildling: gilt)
-          float big = a->kind == KIND_GHOUL && act_of(areaId) == 2 ? 1.3f : 1.0f;   // (the Rotmire's toads: giant)
+          float big = a->kind == KIND_GHOUL && (act_of(areaId) == 2 || act_of(areaId) == 5) ? 1.3f : 1.0f;   // (the Rotmire's toads, the coast's fish-folk: giant)
           if (a->kind == KIND_CASTER && !(a->flash > 0)) t = a->champion ? RGBA32(150, 160, 255, 255) : RGBA32(200, 160, 230, 255);
           spr_draw(&viewport, &camPos, a->kind == KIND_CASTER ? &sprCult : a->kind == KIND_ARCHER ? &sprSkel : &sprGhoul, a, -1, big * (a->boss ? 1.6f : a->questFoe ? 1.35f : a->champion ? 1.15f : 1.0f), t);
         }
@@ -4075,7 +4197,7 @@ int main(void) {
     if (gameMode == 1) for (int i = -2; i < npcN; i++) {
       const Actor *a; const char *nm; bool news = false;
       if (i == -2) { if (!is_town(areaId)) continue; a = &traveler; nm = "THE TRAVELER"; }
-      else if (i == -1) { if (!is_town(areaId)) continue; a = &captain; nm = "CAPTAIN OF THE GUARD"; }
+      else if (i == -1) { if (!is_town(areaId)) continue; a = &captain; nm = captainNames[act_of(areaId) > 5 ? 0 : act_of(areaId)]; }
       else { a = &npcs[i].a; nm = npcDefs[npcs[i].def].name; news = npc_news(i); }
       float dx = a->x - hero.x, dz = a->z - hero.z;
       if (dx * dx + dz * dz > 8.0f * 8.0f) continue;
@@ -4183,7 +4305,7 @@ int main(void) {
       int x = (int)(100 * hs), y = (int)(22 * hs), w = (int)(120 * hs), h = (int)(4 * hs);
       rdpq_set_prim_color(RGBA32(20, 16, 14, 220)); rdpq_fill_rectangle(x - 1, y - 1, x + w + 1, y + h + 1);
       rdpq_set_prim_color(RGBA32(170, 24, 20, 255)); rdpq_fill_rectangle(x, y, x + w * ghouls[i].hp / ghouls[i].maxHp, y + h);
-      text_c(FS_RED, 18, "%s", ghouls[i].questFoe ? quests[ghouls[i].questFoe - 1].foe : act_of(areaId) == 3 ? "THE HOARFROST JARL" : act_of(areaId) == 2 ? "THE BRAMBLE MOTHER" : act_of(areaId) == 1 ? "THE NAMELESS PHARAOH" : "THE CARRION WARDEN");
+      text_c(FS_RED, 18, "%s", ghouls[i].questFoe ? quests[ghouls[i].questFoe - 1].foe : act_of(areaId) == 5 ? "THE BELLRINGER" : act_of(areaId) == 4 ? "THE CINDER SMITH" : act_of(areaId) == 3 ? "THE HOARFROST JARL" : act_of(areaId) == 2 ? "THE BRAMBLE MOTHER" : act_of(areaId) == 1 ? "THE NAMELESS PHARAOH" : "THE CARRION WARDEN");
     }
     if (sayT > 0 && gameMode == 1) { text_c(FS_GOLD, 150, "%s", sayText[0]); if (sayText[1][0]) text_c(FS_WHITE, 164, "%s", sayText[1]); }
     if (gameMode == 1 && nearDrop < 0 && sayT <= 0) {

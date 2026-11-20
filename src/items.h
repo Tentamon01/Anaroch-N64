@@ -55,7 +55,8 @@ typedef struct {
   uint64_t waypoints;      // the waypoints found (a bit per place, as main.c numbers them)
   uint8_t actDone;         // the acts finished (a bit each: Act I = 1)
   int16_t res[4];          // resistances to fire, cold, lightning, poison (percent, at most 75): stats_recalc
-  uint64_t quests;         // the optional quests: four bits each (main.c Q_GIVEN ...), and some marks above them
+  uint64_t quests;         // the optional quests: four bits each (main.c Q_GIVEN ...), fifteen at most
+  uint32_t flags;          // marks: the free hire spent, cutscenes seen, the Four Winds read (main.c FL_...)
   uint8_t mercClass;       // which act's hirelings he is of (main.c mercClasses)
   uint8_t mercName, mercSkills;   // the hired one: his name (main.c mercNames), his two skills (2 bits each)
   int8_t mercVar;          // and how much stronger or weaker than the usual he is (percent)

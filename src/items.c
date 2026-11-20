@@ -348,7 +348,7 @@ void stats_recalc(void) {
     }
   }
   for (int e = 0; e < 4; e++) {                          // the resistances: the pieces', all of them, the Scroll of the Four Winds (+10, for good)
-    int r = P.mod[K_FIRE_RESIST_PERCENT + e] + P.mod[K_RESIST_ALL_PERCENT] + ((P.quests >> 60) & 1 ? 10 : 0);
+    int r = P.mod[K_FIRE_RESIST_PERCENT + e] + P.mod[K_RESIST_ALL_PERCENT] + (P.flags & 8 ? 10 : 0);
     P.res[e] = (int16_t)(r > 75 ? 75 : r);
   }
   P.Str = str * (100 + P.mod[K_STRENGTH_PERCENT]) / 100;

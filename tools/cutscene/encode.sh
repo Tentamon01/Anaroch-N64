@@ -12,7 +12,7 @@ N=$(ls out/cs_$NAME/*.png | wc -l); SECS=$(awk "BEGIN{print $N/15}")
 "$FF/ffmpeg" -y -loglevel error -framerate 15 -i "out/cs_$NAME/f%04d.png" -i "assets/music/$SONG.mp3" -t "$SECS" \
   -af "afade=t=in:d=1,afade=t=out:st=$(awk "BEGIN{print $SECS-2}"):d=2" -c:v libx264 -crf 14 -pix_fmt yuv420p -c:a aac -b:a 128k "out/cs_$NAME.mp4"
 export MSYSTEM=UCRT64 CHERE_INVOKING=1
-/c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain PATH=$FF:\$PATH; cd '$(pwd)' && /g/GitHub/Anaroch_N64_SDK/toolchain/bin/videoconv64 --codec mpeg1 -w 320 -r 30 -q 75 --profile film --no-progress --no-audio -o assets/cs out/cs_$NAME.mp4 && ffmpeg -y -loglevel error -i out/cs_$NAME.mp4 -vn -ar 32000 -ac 1 out/cs_$NAME.wav && /g/GitHub/Anaroch_N64_SDK/toolchain/bin/audioconv64 --wav-compress 1 -o assets/cs out/cs_$NAME.wav"
+/c/msys64/usr/bin/bash.exe -lc "export N64_INST=/g/GitHub/Anaroch_N64_SDK/toolchain PATH=$FF:\$PATH; cd '$(pwd)' && /g/GitHub/Anaroch_N64_SDK/toolchain/bin/videoconv64 --codec mpeg1 -w 320 -r 30 -q 75 --profile film --no-progress --no-audio -o assets/cs out/cs_$NAME.mp4 && ffmpeg -y -loglevel error -i out/cs_$NAME.mp4 -vn -ar 32000 -ac 1 out/cs_$NAME.wav && /g/GitHub/Anaroch_N64_SDK/toolchain/bin/audioconv64 --wav-compress opus -o assets/cs out/cs_$NAME.wav"
 # (its sound made apart: videoconv64 does not find audioconv64 from here; the MPEG-1 at 30 frames a second: it has no 15)
 node tools/cutscene/subs.mjs   # (its subtitles: drawn by the game, src/cs_subs.h)
 ls -la assets/cs/cs_$NAME.*

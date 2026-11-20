@@ -268,6 +268,24 @@ export const CUTSCENES = {
       } },
     overTown('a4_rime.glb', 0x1a2232, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Rimehold, its fires and its frozen bell
   ],
+
+  // ---- Act IV done, Act V begins: the ice under the throne splits; over the Cinder Flats; the Ashen Peak and the Forge
+  // of Ash; Cinderforge and its Iron Bell
+  act5: [
+    quake('a4_glacier.glb', 0x1a2232, 6, [24, 8, 18], [10, 4, 8], [0, 1, 0], 0xd0e8ff),   // the Glacier: the ice splits
+    walking('a5_cinders.glb', 0x2a1410, 6, 96, 80),                // over the Cinder Flats, the Traveler leading
+    quake('a5_ashpeak.glb', 0x2a1410, 7, [28, 9, 22], [14, 6, 12], [0, 1.5, 0], 0xffa060),   // the Ashen Peak, the Forge of Ash under it
+    overTown('a5_forge.glb', 0x2a1410, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Cinderforge, its chimneys aglow
+  ],
+
+  // ---- Act V done, Act VI begins: the Iron Bell rings; the Crystalmere Shallows; the Wrecking Coast in a storm;
+  // Drowned Harbor and its Tide Bell
+  act6: [
+    bellShot('a5_forge.glb', 0x2a1410, 0xffc080, 0xffd0a0),        // the Iron Bell rings over Cinderforge
+    walking('a6_shallows.glb', 0x0e1a24, 6, 96, 80),               // down to the sea, through the Shallows
+    quake('a6_wreckcoast.glb', 0x0e1a24, 7, [26, 10, 20], [12, 6, 10], [0, 0.5, 4], 0xc0d8ff, true),   // the Wrecking Coast in a storm
+    overTown('a6_harbor.glb', 0x0e1a24, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Drowned Harbor and its Tide Bell
+  ],
 };
 // the highest point of a place (the keep's spire)
 function highest(place) {
@@ -331,6 +349,31 @@ function walking(file, fog, dur, W, H) {
   };
 }
 // a town seen from above as the camera rises, then the black
+// a town's bell rings (the bell built into the town; a glow and a flash at each stroke)
+function bellShot(file, fog, glowCol, flashCol) {
+  return {
+    dur: 6,
+    async build() { const scene = new THREE.Scene(); night(scene, fog, 14, 46); scene.add(await loadPlace(file)); const g = glowSprite(glowCol, 2.4, 0); g.position.set(-1.5, 2.4, -4); scene.add(g); return { scene, g }; },
+    frame({ g }, t, cam) {
+      cam.position.copy(v3([5, 2.4, 3], [2.5, 4.5, 4.5], ease(t / 6))); cam.lookAt(-1.5, 2.0, -4);
+      const hit = Math.max(0, Math.cos(t * 4.2) - 0.9) * 10; g.material.opacity = 0.3 + hit * 0.5;
+      return { flash: hit * 0.12, flashColor: flashCol };
+    },
+  };
+}
+// a place seen from high up as the ground shakes, flashes of light (fire, lightning; `storm`: sudden strokes)
+function quake(file, fog, dur, from, to, at, flashCol, storm = false) {
+  return {
+    dur,
+    async build() { const scene = new THREE.Scene(); night(scene, fog, 16, 56); scene.add(await loadPlace(file)); return { scene }; },
+    frame(_, t, cam) {
+      const shake = storm ? 0 : Math.max(0, Math.sin(t * 2.3)) * 0.06;
+      cam.position.copy(v3(from, to, ease(t / dur))); cam.position.x += Math.sin(t * 67) * shake; cam.position.y += Math.sin(t * 49) * shake;
+      cam.lookAt(...at);
+      return { flash: storm ? lightning(t, [1.2, 3.6, 5.1]) * 0.8 : Math.max(0, Math.sin(t * 2.3) - 0.9) * 2.5, flashColor: flashCol };
+    },
+  };
+}
 function overTown(file, fog, from, to, at) {
   return {
     dur: 6,
