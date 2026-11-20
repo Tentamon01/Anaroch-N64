@@ -166,8 +166,12 @@ static int item_tags(int slot, int family) {
     default: return TAG_JEWELRY;
   }
 }
+// item level: the level a piece was made at (the monster's, and New Game+ adds to it). Its properties grow with it, past
+// the old cap of 80 too: a piece of item level 100 has a quarter more than one of 80, one of 120 half again as much
+int itemLevelBonus;                                        // (main.c: New Game+'s)
+static int ilvl_of(int level) { return clampi(level + itemLevelBonus, 0, 120); }
 static int affix_value(const Affix *a, int ilvl) {
-  float t = ilvl / 80.0f; t = t < 0.08f ? 0.08f : t > 1 ? 1 : t;
+  float t = ilvl / 80.0f; t = t < 0.08f ? 0.08f : t > 1.5f ? 1.5f : t;
   float f = a->lo + (a->hi - a->lo) * t * (0.7f + 0.3f * frand01());
   if (a->base) { float v = base_stats[clampi(ilvl, 0, 100)][a->base - 1] * fmaxf(a->lo, f) / 100.0f; return v < 1 ? 1 : (int)lroundf(v); }
   if (a->isInt) { int v = (int)lroundf(f); return v < (int)ceilf(a->lo) ? (int)ceilf(a->lo) : v; }
@@ -207,7 +211,7 @@ bool item_roll_drop(Item *out, int level, int source, int magicFind) {
   float chance = source == SRC_NORMAL ? GEAR_CHANCE : 1.0f;
   if (frand01() >= chance) return false;
   Item it = {0};
-  it.used = 1; it.ilvl = (uint8_t)clampi(level, 0, 100); it.prefix = it.suffix = 0xFF;
+  it.used = 1; it.ilvl = (uint8_t)ilvl_of(level); it.prefix = it.suffix = 0xFF;
 
   // a Unique: from champions and bosses, when one is made for a level the monster has reached
   if (frand01() < unique_chance[source] * (1 + magicFind / 300.0f)) {
@@ -246,7 +250,7 @@ bool item_roll_drop(Item *out, int level, int source, int magicFind) {
 bool item_imbue(Item *it, int level) {
   if (it->kind != KIND_GEAR || it->rarity != RAR_NORMAL) return false;
   it->rarity = RAR_RARE; it->nmods = 0; it->prefix = it->suffix = 0xFF;
-  if (it->ilvl < level) it->ilvl = (uint8_t)clampi(level, 0, 100);
+  if (it->ilvl < ilvl_of(level)) it->ilvl = (uint8_t)ilvl_of(level);
   int tags = item_tags(item_bases[it->base].slot, item_bases[it->base].family);
   int count = 4 + rand() % 3, np = count / 2 + (rand() & 1) * (count & 1), ns = count - np;   // (four to six: the armorer is good)
   np = np > 3 ? 3 : np; ns = ns > 3 ? 3 : ns;
@@ -260,7 +264,7 @@ bool item_imbue(Item *it, int level) {
 // a Rare piece for `level` straight away (the Gildling's spoils, the Revel's beasts): uniquePercent of the time a Unique
 void item_roll_rare(Item *out, int level, int uniquePercent) {
   Item it = {0};
-  it.used = 1; it.ilvl = (uint8_t)clampi(level, 0, 100); it.prefix = it.suffix = 0xFF;
+  it.used = 1; it.ilvl = (uint8_t)ilvl_of(level); it.prefix = it.suffix = 0xFF;
   if (rand() % 100 < uniquePercent) {
     int ok[UNIQUE_COUNT], n = 0;
     for (int u = 0; u < UNIQUE_COUNT; u++) if (uniques[u].level <= level + 3) ok[n++] = u;

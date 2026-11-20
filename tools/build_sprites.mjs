@@ -30,6 +30,7 @@ const creaturePath = opt('creature', ''), creatureHeight = +opt('height', 1.0), 
 const sizeOpt = opt('size', '64x72');
 let [FW, FH] = sizeOpt === 'auto' ? [64, 72] : sizeOpt.split('x').map(Number);
 const tint = opt('tint', '');
+const undead = process.argv.includes('--undead');   // --undead: the head (face, hair, beard) taken off, a skull on the head bone (the ghouls)
 const weaponName = opt('weapon', '');
 const glbPath = opt('glb', ''), holdSpec = opt('hold', '');
 // --look leather|mail|plate [--metal rrggbb]: the clothes of the body, arms and legs restyled as that armor (the hero in
@@ -218,6 +219,7 @@ J.meshes.forEach((m, mi) => { const meshNode = J.nodes.findIndex(n => n.mesh ===
   for (let i = 0; i < nv; i++) {
     let bk = 0; for (let k = 1; k < 4; k++) if (pr.weights[i * 4 + k] > pr.weights[i * 4 + bk]) bk = k;
     const role = roleOfNode.get(skin.joints[pr.joints[i * 4 + bk]]) || '';
+    if (undead) { pr.head = pr.head || new Uint8Array(nv); pr.head[i] = /^head$|Eye|jaw/.test(role) ? 1 : 0; }
     pr.part[i] = /Hand|Thumb|Index|Middle|Ring|Little|head|neck|Eye|jaw/.test(role) ? 0 : /Arm/.test(role) ? 2 : /Foot|Toes/.test(role) ? 4 : /Leg/.test(role) ? 3 : 1;
   }
 } });
@@ -340,6 +342,37 @@ if (weaponName) {
   }
 }
 
+// --undead: a skull on the head bone, in place of the head (bone, black sockets and nose, a jaw of teeth)
+let skull = null;
+if (undead && humanBones.head) {
+  const headNode = humanBones.head.node, hp = new THREE.Vector3().setFromMatrixPosition(restWorld[headNode]);
+  const le = humanBones.leftEye ? new THREE.Vector3().setFromMatrixPosition(restWorld[humanBones.leftEye.node]) : null;
+  const fwd = le && Math.abs(le.z - hp.z) > 0.005 ? Math.sign(le.z - hp.z) : 1;    // (which way the face looks: +Z or -Z)
+  const lin = c => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255].map(v => Math.pow(v, 2.2));
+  const BONE = lin(0xa0926c), DARK = lin(0x060404), TOOTH = lin(0xc8bc98);   // (old bone, yellowed and dirty)
+  const parts = [];
+  const K = 1.15;                                       // (a little bigger than the head it replaces: it reads at 48 pixels)
+  const blob = (cx, cy, cz, rx, ry, rz, col, segs = 10) => { rx *= K; ry *= K; rz *= K; cx = hp.x + (cx - hp.x) * K; cy = hp.y + (cy - hp.y) * K; cz = hp.z + (cz - hp.z) * K;   // an ellipsoid, as triangles with colours
+    const P = [], N = [], C = [], I = [];
+    for (let a = 0; a <= segs; a++) for (let b = 0; b <= segs; b++) {
+      const th = a / segs * Math.PI, ph = b / segs * Math.PI * 2;
+      const nx = Math.sin(th) * Math.cos(ph), ny = Math.cos(th), nz = Math.sin(th) * Math.sin(ph);
+      P.push(cx + nx * rx, cy + ny * ry, cz + nz * rz); N.push(nx, ny, nz); C.push(...col, 1);
+    }
+    for (let a = 0; a < segs; a++) for (let b = 0; b < segs; b++) { const i = a * (segs + 1) + b; I.push(i, i + segs + 1, i + 1, i + 1, i + segs + 1, i + segs + 2); }
+    parts.push({ P, N, C, I, shine: false });
+  };
+  const y0 = hp.y + 0.075, z0 = hp.z + fwd * 0.015;
+  blob(hp.x, y0 + 0.01, z0 - fwd * 0.01, 0.082, 0.09, 0.098, BONE, 12);                  // the cranium
+  blob(hp.x, y0 - 0.045, z0 + fwd * 0.035, 0.068, 0.05, 0.06, BONE);                       // the cheekbones and the upper jaw
+  for (const sx of [-1, 1]) blob(hp.x + sx * 0.032, y0 - 0.008, z0 + fwd * 0.08, 0.028, 0.025, 0.02, DARK, 8);   // the eye sockets
+  blob(hp.x, y0 - 0.04, z0 + fwd * 0.09, 0.011, 0.016, 0.01, DARK, 6);                     // the nose
+  blob(hp.x, y0 - 0.083, z0 + fwd * 0.05, 0.052, 0.022, 0.042, BONE, 8);                   // the lower jaw, hanging a little open
+  blob(hp.x, y0 - 0.064, z0 + fwd * 0.083, 0.036, 0.009, 0.01, TOOTH, 8);                  // the teeth
+  blob(hp.x, y0 - 0.072, z0 + fwd * 0.08, 0.03, 0.006, 0.008, DARK, 6);                    // (the gap between them)
+  skull = { parts, node: headNode, local: restWorld[headNode].clone().invert() };
+}
+
 // ---------------------------------------------------------------- the renderer
 // the camera: the game's pitch, looking north (-Z) at the character; the model turned by the direction
 const camF = new THREE.Vector3(0, -Math.sin(CAM_PITCH), -Math.cos(CAM_PITCH));
@@ -350,7 +383,7 @@ const RIM = new THREE.Vector3(0.6, 0.3, -0.75).normalize();
 const W = FW * SS, H = FH * SS;
 const col = new Float32Array(W * H * 3), dep = new Float32Array(W * H), cov = new Uint8Array(W * H);
 // --tint ghoul: dead grey-green skin; mummy: everything wound in old linen, yellowed, darker in its folds
-const TINT = tint === 'ghoul' ? c => { const g = (c[0] + c[1] + c[2]) / 3; return [g * 0.55 + c[0] * 0.25, g * 0.75 + c[1] * 0.2, g * 0.55 + c[2] * 0.2]; }
+const TINT = tint === 'ghoul' ? c => { const g = (c[0] + c[1] + c[2]) / 3; return [g * 0.5 + c[0] * 0.18, g * 0.66 + c[1] * 0.14, g * 0.5 + c[2] * 0.14]; }   // (grey-green, the life gone out of it)
   : tint === 'mummy' ? c => { const g = Math.pow((c[0] + c[1] + c[2]) / 3, 0.6); return [0.06 + 0.5 * g, 0.05 + 0.42 * g, 0.03 + 0.28 * g]; } : c => c;
 
 function sample(t, u, v) {
@@ -432,6 +465,7 @@ function renderFrame(world, yaw, out, ox, oy, outW) {
     }
     for (let t = 0; t < pr.idx.length; t += 3) {
       const ia = pr.idx[t], ib = pr.idx[t + 1], ic = pr.idx[t + 2];
+      if (pr.head && pr.head[ia] + pr.head[ib] + pr.head[ic] >= 2) continue;   // (--undead: the head is the skull's place)
       raster([sp[ia], sp[ib], sp[ic]], null, (w0, w1, w2) => {
         let alb;
         if (pr.col) alb = [0, 1, 2].map(c => pr.col[ia * 4 + c] * w0 + pr.col[ib * 4 + c] * w1 + pr.col[ic * 4 + c] * w2);
@@ -451,9 +485,9 @@ function renderFrame(world, yaw, out, ox, oy, outW) {
       });
     }
   }
-  if (weapon) {
-    const m = turn.clone().multiply(world[weapon.hand]).multiply(weapon.local), mn = new THREE.Matrix3().setFromMatrix4(m);
-    for (const pt of weapon.parts) {
+  for (const att of [weapon, skull]) if (att) {
+    const m = turn.clone().multiply(rootExtra).multiply(world[att.hand !== undefined ? att.hand : att.node]).multiply(att.local), mn = new THREE.Matrix3().setFromMatrix4(m);
+    for (const pt of att.parts) {
       const nv = pt.P.length / 3, sp = [], sn = [];
       for (let i = 0; i < nv; i++) { sp.push(toScreen(new THREE.Vector3().fromArray(pt.P, i * 3).applyMatrix4(m))); sn.push(new THREE.Vector3().fromArray(pt.N, i * 3).applyMatrix3(mn).normalize()); }
       for (let t = 0; t < pt.I.length; t += 3) {

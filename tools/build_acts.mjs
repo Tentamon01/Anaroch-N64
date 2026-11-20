@@ -191,17 +191,34 @@ const AREAS6 = [
   { id: 'i_bess', name: 'THE SALT AND ANCHOR', song: 'ost_29', kind: 'interior', style: 'htavern', W: 18, H: 14, town: 'harbor', door: 2 },
 ];
 AREAS6.forEach(a => { a.act = 6; });
+// Act VII, the Pale Throne (beyond the gate; docs/STORY.md), reached by the Bellringer's rift or the Traveler:
+//   the Gate of Bone -east- the Pallid Waste -east- the Ashen Strand -east- the Last Camp (the town)
+//   | the Pale Throne 1-4 (the Pale King)   | the Bone Cathedral 1-2   | the Bleeding Mines 1-2
+const AREAS7 = [
+  { id: 'camp', name: 'THE LAST CAMP', song: 'ost_38', kind: 'outdoor', theme: 'palecamp', town: true, W: 64, H: 56, lvl: [0, 0], exits: { west: 'strand' }, wp: true },
+  { id: 'strand', name: 'THE ASHEN STRAND', song: 'ost_30', kind: 'outdoor', theme: 'strand', W: 96, H: 80, lvl: [76, 78], exits: { east: 'camp', west: 'pallid' }, entrance: 'mines1', mouth: 'cave' },
+  { id: 'mines1', name: 'THE BLEEDING MINES LEVEL 1', song: 'ost_19', kind: 'mine', pale: true, W: 70, H: 70, lvl: [77, 79], up: 'strand', down: 'mines2' },
+  { id: 'mines2', name: 'THE BLEEDING MINES LEVEL 2', song: 'ost_19', kind: 'mine', pale: true, W: 70, H: 70, lvl: [78, 80], up: 'mines1', down: null, quest: 15 },
+  { id: 'pallid', name: 'THE PALLID WASTE', song: 'ost_06', kind: 'outdoor', theme: 'pallid', W: 88, H: 72, lvl: [79, 81], exits: { east: 'strand', west: 'bonegate' }, entrance: 'bone1', mouth: 'stairs', wp: true },
+  { id: 'bone1', name: 'THE BONE CATHEDRAL LEVEL 1', song: 'ost_24', kind: 'catacomb', pale: true, W: 64, H: 64, lvl: [80, 82], up: 'pallid', down: 'bone2' },
+  { id: 'bone2', name: 'THE BONE CATHEDRAL LEVEL 2', song: 'ost_24', kind: 'catacomb', pale: true, W: 66, H: 66, lvl: [81, 83], up: 'bone1', down: null },
+  { id: 'bonegate', name: 'THE GATE OF BONE', song: 'ost_06', kind: 'outdoor', theme: 'pallid', rocky: true, W: 88, H: 72, lvl: [82, 84], exits: { east: 'pallid' }, entrance: 'pale1', mouth: 'stairs', wp: true },
+  ...[1, 2, 3, 4].map(k => ({ id: `pale${k}`, name: `THE PALE THRONE LEVEL ${k}`, song: 'ost_19', kind: 'temple', pale: true, W: 70 + k * 2, H: 70 + k * 2,
+    lvl: [84 + k, 86 + k], up: k === 1 ? 'bonegate' : `pale${k - 1}`, down: k < 4 ? `pale${k + 1}` : null, wp: k === 1 || k === 3, boss: k === 4 })),
+];
+AREAS7.forEach(a => { a.act = 7; });
 AREAS.forEach(a => { a.act = 1; }); AREAS2.forEach(a => { a.act = 2; });
-for (const a of [...AREAS, ...AREAS2, ...AREAS3, ...AREAS4, ...AREAS5, ...AREAS6]) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);
+for (const a of [...AREAS, ...AREAS2, ...AREAS3, ...AREAS4, ...AREAS5, ...AREAS6, ...AREAS7]) if (a.wp && (a.boss || (a.kind !== 'outdoor' && !a.down))) throw new Error(`${a.id}: no waypoint on a last or boss level`);
 // the desert's places and dungeons: sandstone, sand, palms
 const MIRE = new Set(['swamp', 'causeway', 'stilts', 'mshop', 'mherbs', 'mtavern']);   // (and the places marked swamp)
 const RIME = new Set(['snow', 'snowforest', 'glacier', 'rimetown', 'rshop', 'rherbs', 'rtavern']);   // (and the places marked ice)
 const CINDER = new Set(['ash', 'lavafield', 'cinderpeak', 'ashtown', 'fshop', 'fherbs', 'ftavern']);   // (and the places marked ember)
 const COAST = new Set(['harbor', 'coast', 'shallows', 'hshop', 'hherbs', 'htavern']);                   // (and the places marked sea)
+const PALELAND = new Set(['palecamp', 'strand', 'pallid']);                                                // (and the places marked pale)
 const DESERT = new Set(['post', 'dunes', 'canyon', 'oasis', 'valley', 'obelisk', 'tomb', 'pyramid', 'vault', 'sandcave', 'bazaar', 'scrolls', 'cistern']);
 const FIRST = 2;                                       // AREA_TOWN 0, AREA_GRAVEYARD 1, then these
 const enumName = id => id === 'GRAVEYARD' || id === 'TOWN' ? `AREA_${id}` : `AREA_${id.toUpperCase()}`;
-const byId = Object.fromEntries([...AREAS, ...AREAS2, ...SIDES, ...AREAS3, ...AREAS4, ...AREAS5, ...AREAS6].map(a => [a.id, a]));
+const byId = Object.fromEntries([...AREAS, ...AREAS2, ...SIDES, ...AREAS3, ...AREAS4, ...AREAS5, ...AREAS6, ...AREAS7].map(a => [a.id, a]));
 const isSide = id => SIDES.some(a => a.id === id);
 
 // ---------------------------------------------------------------- colours
@@ -224,19 +241,22 @@ function build(def, seed) {
   const ICE = !!def.ice || RIME.has(def.theme) || RIME.has(def.style);        // Rimehold: pale blue stone, snow, ice
   const EMBER = !!def.ember || CINDER.has(def.theme) || CINDER.has(def.style);  // Cinderforge: black basalt, ash, lava
   const SEA = !!def.sea || COAST.has(def.theme) || COAST.has(def.style);        // the Drowned Coast: grey-green stone, sand, the sea
+  const PALE = !!def.pale || PALELAND.has(def.theme);                           // beyond the gate: bone-white stone, grey ash, ghostly pools
   let STONE = SAND ? hex(0xa88c62) : SWAMP ? hex(0x5e6656) : STONE_G, STONE_DARK = SAND ? hex(0x7c6446) : SWAMP ? hex(0x3e4438) : STONE_DARK_G, STONE_PALE = SAND ? hex(0xcdb489) : SWAMP ? hex(0x7e8672) : STONE_PALE_G;
   let ROCK = SAND ? hex(0xa0764e) : SWAMP ? hex(0x4e5444) : ROCK_G, ROCK_DARK = SAND ? hex(0x74523a) : SWAMP ? hex(0x343a2e) : ROCK_DARK_G, MOSS = SAND ? hex(0xb89466) : SWAMP ? hex(0x4a5a2a) : MOSS_G;
   let DIRT = SAND ? hex(0x8e6e46) : SWAMP ? hex(0x4a3e2a) : DIRT_G, DIRT_DARK = SAND ? hex(0x6e5236) : SWAMP ? hex(0x34291c) : DIRT_DARK_G;
   if (ICE) { STONE = hex(0x8a96a6); STONE_DARK = hex(0x5a6474); STONE_PALE = hex(0xc8d4e0); ROCK = hex(0x7a8494); ROCK_DARK = hex(0x4e5664); MOSS = hex(0xe4ecf4); DIRT = hex(0x8a8478); DIRT_DARK = hex(0x6a6458); }
   if (EMBER) { STONE = hex(0x4e4846); STONE_DARK = hex(0x302c2a); STONE_PALE = hex(0x7a706a); ROCK = hex(0x3e3836); ROCK_DARK = hex(0x221e1e); MOSS = hex(0x5a5048); DIRT = hex(0x4a3a30); DIRT_DARK = hex(0x2e241e); }
   if (SEA) { STONE = hex(0x6e7a78); STONE_DARK = hex(0x4a5654); STONE_PALE = hex(0x9aa8a4); ROCK = hex(0x5e6a68); ROCK_DARK = hex(0x3a4442); MOSS = hex(0x3e5a3a); DIRT = hex(0x9a8a6a); DIRT_DARK = hex(0x7a6a4e); }
+  if (PALE) { STONE = hex(0xa8a498); STONE_DARK = hex(0x6e6a62); STONE_PALE = hex(0xd0ccc0); ROCK = hex(0x8e8a82); ROCK_DARK = hex(0x5a5650); MOSS = hex(0xb8b4ac); DIRT = hex(0x6a6660); DIRT_DARK = hex(0x4a4642); }
+  const GHOST_A = hex(0x5a6a7a), GHOST_B = hex(0x8a9aae);
   const LAVA_A = hex(0xff5a10), LAVA_B = hex(0xffb030), ASH_A = hex(0x4a4848), ASH_B = hex(0x66605c);
   const SEA_A = hex(0x1e4a5a), SEA_B = hex(0x2e6a78), BEACH_A = hex(0xbcaa82), BEACH_B = hex(0xd4c296);
   const SNOW_A = hex(0xd0dae6), SNOW_B = hex(0xe8eef6), ICEC = hex(0x9ac8e8);
   const MUD_A = hex(0x3a3a24), MUD_B = hex(0x4a4a2c), BOG = hex(0x141c16), WILLOW = hex(0x4a5a2c), WILLOW_D = hex(0x34401e);
   // (the desert's night: a warm dusk light, the moon low and amber)
   const inside = def.kind === 'interior';
-  const S = makeScene(W, H, 8, EMBER && !inside ? (under ? { ambient: [104 / 255, 82 / 255, 74 / 255], moon: [0, 0, 0] } : { ambient: [70 / 255, 58 / 255, 58 / 255], moon: [170 / 255, 126 / 255, 104 / 255] })
+  const S = makeScene(W, H, 8, PALE ? (under ? { ambient: [96 / 255, 90 / 255, 108 / 255], moon: [0, 0, 0] } : { ambient: [66 / 255, 62 / 255, 80 / 255], moon: [176 / 255, 168 / 255, 200 / 255] }) : EMBER && !inside ? (under ? { ambient: [104 / 255, 82 / 255, 74 / 255], moon: [0, 0, 0] } : { ambient: [70 / 255, 58 / 255, 58 / 255], moon: [170 / 255, 126 / 255, 104 / 255] })
     : SEA && !inside ? (under ? { ambient: [82 / 255, 100 / 255, 106 / 255], moon: [0, 0, 0] } : { ambient: [56 / 255, 70 / 255, 88 / 255], moon: [130 / 255, 160 / 255, 192 / 255] }) : ICE && !inside && !under ? { ambient: [70 / 255, 80 / 255, 100 / 255], moon: [150 / 255, 165 / 255, 200 / 255] } : ICE && under && !inside ? { ambient: [96 / 255, 108 / 255, 126 / 255], moon: [0, 0, 0] } : def.realm ? { ambient: [0.46, 0.44, 0.48], moon: [0.32, 0.29, 0.22] } : SWAMP && !inside ? (under ? { ambient: [80 / 255, 92 / 255, 74 / 255], moon: [0, 0, 0] } : { ambient: [48 / 255, 60 / 255, 50 / 255], moon: [100 / 255, 128 / 255, 108 / 255] }) : inside ? { ambient: SAND ? [118 / 255, 96 / 255, 74 / 255] : [104 / 255, 88 / 255, 76 / 255], moon: [0, 0, 0] } : under ? { ambient: SAND ? [110 / 255, 92 / 255, 72 / 255] : [96 / 255, 86 / 255, 80 / 255], moon: [0, 0, 0] }
     : SAND ? { ambient: [74 / 255, 58 / 255, 54 / 255], moon: [175 / 255, 140 / 255, 108 / 255] } : {});
   const { box, prism, poly, card, chunkAt, state, lights } = S;
@@ -460,7 +480,11 @@ function build(def, seed) {
       const square = (cx, cz) => Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 8;
       const wcx = hub[0], wcz = hub[1] - 3, wX = wx(wcx) + 0.5, wZ = wz(wcz) + 0.5;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) block(wcx + dx, wcz + dz, 1);
-      if (theme === 'ashtown' || theme === 'harbor') {     // the Iron Bell (black, cast here), the Tide Bell (green with the sea): stone frames
+      if (theme === 'palecamp') {                          // no bell here: a great fire in a ring of stones, the six clappers on stakes round it
+        MAT('stonewall'); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283; box(wX + Math.cos(a) * 1.2, 0, wZ + Math.sin(a) * 1.2, 0.45, 0.4, 0.45, STONE_DARK, { ry: a, top: STONE }); }
+        fire(wX, 0.1, wZ, 1.8);
+        MAT('plain'); for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + 0.3; box(wX + Math.cos(a) * 2.4, 0, wZ + Math.sin(a) * 2.4, 0.1, 1.6, 0.1, hex(0x4a3a2a)); prism(wX + Math.cos(a) * 2.4, 1.2, wZ + Math.sin(a) * 2.4, 0.06, 0.12, 0.5, 6, hex(0x8a6a34)); }   // (the clappers, bronze)
+      } else if (theme === 'ashtown' || theme === 'harbor') {     // the Iron Bell (black, cast here), the Tide Bell (green with the sea): stone frames
         const P_ = theme === 'ashtown' ? STONE_DARK : hex(0x6a7672), B_ = theme === 'ashtown' ? hex(0x2a2826) : hex(0x4a8a72);
         MAT('stonewall'); for (const s of [-1, 1]) box(wX + s * 1.25, 0, wZ, 0.42, 3.3, 0.42, P_, { top: STONE_PALE }); box(wX, 3.1, wZ, 3.0, 0.32, 0.46, P_, { top: STONE_PALE });
         MAT('plain'); prism(wX, 1.5, wZ, 0.75, 0.38, 1.3, 10, B_); prism(wX, 2.8, wZ, 0.38, 0.2, 0.12, 10, mul(B_, 0.85));
@@ -489,8 +513,14 @@ function build(def, seed) {
         if (!ok || houses.some(q => x0 < q.x0 + q.w + 2 && x0 + w + 2 > q.x0 && z0 < q.z0 + q.h + 2 && z0 + h + 2 > q.z0)) continue;
         houses.push({ x0, z0, w, h });
         for (let cz = z0; cz < z0 + h; cz++) for (let cx = x0; cx < x0 + w; cx++) block(cx, cz);
-        const hx = wx(x0) + w / 2, hz = wz(z0) + h / 2, ht = 2.6 + rnd() * 1.3, c = theme === 'ashtown' ? mix(hex(0x3a3432), hex(0x5a504a), rnd()) : theme === 'harbor' ? mix(hex(0x5a5a52), hex(0x7a7464), rnd()) : theme === 'rimetown' ? mix(hex(0x3a2a1c), hex(0x5a4430), rnd()) : theme === 'stilts' ? mix(hex(0x4a3824), hex(0x6a5034), 0.3 + rnd() * 0.5) : mix(ADOBE_D, ADOBE, 0.45 + rnd() * 0.45);
-        if (theme === 'rimetown') {                        // a longhouse: dark timber, a steep roof under snow
+        const hx = wx(x0) + w / 2, hz = wz(z0) + h / 2, ht = 2.6 + rnd() * 1.3, c = theme === 'palecamp' ? mix(hex(0x8a8478), hex(0xa8a294), rnd()) : theme === 'ashtown' ? mix(hex(0x3a3432), hex(0x5a504a), rnd()) : theme === 'harbor' ? mix(hex(0x5a5a52), hex(0x7a7464), rnd()) : theme === 'rimetown' ? mix(hex(0x3a2a1c), hex(0x5a4430), rnd()) : theme === 'stilts' ? mix(hex(0x4a3824), hex(0x6a5034), 0.3 + rnd() * 0.5) : mix(ADOBE_D, ADOBE, 0.45 + rnd() * 0.45);
+        if (theme === 'palecamp') {                        // a tent: grey canvas pitched over a ridge pole
+          MAT('plain'); const m_ = chunkAt(hx, hz), y1 = 2.6 + Math.min(w, h) * 0.15;
+          poly(m_, [[hx - w / 2, 0, hz - h / 2], [hx + w / 2, 0, hz - h / 2], [hx + w / 2, y1, hz], [hx - w / 2, y1, hz]], [mul(c, 0.8), mul(c, 0.8), c, c], [0, 1, -1]);
+          poly(m_, [[hx - w / 2, 0, hz + h / 2], [hx + w / 2, 0, hz + h / 2], [hx + w / 2, y1, hz], [hx - w / 2, y1, hz]], [mul(c, 0.8), mul(c, 0.8), c, c], [0, 1, 1]);
+          for (const sx of [-1, 1]) poly(m_, [[hx + sx * w / 2, 0, hz - h / 2], [hx + sx * w / 2, 0, hz + h / 2], [hx + sx * w / 2, y1, hz]], mul(c, 0.9), [sx, 0, 0]);
+          MAT('planks'); box(hx, y1 - 0.05, hz, w + 0.3, 0.1, 0.1, hex(0x4a3a2a));
+        } else if (theme === 'rimetown') {                 // a longhouse: dark timber, a steep roof under snow
           MAT('planks'); box(hx, 0, hz, w - 0.1, ht, h - 0.1, c, { top: mul(c, 0.8) });
           MAT('roof'); const m_ = chunkAt(hx, hz), rc = hex(0xe4ecf4), y0 = ht, y1 = ht + 1.8 + Math.min(w, h) * 0.35;
           poly(m_, [[hx - w / 2 - 0.4, y0, hz - h / 2 - 0.4], [hx + w / 2 + 0.4, y0, hz - h / 2 - 0.4], [hx + w / 2 + 0.4, y1, hz], [hx - w / 2 - 0.4, y1, hz]], [mul(rc, 0.85), mul(rc, 0.85), rc, rc], [0, 1, -1]);
@@ -531,7 +561,7 @@ function build(def, seed) {
       for (let k = 0, made = 0; k < 400 && made < 16; k++) {                                 // palms in the corners of the town
         const cx = 3 + Math.floor(rnd() * (W - 6)), cz = 3 + Math.floor(rnd() * (H - 6));
         if (blocked(cx, cz) || isRoad(cx, cz) || square(cx, cz) || nearGate(cx, cz) || blocked(cx, cz + 1)) continue;
-        block(cx, cz); if (theme === 'stilts' || theme === 'rimetown' || EMBER || SEA) tree(wx(cx) + 0.5, wz(cz) + 0.5, 0.9 + rnd() * 0.3); else palm(wx(cx) + 0.5, wz(cz) + 0.5, 1 + rnd() * 0.3); made++;
+        block(cx, cz); if (theme === 'stilts' || theme === 'rimetown' || EMBER || SEA || PALE) tree(wx(cx) + 0.5, wz(cz) + 0.5, 0.9 + rnd() * 0.3); else palm(wx(cx) + 0.5, wz(cz) + 0.5, 1 + rnd() * 0.3); made++;
       }
       for (const q of houses) if (rnd() < 0.6) { const cx = q.x0 + (rnd() < 0.5 ? -1 : q.w), cz = q.z0 + q.h - 1; if (free1(cx, cz) && !isRoad(cx, cz)) cluster(cx, cz); }
     }
@@ -566,6 +596,13 @@ function build(def, seed) {
         const lie = (a, size, y, col) => { const r = size / Math.SQRT2, P = q => [x + Math.cos(a + q * Math.PI / 2) * r, y, z + Math.sin(a + q * Math.PI / 2) * r]; card(P(0), P(1), P(2), P(3), col, [0, 1, 0]); };
         MAT('pine'); for (let q = 0; q < 3; q++) stand(ang + q * Math.PI / 3, 2.7 * k, 0.45 * k, 4.6 * k, mix(mul(PINE, 1.6), SNOW_B, 0.35));
         MAT('leaves'); lie(ang, 2.3 * k, 1.9 * k, SNOW_B); lie(ang + 0.8, 1.5 * k, 3.1 * k, SNOW_A);   // (snow on its boughs)
+        return;
+      }
+      if (PALE) {                                          // beyond the gate: dead trees white as bone, now and then a spur of bone
+        const a = rnd() * Math.PI, k = sc * (0.9 + rnd() * 0.5), C = mix(hex(0xb8b2a4), hex(0xe0dccc), rnd());
+        if (rnd() < 0.25) { MAT('plain'); prism(x, 0, z, 0.3 * k, 0.03, 2.6 * k, 5, C, { ao: 1.1, tilt: [(rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.6] }); return; }
+        MAT('bark'); prism(x, 0, z, 0.22 * k, 0.06 * k, 3.2 * k, 5, C, { cap: false, tilt: [(rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4] });
+        box(x, 1.7 * k, z, 1.5 * k, 0.1, 0.1, C, { ry: a }); box(x, 2.4 * k, z, 1.0 * k, 0.08, 0.08, C, { ry: a + 1.4 }); box(x, 1.1 * k, z, 0.8 * k, 0.08, 0.08, C, { ry: a + 2.3 });
         return;
       }
       if (EMBER) {                                         // the fire's land: charred snags; on the Peak, spikes of obsidian
@@ -618,13 +655,15 @@ function build(def, seed) {
     // the edge: two cells deep all round
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (!blocked(cx, cz) || (cx >= 2 && cz >= 2 && cx < W - 2 && cz < H - 2)) continue;
-      if (theme !== 'post' && theme !== 'stilts' && theme !== 'rimetown' && theme !== 'ashtown' && theme !== 'harbor' && (cx + cz * 3) % 2) continue;
+      if (theme !== 'post' && theme !== 'stilts' && theme !== 'rimetown' && theme !== 'ashtown' && theme !== 'harbor' && theme !== 'palecamp' && (cx + cz * 3) % 2) continue;
       const x = wx(cx) + 0.5, z = wz(cz) + 0.5;
       if (theme === 'forest' || theme === 'field') tree(x, z, 1.1 + rnd() * 0.4);
       else if (theme === 'mountain') { if (cz < 3) { MAT('rock'); box(x, 0, z, 2.2, 4 + rnd() * 3, 2.2, mix(ROCK_DARK, ROCK, rnd()), { top: MOSS }); } else if (rnd() < 0.5) tree(x, z, 1.2); else rockPile(x, z, 1.3); }
       else if (theme === 'snow' || theme === 'snowforest') { if (rnd() < 0.65) tree(x, z, 1.1 + rnd() * 0.3); else { MAT('rock'); box(x, 0, z, 2.0, 1.4 + rnd() * 2, 2.0, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: SNOW_B }); } }
       else if (theme === 'glacier') { MAT('rock'); box(x, 0, z, 2.2, 3.5 + rnd() * 4, 2.2, mix(ICEC, hex(0xc8e4f4), rnd()), { ry: rnd() * 0.5, top: SNOW_B }); }
       else if (theme === 'rimetown') { MAT('planks'); box(x, 0, z, 0.42, 2.6 + ((cx * 7 + cz * 13) % 3) * 0.3, 0.42, hex(0x7a5c40), { top: SNOW_B }); }
+      else if (theme === 'strand' || theme === 'pallid') { if (rnd() < 0.4) tree(x, z, 1.1 + rnd() * 0.3); else { MAT('rock'); box(x, 0, z, 2.2, (def.rocky ? 4 : 2.2) + rnd() * 3, 2.2, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 0.6, top: STONE_PALE }); } }
+      else if (theme === 'palecamp') { MAT('planks'); box(x, 0, z, 0.4, 2.4 + ((cx * 7 + cz * 13) % 3) * 0.3, 0.4, hex(0x5a5048)); }
       else if (theme === 'ash' || theme === 'lavafield' || theme === 'cinderpeak') { MAT('rock'); box(x, 0, z, 2.2, (theme === 'cinderpeak' ? 4 : 2.5) + rnd() * 3.5, 2.2, mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 0.6, top: ASH_B }); }
       else if (theme === 'ashtown') { MAT('stonewall'); box(x, 0, z, 1.02, 2.8 + ((cx * 7 + cz * 13) % 3) * 0.12, 1.02, mix(STONE_DARK, STONE, 0.3 + rnd() * 0.4), { top: STONE_DARK }); }
       else if (theme === 'harbor') { MAT('planks'); box(x, 0, z, 0.34, 2.3 + ((cx * 7 + cz * 13) % 3) * 0.25, 0.34, hex(0x5a5248)); }
@@ -638,7 +677,7 @@ function build(def, seed) {
       else if (rnd() < 0.6) { MAT('stonewall'); box(x, 0, z, 1.25, 1.0 + rnd() * 1.6, 1.25, mix(STONE_DARK, STONE, rnd()), { top: MOSS }); } else tree(x, z, 1.0);
     }
     // ---- the inside: things to walk round, by theme
-    const count = { ash: 80, lavafield: 70, cinderpeak: 80, ashtown: 0, coast: def.rocky ? 110 : 70, shallows: 60, harbor: 0, snow: 90, snowforest: 150, glacier: 80, rimetown: 0, revel: 0, forest: 150, mountain: 90, ruins: 70, field: 70, dunes: 60, canyon: 80, oasis: 60, valley: 70, obelisk: 60, post: 0, swamp: def.giant ? 90 : 110, causeway: 0, stilts: 0 }[theme];
+    const count = { strand: 80, pallid: def.rocky ? 100 : 90, palecamp: 0, ash: 80, lavafield: 70, cinderpeak: 80, ashtown: 0, coast: def.rocky ? 110 : 70, shallows: 60, harbor: 0, snow: 90, snowforest: 150, glacier: 80, rimetown: 0, revel: 0, forest: 150, mountain: 90, ruins: 70, field: 70, dunes: 60, canyon: 80, oasis: 60, valley: 70, obelisk: 60, post: 0, swamp: def.giant ? 90 : 110, causeway: 0, stilts: 0 }[theme];
     // the oasis: a pool beside the crossing, reeds round it
     const pool = new Set();
     if (theme === 'oasis') {
@@ -647,8 +686,8 @@ function build(def, seed) {
         if (Math.hypot((cx - pcx) / 8, (cz - pcz) / 5.5) < 1 + (vnoise(cx * 0.4, cz * 0.4) - 0.5) * 0.3 && !isRoad(cx, cz) && cx > 2 && cz > 2 && cx < W - 3 && cz < H - 3) { pool.add(cz * W + cx); block(cx, cz, 1); }
       for (const i of pool) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cx = i % W + dx * 2, cz = Math.floor(i / W) + dz * 2; if (!blocked(cx, cz) && !isRoad(cx, cz) && rnd() < 0.12) { block(cx, cz, 1); reeds(wx(cx) + 0.5, wz(cz) + 0.5); } }
     }
-    if (theme === 'ash' || theme === 'lavafield' || theme === 'shallows') {   // lava (the fire's land), the sea's clear pools (the Shallows): ragged blobs
-      for (let k = 0; k < Math.round(W * H / (theme === 'lavafield' ? 480 : theme === 'ash' ? 900 : 560)); k++) {
+    if (theme === 'ash' || theme === 'lavafield' || theme === 'shallows' || theme === 'strand') {   // lava (the fire's land), the sea's clear pools (the Shallows): ragged blobs
+      for (let k = 0; k < Math.round(W * H / (theme === 'lavafield' ? 480 : theme === 'ash' ? 900 : theme === 'strand' ? 640 : 560)); k++) {
         const pcx = 6 + Math.floor(rnd() * (W - 12)), pcz = 6 + Math.floor(rnd() * (H - 12)), rx = 2 + rnd() * 3.5, rz = 1.5 + rnd() * 2.5;
         for (let cz = pcz - 7; cz <= pcz + 7; cz++) for (let cx = pcx - 8; cx <= pcx + 8; cx++)
           if (Math.hypot((cx - pcx) / rx, (cz - pcz) / rz) < 1 + (vnoise(cx * 0.5, cz * 0.5) - 0.5) * 0.5 && !keepClear(cx, cz) && cx > 2 && cz > 2 && cx < W - 3 && cz < H - 3 && !blocked(cx, cz)) { pool.add(cz * W + cx); block(cx, cz, 1); }
@@ -740,6 +779,13 @@ function build(def, seed) {
         if (r < 0.5) tree(x, z, 1 + rnd() * 0.6);
         else { MAT('rock'); box(x, 0, z, 1.4 + rnd() * 1.2, 1.0 + rnd() * 2.6, 1.4 + rnd() * 1.2, mix(ICEC, hex(0xb8dcf0), rnd()), { ry: rnd() * 3, top: SNOW_B }); }
       }
+      else if (theme === 'strand' || theme === 'pallid') {
+        block(cx, cz);
+        if (r < (theme === 'strand' ? 0.4 : 0.3)) tree(x, z, 0.9 + rnd() * 0.5);
+        else if (r < 0.7) { MAT('rock'); box(x, 0, z, 1.2 + rnd(), (def.rocky ? 1.6 : 0.7) + rnd() * 1.8, 1.2 + rnd(), mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: STONE_PALE }); }
+        else if (r < 0.85) bones(x, z);
+        else { MAT('stonewall'); for (let k = 0; k < 2; k++) box(x + (rnd() - 0.5), 0, z + (rnd() - 0.5), 0.5, 1.4 + rnd() * 1.8, 0.4, mix(STONE_DARK, STONE_PALE, rnd()), { ry: rnd() * 3 }); }   // grave markers, leaning
+      }
       else if (theme === 'ash') { block(cx, cz); if (r < 0.35) tree(x, z, 0.9 + rnd() * 0.4); else if (r < 0.75) { MAT('rock'); box(x, 0, z, 1.2 + rnd(), 0.7 + rnd() * 1.6, 1.2 + rnd(), mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: ASH_B }); } else rockPile(x, z, 0.8); }
       else if (theme === 'lavafield') { block(cx, cz); if (r < 0.6) { MAT('rock'); box(x, 0, z, 1.4 + rnd(), 1.0 + rnd() * 2.2, 1.4 + rnd(), mix(ROCK_DARK, ROCK, rnd()), { ry: rnd() * 3, top: mix(ROCK, LAVA_A, 0.15) }); } else tree(x, z, 1 + rnd() * 0.3); }
       else if (theme === 'cinderpeak') { block(cx, cz); if (r < 0.5) { rockPile(x, z, 1 + rnd()); block(cx + 1, cz); block(cx, cz + 1); } else tree(x, z, 1 + rnd() * 0.5); }
@@ -766,6 +812,14 @@ function build(def, seed) {
     for (let cx = 8; cx < W - 8; cx += 14) for (let cz = 3; cz < H - 3; cz++) if (isRoad(cx, cz) && !isRoad(cx, cz - 2) && !blocked(cx, cz - 2)) { block(cx, cz - 2, 1); brazier(wx(cx) + 0.5, wz(cz - 2) + 0.5); break; }
     // ---- the ground
     const colour = (x, z, cx, cz) => {
+      if (PALE) {
+        if (pool.has(cz * W + cx)) return mix(GHOST_A, GHOST_B, vnoise(x * 0.8, z * 0.8));
+        if (def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7) return mix(STONE_DARK, STONE, vnoise(x * 1.3, z * 1.3) * 0.6);
+        if (isRoad(cx, cz)) return mix(DIRT, DIRT_DARK, vnoise(x * 0.9, z * 0.9) * 0.6);
+        let c = mix(hex(0x7e7a74), hex(0x9e9a92), fbm(x * 0.22, z * 0.22));
+        if (theme === 'pallid') c = mix(c, ROCK_DARK, Math.max(0, fbm(x * 0.15 + 5, z * 0.15) - 0.5) * 1.4);
+        return c;
+      }
       if (EMBER) {
         if (pool.has(cz * W + cx)) return mix(LAVA_A, LAVA_B, vnoise(x * 0.9, z * 0.9));
         if (def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7) return mix(STONE_DARK, STONE, vnoise(x * 1.3, z * 1.3) * 0.6);
@@ -811,7 +865,8 @@ function build(def, seed) {
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       const x = wx(cx), z = wz(cz);
       const q = [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]].map(([px, pz]) => [px, (vnoise(px * 1.7, pz * 1.7) - 0.5) * 0.06, pz]);
-      if (EMBER) MAT(pool.has(cz * W + cx) ? 'plain' : def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : 'sand');
+      if (PALE) MAT(pool.has(cz * W + cx) ? 'water' : def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : 'sand');
+      else if (EMBER) MAT(pool.has(cz * W + cx) ? 'plain' : def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : 'sand');
       else if (SEA) MAT(pool.has(cz * W + cx) ? 'water' : def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : theme === 'coast' && cz < H - 19 ? 'grass' : 'sand');
       else if (ICE) MAT(def.town && Math.hypot(cx - hub[0], (cz - hub[1]) * 1.2) < 7 ? 'cobble' : isRoad(cx, cz) ? 'dirt' : 'sand');
       else if (SWAMP) MAT(pool.has(cz * W + cx) ? 'water' : theme === 'stilts' ? 'planks' : isRoad(cx, cz) ? (theme === 'causeway' ? 'cobble' : 'dirt') : fbm(x * 0.3, z * 0.3) > 0.55 ? 'moss' : 'mud');
@@ -926,7 +981,7 @@ function build(def, seed) {
     // ---- walls: every blocked cell next to the floor; tall behind the floor, low in front of it
     const cave = def.kind === 'cave' || def.kind === 'mine' || def.kind === 'sandcave';
     const TEMPLE = def.kind === 'temple';                 // the Heartrot: a drowned temple, dark carved stone, pools of rot
-    const WALL = EMBER ? (cave ? mix(ROCK, hex(0x5a2a1a), 0.25) : hex(0x4a3e38)) : SEA ? (cave ? mix(ROCK, hex(0x3e6a6a), 0.35) : hex(0x6a7a74)) : ICE ? (cave ? mix(ICEC, ROCK, 0.5) : hex(0x7a8696)) : TEMPLE ? hex(0x4a4234) : SWAMP ? (cave ? ROCK : hex(0x4c5444)) : cave ? (def.kind === 'mine' ? mix(ROCK, hex(0x7a5a3a), 0.3) : ROCK) : def.kind === 'vault' ? hex(0x6a5640) : def.kind === 'pyramid' ? hex(0xb89a6a) : def.kind === 'catacomb' ? hex(0x5c564c) : STONE;
+    const WALL = PALE ? (def.kind === 'mine' ? mix(ROCK, hex(0x6a2a24), 0.35) : def.kind === 'catacomb' ? hex(0xb0aa9c) : hex(0x8e8a96)) : EMBER ? (cave ? mix(ROCK, hex(0x5a2a1a), 0.25) : hex(0x4a3e38)) : SEA ? (cave ? mix(ROCK, hex(0x3e6a6a), 0.35) : hex(0x6a7a74)) : ICE ? (cave ? mix(ICEC, ROCK, 0.5) : hex(0x7a8696)) : TEMPLE ? hex(0x4a4234) : SWAMP ? (cave ? ROCK : hex(0x4c5444)) : cave ? (def.kind === 'mine' ? mix(ROCK, hex(0x7a5a3a), 0.3) : ROCK) : def.kind === 'vault' ? hex(0x6a5640) : def.kind === 'pyramid' ? hex(0xb89a6a) : def.kind === 'catacomb' ? hex(0x5c564c) : STONE;
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (!blocked(cx, cz)) continue;
       let near = false; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (!blocked(cx + dx, cz + dz)) near = true;
@@ -950,8 +1005,8 @@ function build(def, seed) {
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       if (blocked(cx, cz)) continue;
       const x = wx(cx), z = wz(cz);
-      const base = EMBER ? (cave ? mix(hex(0x2a2422), hex(0x3e3430), fbm(x * 0.3, z * 0.3)) : mix(hex(0x2e2826), hex(0x423a36), fbm(x * 0.4, z * 0.4))) : SEA ? (cave ? mix(hex(0x6a6a5a), hex(0x8a8a72), fbm(x * 0.3, z * 0.3)) : mix(hex(0x56645e), hex(0x6e7e76), fbm(x * 0.4, z * 0.4))) : ICE ? (cave ? mix(hex(0xb8cce0), hex(0xdce8f4), fbm(x * 0.3, z * 0.3)) : mix(hex(0x6a7684), hex(0x8a96a4), fbm(x * 0.4, z * 0.4))) : TEMPLE ? mix(hex(0x2e2a22), hex(0x403a2e), fbm(x * 0.4, z * 0.4)) : SWAMP ? (cave ? mix(MUD_A, hex(0x2c2c1c), fbm(x * 0.3, z * 0.3)) : mix(hex(0x3c4436), hex(0x4c5444), fbm(x * 0.4, z * 0.4))) : def.kind === 'sandcave' ? mix(hex(0xa07c52), hex(0x7a5a3c), fbm(x * 0.3, z * 0.3)) : cave ? (def.kind === 'mine' ? mix(hex(0x6a5a44), DIRT_DARK, fbm(x * 0.3, z * 0.3)) : mix(ROCK_DARK, hex(0x5a4a38), fbm(x * 0.3, z * 0.3))) : mix(STONE_DARK, STONE, fbm(x * 0.4, z * 0.4) * 0.6);
-      MAT(EMBER ? (cave ? 'mud' : 'darkstone') : SEA ? (cave ? 'sand' : 'cobble') : ICE ? (cave ? 'sand' : 'darkstone') : TEMPLE ? 'darkstone' : SWAMP ? (cave ? 'mud' : 'moss') : def.kind === 'sandcave' ? 'sand' : cave ? (def.kind === 'mine' ? 'dirt' : 'mud') : def.kind === 'catacomb' || def.kind === 'vault' ? 'darkstone' : 'cobble');
+      const base = PALE ? (def.kind === 'mine' ? mix(hex(0x3a2622), hex(0x5a3a32), fbm(x * 0.3, z * 0.3)) : mix(hex(0x5e5a62), hex(0x7a7680), fbm(x * 0.4, z * 0.4))) : EMBER ? (cave ? mix(hex(0x2a2422), hex(0x3e3430), fbm(x * 0.3, z * 0.3)) : mix(hex(0x2e2826), hex(0x423a36), fbm(x * 0.4, z * 0.4))) : SEA ? (cave ? mix(hex(0x6a6a5a), hex(0x8a8a72), fbm(x * 0.3, z * 0.3)) : mix(hex(0x56645e), hex(0x6e7e76), fbm(x * 0.4, z * 0.4))) : ICE ? (cave ? mix(hex(0xb8cce0), hex(0xdce8f4), fbm(x * 0.3, z * 0.3)) : mix(hex(0x6a7684), hex(0x8a96a4), fbm(x * 0.4, z * 0.4))) : TEMPLE ? mix(hex(0x2e2a22), hex(0x403a2e), fbm(x * 0.4, z * 0.4)) : SWAMP ? (cave ? mix(MUD_A, hex(0x2c2c1c), fbm(x * 0.3, z * 0.3)) : mix(hex(0x3c4436), hex(0x4c5444), fbm(x * 0.4, z * 0.4))) : def.kind === 'sandcave' ? mix(hex(0xa07c52), hex(0x7a5a3c), fbm(x * 0.3, z * 0.3)) : cave ? (def.kind === 'mine' ? mix(hex(0x6a5a44), DIRT_DARK, fbm(x * 0.3, z * 0.3)) : mix(ROCK_DARK, hex(0x5a4a38), fbm(x * 0.3, z * 0.3))) : mix(STONE_DARK, STONE, fbm(x * 0.4, z * 0.4) * 0.6);
+      MAT(PALE ? (def.kind === 'mine' ? 'dirt' : 'darkstone') : EMBER ? (cave ? 'mud' : 'darkstone') : SEA ? (cave ? 'sand' : 'cobble') : ICE ? (cave ? 'sand' : 'darkstone') : TEMPLE ? 'darkstone' : SWAMP ? (cave ? 'mud' : 'moss') : def.kind === 'sandcave' ? 'sand' : cave ? (def.kind === 'mine' ? 'dirt' : 'mud') : def.kind === 'catacomb' || def.kind === 'vault' ? 'darkstone' : 'cobble');
       const q = [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]].map(([px, pz]) => [px, 0, pz]);
       poly(chunkAt(x + 0.5, z + 0.5), q, q.map(([px, , pz]) => mul(base, 0.85 + vnoise(px * 1.5, pz * 1.5) * 0.3)), [0, 1, 0], true);
     }
@@ -968,10 +1023,10 @@ function build(def, seed) {
       if (ok) {
         for (let cz = pz0; cz <= pz1; cz++) for (let cx = px0; cx <= px1; cx++) block(cx, cz, 1);
         const xa = wx(px0), xb = wx(px1 + 1), za = wz(pz0), zb = wz(pz1 + 1);
-        const liq = EMBER ? [LAVA_A, LAVA_B, LAVA_A, hex(0xff8020)] : SEA ? [SEA_A, SEA_B, SEA_A, hex(0x2a5a66)] : ICE ? [hex(0x9ac8e8), hex(0xb8dcf0), hex(0x9ac8e8), hex(0xc8e4f4)] : [hex(0x1c0604), hex(0x120403), hex(0x1a0604), hex(0x140504)];   // (the Throne Hall: frozen)
-        MAT('plain'); state.emit = EMBER; poly(chunkAt((xa + xb) / 2, (za + zb) / 2), [[xa, 0.02, za], [xa, 0.02, zb], [xb, 0.02, zb], [xb, 0.02, za]], liq, [0, 1, 0], true); state.emit = false;   // (the Forge's lava glows)
+        const liq = PALE ? [GHOST_A, GHOST_B, GHOST_A, hex(0xa8b8d0)] : EMBER ? [LAVA_A, LAVA_B, LAVA_A, hex(0xff8020)] : SEA ? [SEA_A, SEA_B, SEA_A, hex(0x2a5a66)] : ICE ? [hex(0x9ac8e8), hex(0xb8dcf0), hex(0x9ac8e8), hex(0xc8e4f4)] : [hex(0x1c0604), hex(0x120403), hex(0x1a0604), hex(0x140504)];   // (the Throne Hall: frozen)
+        MAT('plain'); state.emit = EMBER || PALE; poly(chunkAt((xa + xb) / 2, (za + zb) / 2), [[xa, 0.02, za], [xa, 0.02, zb], [xb, 0.02, zb], [xb, 0.02, za]], liq, [0, 1, 0], true); state.emit = false;   // (the Forge's lava glows)
         MAT('stonewall');
-        const rim = EMBER ? hex(0x3a3230) : SEA ? hex(0x5e6e68) : ICE ? hex(0x7a8696) : hex(0x4a4234), rimT = EMBER ? hex(0x5a4e48) : SEA ? hex(0x8a9a92) : ICE ? hex(0xc8d4e0) : hex(0x6a5a40);
+        const rim = PALE ? hex(0x8e8a82) : EMBER ? hex(0x3a3230) : SEA ? hex(0x5e6e68) : ICE ? hex(0x7a8696) : hex(0x4a4234), rimT = PALE ? hex(0xd0ccc0) : EMBER ? hex(0x5a4e48) : SEA ? hex(0x8a9a92) : ICE ? hex(0xc8d4e0) : hex(0x6a5a40);
         box((xa + xb) / 2, 0, za, xb - xa + 0.3, 0.38, 0.3, rim, { top: rimT }); box((xa + xb) / 2, 0, zb, xb - xa + 0.3, 0.38, 0.3, rim, { top: rimT });
         box(xa, 0, (za + zb) / 2, 0.3, 0.38, zb - za, rim, { top: rimT }); box(xb, 0, (za + zb) / 2, 0.3, 0.38, zb - za, rim, { top: rimT });
         for (const [x, z] of [[xa, za], [xb, za], [xa, zb], [xb, zb]]) skull(x, 0.38, z);
@@ -980,7 +1035,7 @@ function build(def, seed) {
       } else if (r.w >= 6 && r.h >= 6) for (const [px, pz] of [[r.x + 1, r.z + 1], [r.x + r.w - 2, r.z + 1], [r.x + 1, r.z + r.h - 2], [r.x + r.w - 2, r.z + r.h - 2]]) {
         if (!decor(px, pz)) continue;
         block(px, pz); const x = wx(px) + 0.5, z = wz(pz) + 0.5;
-        MAT('stonewall'); box(x, 0, z, 0.95, 3.4, 0.95, EMBER ? hex(0x3a3230) : SEA ? hex(0x5e6e68) : ICE ? hex(0x7a8696) : hex(0x4a4234), { top: EMBER ? hex(0x5a4e48) : SEA ? hex(0x8a9a92) : ICE ? hex(0xc8d4e0) : hex(0x2a2620) });
+        MAT('stonewall'); box(x, 0, z, 0.95, 3.4, 0.95, PALE ? hex(0x8e8a82) : EMBER ? hex(0x3a3230) : SEA ? hex(0x5e6e68) : ICE ? hex(0x7a8696) : hex(0x4a4234), { top: PALE ? hex(0xd0ccc0) : EMBER ? hex(0x5a4e48) : SEA ? hex(0x8a9a92) : ICE ? hex(0xc8d4e0) : hex(0x2a2620) });
         for (const yb of [0.4, 1.3, 2.2, 3.0]) box(x, yb, z, 1.05, 0.16, 1.05, hex(0x7a5e36));   // its bands, bronze gone dark
       }
       for (const [px, pz] of [[r.x, r.z + r.h - 1], [r.x + r.w - 1, r.z + r.h - 1], [r.x + r.w - 1, r.z]]) if (rnd() < 0.6 && decor(px, pz)) { block(px, pz, 1); bowl(wx(px) + 0.5, wz(pz) + 0.5); }
@@ -1090,6 +1145,7 @@ AREAS3.forEach((a, i) => { built[a.id] = build(a, 9191 + i * 977); });
 AREAS4.forEach((a, i) => { built[a.id] = build(a, 6161 + i * 977); });
 AREAS5.forEach((a, i) => { built[a.id] = build(a, 5151 + i * 977); });
 AREAS6.forEach((a, i) => { built[a.id] = build(a, 4141 + i * 977); });
+AREAS7.forEach((a, i) => { built[a.id] = build(a, 3131 + i * 977); });
 // the doors one can go in by: Stormreach's houses (its map: tools/export_town.mts), Sunscar Post's (the three nearest its
 // square)
 const TOWNMAP = JSON.parse(fs.readFileSync('out/town_stormreach.json', 'utf8'));
@@ -1272,6 +1328,7 @@ function writeAct(list, n, first, last, roman) {
 writeAct(AREAS3, 3, 'AREA_S_END', 'AREA_A3_END', 'III');
 writeAct(AREAS4, 4, 'AREA_A3_END', 'AREA_A4_END', 'IV');
 writeAct(AREAS5, 5, 'AREA_A4_END', 'AREA_A5_END', 'V');
-writeAct(AREAS6, 6, 'AREA_A5_END', 'AREA_COUNT', 'VI');
+writeAct(AREAS6, 6, 'AREA_A5_END', 'AREA_A6_END', 'VI');
+writeAct(AREAS7, 7, 'AREA_A6_END', 'AREA_COUNT', 'VII');
 console.log(`wrote src/sides.h: ${SIDES.length} side places`);
 console.log(`wrote src/act2.h: ${AREAS2.length} places`);

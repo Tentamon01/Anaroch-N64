@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define SAVE_SLOTS 3
-typedef struct { bool used; int level, gold, waypoints; uint8_t actDone; } SlotInfo;
+typedef struct { bool used; int level, gold, waypoints, ngPlus; uint8_t actDone; } SlotInfo;
 enum { SAVE_OK, SAVE_NO_PAK, SAVE_PAK_BAD, SAVE_PAK_FULL, SAVE_EMPTY };
 
 bool save_slot_info(int slot, SlotInfo *out);   // false: empty (or no pak: see save_error)

@@ -15,7 +15,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_gore.mjs
   node tools/build_props.mjs
   node tools/build_sprites.mjs titlehero --model squire --look plate --size 220x400 --ppm 150 --pitch 0.18 --anims Idle_Loop:1 --weapon gear_w1_5 && rm -f src/spr_titlehero.h   # (the title's picture: the hero large, the dead walking toward us)
-  node tools/build_sprites.mjs titleghoul --model beggar --tint ghoul --size 90x140 --ppm 64 --pitch 0.25 --anims Walk_Loop:4 && rm -f src/spr_titleghoul.h
+  node tools/build_sprites.mjs titleghoul --model beggar --tint ghoul --undead --size 90x140 --ppm 64 --pitch 0.25 --anims Walk_Loop:4 && rm -f src/spr_titleghoul.h
   node tools/build_sprites.mjs titleskel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 90x140 --ppm 64 --pitch 0.25 --weapon gear_w8_1 --anims Walk_Loop:4 && rm -f src/spr_titleskel.h
   node tools/build_title.mjs
   node tools/build_sprites.mjs guy --model villager_2_short_beard --look modern --size 220x190 --ppm 80 --pitch 0.15 --anims Walk_Loop:12,Hit_Chest:4,Death01:14 --track leftFoot --track-dir 6   # (the splash's man: build_splash.mjs keeps his left-facing frames)
@@ -34,7 +34,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_sprites.mjs hero --model squire --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3
   # the hero in body armor: leather (Wooden, Copper), mail (Bronze, Iron), plate (Steel and up)
   for L in "l1 leather" "l2 mail" "l3 plate"; do set -- $L; node tools/build_sprites.mjs hero_$1 --model squire --look $2 --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_3; rm -f src/spr_hero_$1.h; done
-  node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12
+  node tools/build_sprites.mjs ghoul --model beggar --size 48x60 --tint ghoul --undead --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12
   node tools/build_sprites.mjs mummy --model beggar --size 48x60 --tint mummy --anims Idle_Loop:6,Walk_Loop:12,Punch_Cross:12,Hit_Head:3,Death01:12   # Act II's dead: the ghoul's body, wrapped
   node tools/build_sprites.mjs merc --model guard_1_morion --size 56x60 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_sword:12,Hit_Chest:3,Death01:12 --weapon gear_w1_2
   node tools/build_sprites.mjs merc1 --model guard_2_crested_helm --size 64x64 --anims Idle_Loop:6,Jog_Fwd_Loop:12,Atk_spear:12,Hit_Chest:3,Death01:12 --weapon gear_w6_3   # Act II hirelings: spearmen

@@ -18,8 +18,16 @@ static int page, cur, waiting = -1;     // waiting: the action that takes the ne
 static float repeat, noteTime;
 static char note[48];
 
+#ifdef DEMO
+static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Save", "Load", "Options", "Quit to title"};
+static const int8_t mainDo[] = {0, 1, 2, 4, 5, 6, 7};   // (the demo: no Debug page)
+#define MAIN_N 7
+#else
 static const char *const mainItems[] = {"Resume", "Quests", "Cheats", "Debug", "Save", "Load", "Options", "Quit to title"};
+static const int8_t mainDo[] = {0, 1, 2, 3, 4, 5, 6, 7};
 #define MAIN_N 8
+#endif
+static int main_at(int act) { for (int i = 0; i < MAIN_N; i++) if (mainDo[i] == act) return i; return 0; }
 #define OPT_N 5                          // music, effects, blood, controls, back
 #define CTRL_N (ACT_COUNT + 2)           // the actions, defaults, back
 
@@ -66,7 +74,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
     if (dx && c > 1) dbgVal[dbgRow] = (dbgVal[dbgRow] + dx + c) % c;
     if (pressed.r && c > 1) dbgVal[dbgRow] = (dbgVal[dbgRow] + 10) % c;   // (R: ten at a time)
     if (pressed.z && c > 1) dbgVal[dbgRow] = (dbgVal[dbgRow] - 10 + c * 10) % c;
-    if (pressed.b || pressed.start) { page = PG_MAIN; cur = 3; return PAUSE_STAY; }
+    if (pressed.b || pressed.start) { page = PG_MAIN; cur = main_at(3); return PAUSE_STAY; }
     if (pressed.a) return PAUSE_DEBUG;
     return PAUSE_STAY;
   }
@@ -77,7 +85,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
   if (page == PG_MAIN) {
     if (pressed.start || pressed.b) return PAUSE_RESUME;
     if (pressed.a) {
-      switch (cur) {
+      switch (mainDo[cur]) {
         case 0: return PAUSE_RESUME;
         case 1: page = PG_QUESTS; cur = 0; break;
         case 2: page = PG_CHEATS; cur = 0; break;
@@ -95,7 +103,7 @@ int pause_input(joypad_inputs_t in, joypad_buttons_t pressed, joypad_buttons_t h
     }
     if (cur == 2 && (dx || pressed.a)) S.gore ^= 1;
     if (pressed.a && cur == 3) { page = PG_CONTROLS; cur = 0; }
-    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = 6; if (optionsOnly) return PAUSE_RESUME; }
+    else if ((pressed.a && cur == 4) || back) { settings_save(); page = PG_MAIN; cur = main_at(6); if (optionsOnly) return PAUSE_RESUME; }
   } else {
     if (pressed.a) {
       if (cur < ACT_COUNT) waiting = cur;

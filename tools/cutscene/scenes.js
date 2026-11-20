@@ -41,6 +41,30 @@ function stormBell(town, top) {
     p.needsUpdate = true; if (ix) ix.needsUpdate = true; });
   const b = bell(2.0); b.position.set(top.x, top.y - 4.95, top.z); return b;
 }
+// a ghoul: the beggar, as the game's ghouls are made (tools/build_sprites.mjs --tint ghoul: dead grey-green skin), his
+// walk and death; the mixer also updates the VRM, so its bones follow (the old low-poly ghoul.glb had lost its head)
+async function loadGhoul() {
+  const g = await loadPerson('beggar', ['Walk_Loop', 'Death01']);
+  g.obj.traverse(o => { if (!o.isMesh) return; for (const m of [].concat(o.material)) { if (m.color) m.color.multiply(new THREE.Color(0.62, 0.74, 0.58)); if (m.uniforms && m.uniforms.litFactor) m.uniforms.litFactor.value.multiply(new THREE.Color(0.62, 0.74, 0.58)); } });
+  // the head off (its bone shrunk to nothing: the face, the hair, the beard), a skull in its place, as the game's ghouls
+  const head = g.vrm.humanoid.getRawBoneNode('head'), neck = g.vrm.humanoid.getRawBoneNode('neck'), S = 0.001, NK = 0.35;   // (the neck drawn in too: the beard hangs from it)
+  const sk = new THREE.Group(), boneM = new THREE.MeshLambertMaterial({ color: 0x8a7c5a }), darkM = new THREE.MeshBasicMaterial({ color: 0x060404 }), toothM = new THREE.MeshLambertMaterial({ color: 0xc8bc98 });
+  const blob = (x, y, z, rx, ry, rz, m) => { const b = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), m); b.position.set(x, y, z); b.scale.set(rx, ry, rz); sk.add(b); };
+  blob(0, 0.085, -0.01, 0.082, 0.09, 0.098, boneM);              // the cranium
+  blob(0, 0.03, 0.035, 0.068, 0.05, 0.06, boneM);                // the cheekbones, the upper jaw
+  for (const sx of [-1, 1]) blob(sx * 0.032, 0.067, 0.08, 0.028, 0.025, 0.02, darkM);   // the eye sockets
+  blob(0, 0.035, 0.09, 0.011, 0.016, 0.01, darkM);               // the nose
+  blob(0, -0.008, 0.05, 0.052, 0.022, 0.042, boneM);             // the lower jaw
+  blob(0, 0.011, 0.083, 0.036, 0.009, 0.01, toothM);             // the teeth
+  sk.scale.setScalar(1.15 / (S * NK));
+  const fwd = new THREE.Vector3(0, 0, 1);                        // (the VRMs face +Z: the skull's face with them)
+  sk.lookAt(fwd);
+  head.add(sk);
+  const up = g.mixer.update.bind(g.mixer);
+  g.mixer.update = dt => { up(dt); g.vrm.update(dt || 1 / 30); head.scale.setScalar(S); neck.scale.setScalar(NK); return g.mixer; };
+  head.scale.setScalar(S); neck.scale.setScalar(NK);
+  return g;
+}
 // a crown: a gold ring of points
 function crown() {
   const g = new THREE.Group(), gold = new THREE.MeshLambertMaterial({ color: 0xd8a830, emissive: 0x3a2808 });
@@ -137,7 +161,7 @@ export const CUTSCENES = {
         scene.add(await loadPlace('graveyard.glb'));
         const dead = [];
         for (const [x, z, d] of [[28.5, -2.5, 0], [30.5, 1.5, 0.6], [26.5, 1.0, 1.1], [31.0, -3.5, 1.6], [27.5, -5.0, 2.1]]) {
-          const g = await loadSkinned('ghoul.glb'); g.obj.position.set(x, 0, z); g.obj.rotation.y = Math.atan2(36 - x, 4 - z); g.d = d; scene.add(g.obj); dead.push(g);
+          const g = await loadGhoul(); g.obj.position.set(x, 0, z); g.obj.rotation.y = Math.atan2(36 - x, 4 - z); g.d = d; scene.add(g.obj); dead.push(g);
         }
         return { scene, dead };
       },
@@ -191,7 +215,7 @@ export const CUTSCENES = {
         const scene = new THREE.Scene(); night(scene, 0x10141c, 12, 40);
         scene.add(await loadPlace('a1_fields.glb'));
         const dead = [];
-        for (const [x, z, d] of [[38, -2, 0.4], [40, 1.5, 1.0], [36.5, 2.5, 1.6], [41.5, -3, 2.2]]) { const g = await loadSkinned('ghoul.glb'); g.obj.position.set(x, 0, z); g.obj.rotation.y = -Math.PI / 2 + (d - 1); g.d = d; scene.add(g.obj); dead.push(g); }
+        for (const [x, z, d] of [[38, -2, 0.4], [40, 1.5, 1.0], [36.5, 2.5, 1.6], [41.5, -3, 2.2]]) { const g = await loadGhoul(); g.obj.position.set(x, 0, z); g.obj.rotation.y = -Math.PI / 2 + (d - 1); g.d = d; scene.add(g.obj); dead.push(g); }
         return { scene, dead };
       },
       frame({ dead }, t, cam) {
@@ -285,6 +309,15 @@ export const CUTSCENES = {
     walking('a6_shallows.glb', 0x0e1a24, 6, 96, 80),               // down to the sea, through the Shallows
     quake('a6_wreckcoast.glb', 0x0e1a24, 7, [26, 10, 20], [12, 6, 10], [0, 0.5, 4], 0xc0d8ff, true),   // the Wrecking Coast in a storm
     overTown('a6_harbor.glb', 0x0e1a24, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // Drowned Harbor and its Tide Bell
+  ],
+
+  // ---- Act VI done, Act VII begins: the Tide Bell rings; six bells over Stormreach and the gate open under it; the
+  // Ashen Strand; the Last Camp
+  act7: [
+    bellShot('a6_harbor.glb', 0x0e1a24, 0x80ffe0, 0xc0fff0),       // the Tide Bell rings
+    quake('town.glb', 0x121420, 6, [30, 20, 26], [16, 12, 14], [0, 2, 0], 0xd0a0ff),   // Stormreach shakes: the gate is open below
+    walking('a7_strand.glb', 0x1a1820, 6, 96, 80),                 // the Ashen Strand, beyond the gate
+    overTown('a7_camp.glb', 0x1a1820, [14, 3, 12], [6, 8, 7], [-1.5, 1.5, -4]),   // the Last Camp, round its fire
   ],
 };
 // the highest point of a place (the keep's spire)
@@ -397,3 +430,11 @@ function overTown(file, fog, from, to, at) {
     return { flash: t < 0.4 ? 0.7 * (1 - t / 0.4) : 0, flashColor: 0xd0a0ff };
   };
 }
+
+// ---- the end: the Pale King falls; the Storm Bell rings with the others; the dead lie down; Stormreach in the quiet
+CUTSCENES.ending = [
+  quake('a7_pale4.glb', 0x101018, 6, [10, 14, 12], [5, 8, 6], [0, 0, 0], 0xffffff),
+  CUTSCENES.act2[0],
+  CUTSCENES.act2[1],
+  overTown('town.glb', 0x2a2830, [24, 14, 22], [10, 6, 9], [0, 2, 0]),
+];

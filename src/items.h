@@ -57,6 +57,7 @@ typedef struct {
   int16_t res[4];          // resistances to fire, cold, lightning, poison (percent, at most 75): stats_recalc
   uint64_t quests;         // the optional quests: four bits each (main.c Q_GIVEN ...), fifteen at most
   uint32_t flags;          // marks: the free hire spent, cutscenes seen, the Four Winds read (main.c FL_...)
+  uint8_t ngPlus;          // New Game+: how many times the game has been finished (monsters stronger, gear finer)
   uint8_t mercClass;       // which act's hirelings he is of (main.c mercClasses)
   uint8_t mercName, mercSkills;   // the hired one: his name (main.c mercNames), his two skills (2 bits each)
   int8_t mercVar;          // and how much stronger or weaker than the usual he is (percent)
@@ -76,6 +77,7 @@ extern Player P;
 
 void items_new_player(void);
 void stats_recalc(void);
+extern int itemLevelBonus;        // added to the item level of what drops (New Game+)
 #define MAX_LEVEL 99
 #define STAT_POINTS_PER_LEVEL 2
 int  xp_to_next(int level);                          // experience a level needs to reach the next one

@@ -279,15 +279,54 @@ Each song has its own SoundFont (`assets/sf2/<song>.sf2`), made from the very in
   P.quests has. The marks that sat above the quests (the free hire, cutscenes seen, the Four Winds) are in P.flags now
   (saves version 13; version 12 games move them over on loading).
 - The Traveler goes Rimehold - Cinderforge - Drowned Harbor and back; the `act5` and `act6` cutscenes. The Bellringer
-  leaves a rift toward Act VII (not built: it only says so).
+  leaves a rift to the Last Camp (Act VII).
 - Each town has its own hireling captain (name and picture): the Captain of the Guard, Tariq of the Spears, Bosun
-  Hadley, Valdis the War-Sage, Chieftain Orm, Harbormaster Quill. (Acts III to VI still hire Act II's spearmen until
-  their own kinds have pictures.)
+  Hadley, Valdis the War-Sage, Chieftain Orm, Harbormaster Quill (and the Captain again at the Last Camp).
 - Their waypoints borrow the bits of the side houses and of Act I and II places without a waypoint, after the side
   places'.
-- Size: the ROM is about 62 MB of the cartridge's 64. The menu songs and the cutscenes' sound are Opus now (they were
-  ULC and plain ADPCM), which won back about 6 MB; Act VII will need more room (fewer or shorter cutscenes, smaller
-  textures).
+- Size: see "Cartridge size and memory" below.
+
+## Act VII: the Pale Throne, the end, New Game+ (sprite version)
+- Act VII (act 6 in the code), beyond the gate: the Last Camp (tents round a great fire, the six clappers on stakes,
+  those who followed the hero: Gideon trades, Brother Ansel reads, Marta, Finn, the Captain), the Ashen Strand (the
+  Bleeding Mines 1-2), the Pallid Waste (the Bone Cathedral 1-2), the Gate of Bone and the Pale Throne 1-4: the Pale
+  King. Monster levels 76 to 90; skull-ghosts (`spr_m_fly_ghost_skull`, half their harm poison). Themes `palecamp`,
+  `strand`, `pallid` (places marked `pale`): grey ash, dead trees white as bone, grave markers, ghostly pools.
+- A sixteenth quest: the Warden of Chains (Marta: her father, in the Bleeding Mines 2; ten stat points or a rare
+  piece). P.quests is full.
+- The end: the Pale King fallen, "The Seven Bells ring together"; four seconds later the `ending` cutscene, then the
+  credits roll (A / Start skips them); the hero wakes at the Last Camp, where the Traveler offers New Game+.
+- New Game+ (asked twice, to be sure): from Stormreach again, the hero as he is (level, stats, skills, gear, gold, his
+  hireling); the quests, the acts and the waypoints forgotten, keys gone. Monsters 40 levels higher each time (at most
+  99), with half again their life and a third more harm per round; what drops has 10 more item levels each time. The
+  save slots say NG+. Saves version 14 (13 still loads).
+- Item level (hidden): every piece is made at its monster's level (plus New Game+'s). Its properties grow with it, now
+  past level 80 too: up to half again as much at item level 120.
+- Hirelings of their own in every act: Act III crossbowmen (Piercing Bolt, Fire Bolts, Volley, Hunter's Mark), Act IV
+  battle mages (Frost Lance, Ice Armor, Lightning, Mana Shield), Act V barbarians (Leap, War Cry, Frenzy, Berserk),
+  Act VI harpooners (Harpoon, Net, Riptide, Sea Legs), Act VII paladins (Holy Fire, Prayer, Smite, Holy Shield). The
+  crossbowmen, mages and harpooners strike from afar. Pictures `spr_merc2` to `spr_merc6`.
+- The debug page has "New Game+ now" and "Play the ending".
+
+## The demo
+`./build_demo.sh` (after `./build.sh`) makes `anaroch64_demo.z64`, about 30 MB: all of Act I (Stormreach, its fields,
+dungeons and side quests, the Golden Revel). Built with `-DDEMO`: the Traveler goes no further (he thanks the player),
+the title says DEMO, no Debug page, waypoints of Act I only, and its saves are its own on the Controller Pak (a full
+game's could lead past Act I). Its filesystem is a copy without the later acts' places, monsters, townsfolk, hirelings
+and cutscenes.
+
+## Cartridge size and memory
+- The ROM must stay within the cartridge's 64 MB. The cutscenes are encoded at quality 45 of 100 (`Q=..` for
+  `tools/cutscene/encode.sh`), their sound and the menu songs in Opus.
+- Memory (8 MB with the Expansion Pak, about 6.9 MB of heap): nothing is loaded under the warning, the splash and the
+  title (the first place, its people, the monsters, the hireling and the hero's pictures come with the new game, after
+  its cutscene). Changing places, everything that can go goes first (people, monsters, hireling, the hero's and the
+  archers' pictures), the new model loads into the long free stretch they leave, and they come back behind it: a big
+  model could otherwise find no room however much was free. A cutscene frees the same before its video.
+- Test flag MEM_TEST: heap figures on the warning screen and during cutscenes; MEM_TEST=n stops at the n-th place
+  loaded with its figures.
+- `../Anaroch_N64_SDK/tiny3d` carries a local addition, `t3d_model_load_buf` / `t3d_model_free_buf` (a model read
+  into a buffer of one's own; tried for the places, not used now).
 
 ## Debug page
 The pause menu's Debug page (left / right picks, Z / R by ten, A does): go to any place; spawn a monster, a champion,
@@ -296,6 +335,12 @@ a Book of Skill, an Elixir, the Four Winds scroll or portal scrolls; set the lev
 skill points; set how many acts are done; step a quest through given, slain and rewarded; kill every monster; heal;
 know every waypoint; God mode and One-hit kills (whether or not their codes were found); open a rift to the Golden Revel;
 and where the hero stands. Test flags DEBUG_VIEW (the page opens by itself) and DEBUG_DO (a few of its doings in turn).
+
+## The ghouls
+The ghouls are the beggar with his head taken off and a skull on the head bone (old yellowed bone, black eye sockets
+and nose, a hanging jaw of teeth) and grey-green dead skin: `tools/build_sprites.mjs --undead --tint ghoul` for the
+game and the title, the same skull in the cutscene studio (its head and neck bones drawn in, so the face, hair and
+beard go).
 
 ## Cheat codes
 Entered on the title screen (eight buttons in a row; a chime and "CHEAT UNLOCKED" when one is found), unlocked for good

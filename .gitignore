@@ -8,3 +8,5 @@ sprites_for_friend/
 sprites_for_friend.zip
 sprite.zip
 *.pak
+build_demo/
+build_demo_fs/

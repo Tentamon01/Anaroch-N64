@@ -173,7 +173,15 @@ simple and does not change: to make the dead lie down.
   Dungeons: the Drowned Grotto, Coralgate Deeps, the Sunken Cathedral. When the hero takes the clapper the Tide Bell
   rings true, and the sea gives the drowned back to the deep.
 
-### Act VII: the Pale Throne
+### Act VII: the Pale Throne (built)
+- **In the game.** The Bellringer's rift (or the Traveler from Drowned Harbor) leads through the gate to the Last Camp
+  on the Ashen Strand: Gideon, Brother Ansel, Marta, Finn and the Captain round a great fire, the six clappers on
+  stakes about it. West, the Pallid Waste and the Gate of Bone; under it the Pale Throne, four halls down. The Bleeding
+  Mines (under the Strand) hold the Warden of Chains, who keeps Marta's father (her quest); the Bone Cathedral lies
+  under the Waste. Its monsters: skull-ghosts, the Pale King's court.
+- **The end in the game.** The Pale King falls; the Seven Bells ring together (the ending cutscene: the Storm Bell
+  ringing with the others, the dead of the Fields lying down, Stormreach in the quiet), the credits, and the hero
+  wakes at the Last Camp. The Traveler offers to begin again (New Game+): the dead stronger, the hero as he is.
 - *Six bells ring over Anaroch. The seventh is silent, and under Stormreach the gate is open.* The last camp of the
   living stands on the Ashen Strand beyond the gate, where those who followed the hero wait (the Captain, Brother Ansel,
   Marta, the Traveler). Dungeons: the Bone Cathedral, the Bleeding Mines, the Pale Throne. Brother Ansel gives the hero
@@ -190,7 +198,7 @@ simple and does not change: to make the dead lie down.
   freed.
 - Waypoints: one in each town and a few in each act; the long dungeons one every second level, never on the last level
   or next to a lord.
-- Monster levels climb through the acts (Act I: 0 to 17, Act II: 16 to 29, Act III: about 28 to 40, Act IV: 40 to 52, Act V: 52 to 64, Act VI: 64 to 76); every act has its
+- Monster levels climb through the acts (Act I: 0 to 17, Act II: 16 to 29, Act III: about 28 to 40, Act IV: 40 to 52, Act V: 52 to 64, Act VI: 64 to 76, Act VII: 76 to 90; New Game+: 40 more each time, at most 99); every act has its
   own kinds, and a few wander from land to land (the Pale King's skeleton archers).
 
 ## Story screens (to build)
