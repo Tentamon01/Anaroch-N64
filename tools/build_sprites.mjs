@@ -132,6 +132,10 @@ let G0;
 const PERSON = {
   sword: { ms: 540, kf: [[0, {}], [0.28, { rx: -2.5, rz: -0.35, lx: -0.6, cx: -0.12, cy: 0.38 }], [0.44, { rx: 0.45, rz: 0.35, lx: -0.3, cx: 0.28, cy: -0.42 }], [0.62, { rx: 0.9, rz: 0.25, cx: 0.2, cy: -0.3 }], [1, {}]] },
   fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
+  // the hero's blow, for every weapon: raised overhead, then brought straight down in front of him (along the way he
+  // faces, the blade before his middle), a step into it; the strike at 0.45 of the swing (the game deals it at 0.44)
+  chop: { ms: 560, stance: 'Idle_Loop', kf: [[0, {}], [0.28, { rx: -2.9, rz: 0.05, lx: -0.5, lz: -0.2, cx: -0.14 }], [0.45, { rx: -1.05, rz: 0.18, lx: -0.7, lz: -0.25, cx: 0.32, lg: 0.22 }],
+    [0.64, { rx: -0.65, rz: 0.15, lx: -0.5, cx: 0.26, lg: 0.18 }], [1, {}]] },
   // the splash's man: both hands on the tentacle in his stomach, straining to push it out (close, then shoving, leaning back)
   grab: { ms: 900, stance: 'Idle_Loop', kf: [[0, G0 = { rx: -0.8, lx: -0.8, rz: 0.35, lz: -0.35, re: -1.3, le: -1.3, cx: 0.12 }],
     [0.5, { rx: -0.75, lx: -0.75, rz: 0.4, lz: -0.4, re: -0.25, le: -0.25, cx: -0.38, cy: 0.2 }], [1, G0]] },
