@@ -128,9 +128,13 @@ function loadClip(clipName) {
   };
 }
 // the weapon attacks, from the original game's poses (the same table as tools/convert_char.mjs)
+let G0;
 const PERSON = {
   sword: { ms: 540, kf: [[0, {}], [0.28, { rx: -2.5, rz: -0.35, lx: -0.6, cx: -0.12, cy: 0.38 }], [0.44, { rx: 0.45, rz: 0.35, lx: -0.3, cx: 0.28, cy: -0.42 }], [0.62, { rx: 0.9, rz: 0.25, cx: 0.2, cy: -0.3 }], [1, {}]] },
   fist: { ms: 380, kf: [[0, {}], [0.2, { rx: -0.5, rz: -0.3, cy: 0.3 }], [0.4, { rx: -1.35, rz: 0.1, cy: -0.35, cx: 0.12 }], [1, {}]] },
+  // the splash's man: both hands on the tentacle in his stomach, straining to push it out (close, then shoving, leaning back)
+  grab: { ms: 900, stance: 'Idle_Loop', kf: [[0, G0 = { rx: -0.8, lx: -0.8, rz: 0.35, lz: -0.35, re: -1.3, le: -1.3, cx: 0.12 }],
+    [0.5, { rx: -0.75, lx: -0.75, rz: 0.4, lz: -0.4, re: -0.25, le: -0.25, cx: -0.38, cy: 0.2 }], [1, G0]] },
   spear: { ms: 620, kf: [[0, {}], [0.25, { rx: -0.5, rz: -0.25, lx: -0.2, cy: 0.35, cx: -0.1 }], [0.45, { rx: -1.6, rz: 0.1, lx: -0.35, cy: -0.25, cx: 0.2, lg: 0.25 }], [0.62, { rx: -1.5, lx: -0.3, cy: -0.15, cx: 0.14, lg: 0.2 }], [1, {}]] },
 };
 const SWINGS = new Set(['sword', 'axe', 'mace', 'hammer', 'whip']);
@@ -138,14 +142,15 @@ const ease = k => k * k * (3 - 2 * k);
 function samplePose(kf, k) {
   let i = 0; while (i < kf.length - 2 && k > kf[i + 1][0]) i++;
   const a = kf[i], b = kf[i + 1], t = ease(Math.min(1, Math.max(0, (k - a[0]) / Math.max(1e-6, b[0] - a[0]))));
-  const o = {}; for (const key of ['rx', 'rz', 'lx', 'lz', 'cx', 'cy', 'dy', 'lg']) o[key] = (a[1][key] || 0) * (1 - t) + (b[1][key] || 0) * t;
+  const o = {}; for (const key of ['rx', 'rz', 'lx', 'lz', 'cx', 'cy', 'dy', 'lg', 're', 'le']) o[key] = (a[1][key] || 0) * (1 - t) + (b[1][key] || 0) * t;
   return o;
 }
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 const qa = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+const ELB = { X: AX, Y: AY, Z: AZ }[process.env.ELB || 'Z'], ELBS = +(process.env.ELBS || -1);   // (the elbow's axis in the VRMs' rest pose)
 function poseClip(kind) {
-  const stance = loadClip('Sword_Idle');
   const def = PERSON[kind], dur = def.ms / 1000;
+  const stance = loadClip(def.stance || 'Sword_Idle');
   return {
     duration: dur,
     rotAt: (role, t) => {
@@ -157,6 +162,8 @@ function poseClip(kind) {
       const sw = SWINGS.has(kind) ? -1 : 1;
       if (role === 'rightUpperArm') return qa(AX, P.rx * sw).multiply(qa(AZ, P.rz)).multiply(base);
       if (role === 'leftUpperArm') return qa(AX, P.lx * sw).multiply(qa(AZ, P.lz)).multiply(base);
+      if (role === 'rightLowerArm' && P.re) return qa(ELB, P.re * ELBS).multiply(base);   // (an elbow bent: the grab)
+      if (role === 'leftLowerArm' && P.le) return qa(ELB, -P.le * ELBS).multiply(base);
       if (role === 'leftUpperLeg') return qa(AX, -P.lg).multiply(base);
       if (role === 'rightUpperLeg') return qa(AX, P.lg * 0.8).multiply(base);
       if (role === 'leftLowerLeg' || role === 'rightLowerLeg') return qa(AX, P.lg * 0.6).multiply(base);

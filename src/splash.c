@@ -20,12 +20,12 @@
 #define T_LIFT (T_STAB + 0.35f)        // it lifts him off his feet, his blood running
 #define T_PULL 4.4f                    // it yanks him back into the dark
 #define PULL_ACC 900.0f
-#define T_FIGHT 2.0f                   // he fights it, held up: four times it drags him, four times he strikes at it
+#define T_FIGHT 2.0f                   // he fights it, both hands on it, as it drags him on without a pause; then it heaves
 #define T_GLEAM 7.4f                   // the words left behind: a gleam across them
 #define T_OUT 9.0f                     // the fade out
 #define T_END 9.7f
 
-static sprite_t *guy[5], *tent, *sucker, *logo, *glowSpr;
+static sprite_t *guy[4], *tent, *sucker, *logo, *glowSpr;
 static float T;
 static float clampf_(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float S_;
@@ -40,7 +40,7 @@ static float rnd(void) { seed = seed * 1103515245u + 12345u; return ((seed >> 8)
 
 void splash_start(void) {
   char fn[32];
-  for (int i = 0; i < 5; i++) { snprintf(fn, sizeof fn, "rom:/sg_%d.sprite", i); guy[i] = sprite_load(fn); }
+  for (int i = 0; i < 4; i++) { snprintf(fn, sizeof fn, "rom:/sg_%d.sprite", i); guy[i] = sprite_load(fn); }
   tent = sprite_load("rom:/title_tent.sprite");
   sucker = sprite_load("rom:/title_sucker.sprite");
   logo = sprite_load("rom:/title_tenta.sprite");
@@ -50,7 +50,7 @@ void splash_start(void) {
 }
 static void splash_free(void) {
   rspq_wait();
-  for (int i = 0; i < 5; i++) sprite_free(guy[i]);
+  for (int i = 0; i < 4; i++) sprite_free(guy[i]);
   sprite_free(tent); sprite_free(sucker); sprite_free(logo); sprite_free(glowSpr);
 }
 
@@ -60,27 +60,21 @@ static float guy_x(void) {
   float x = WALK_X0 - WALK_V * T_STAB;
   if (T > T_PULL) {
     float d = T - T_PULL;
-    if (d < T_FIGHT) {                                   // four jerks, a half second each: a yank, then he holds and strikes
-      int k = (int)(d / 0.5f); float u = clampf_((d / 0.5f - k) / 0.3f, 0, 1); u = u * u * (3 - 2 * u);
-      x -= 62.5f * (k + u);
-    } else x -= 250 + 0.5f * PULL_ACC * 1.6f * (d - T_FIGHT) * (d - T_FIGHT);   // (then it has him: dragged off, still fighting)
+    x -= 115 * d;                                        // (steadily: his fighting does not slow it)
+    if (d > T_FIGHT) x -= 0.5f * PULL_ACC * 1.6f * (d - T_FIGHT) * (d - T_FIGHT);   // (then it heaves him off, still fighting)
   }
   return x;
 }
 static float guy_lift(void) {
   if (T < T_LIFT) return 0;
   float k = clampf_((T - T_LIFT) / 0.6f, 0, 1); k = k * k * (3 - 2 * k);
-  float jolt = 0;
-  if (T > T_PULL && T < T_PULL + T_FIGHT) { float d = T - T_PULL, u = d / 0.5f - (int)(d / 0.5f); jolt = u < 0.3f ? sinf(u / 0.3f * 3.14159f) * 6 : 0; }   // (each yank jolts him)
-  return 34 * k + (T < T_PULL ? sinf(T * 31) * 1.5f : sinf(T * 23) * 2.5f) - jolt;   // (held up, twitching; then thrashing)
+  return 34 * k + (T < T_PULL ? sinf(T * 31) * 1.5f : sinf(T * 23) * 2.5f);   // (held up, twitching; then thrashing)
 }
 static void guy_frame(int *a, int *f) {
   if (T < T_STAB) { *a = 0; *f = (int)(T * WALK_RATE / sgAnim[0].secs * sgAnim[0].frames) % sgAnim[0].frames; }
   else if (T < T_PULL) { *a = 1; *f = (int)clampf_((T - T_STAB) / sgAnim[1].secs * sgAnim[1].frames, 0, sgAnim[1].frames - 1); }   // (held on it)
-  else {                                                 // dragged: he strikes at it, jab, cross, jab, cross, and on as it takes him
-    float d = T - T_PULL; int k = (int)(d / 0.5f); float u = d / 0.5f - k;
-    if (d < T_FIGHT && u < 0.3f) { *a = 1; *f = sgAnim[1].frames - 1; }   // (yanked: struck again)
-    else { *a = 3 + (k & 1); float v = d < T_FIGHT ? (u - 0.3f) / 0.7f : fmodf(d * 2.2f, 1.0f); *f = (int)clampf_(v * sgAnim[*a].frames, 0, sgAnim[*a].frames - 1); }
+  else {                                                 // dragged: both hands on it, pushing it out of him, over and over, in vain
+    *a = 3; *f = (int)(fmodf((T - T_PULL) / sgAnim[3].secs, 1.0f) * sgAnim[3].frames) % sgAnim[3].frames;
   }
 }
 static void wound(float *x, float *y) { *x = guy_x() + BELLY_DX; *y = GROUND - BELLY_Y - guy_lift(); }

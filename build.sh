@@ -18,7 +18,7 @@ if [ "$1" = "assets" ]; then
   node tools/build_sprites.mjs titleghoul --model beggar --tint ghoul --undead --size 90x140 --ppm 64 --pitch 0.25 --anims Walk_Loop:4 && rm -f src/spr_titleghoul.h
   node tools/build_sprites.mjs titleskel --model archer --glb assets/skel.glb --hold src/skel_rig.h:skel_bow_hold --size 90x140 --ppm 64 --pitch 0.25 --weapon gear_w8_1 --anims Walk_Loop:4 && rm -f src/spr_titleskel.h
   node tools/build_title.mjs
-  node tools/build_sprites.mjs guy --model villager_2_short_beard --look modern --size 220x190 --ppm 80 --pitch 0.15 --anims Walk_Loop:12,Hit_Chest:4,Death01:14,Punch_Jab:8,Punch_Cross:8 --track leftFoot --track-dir 6   # (the splash's man: build_splash.mjs keeps his left-facing frames; he punches at the tentacle as it drags him)
+  node tools/build_sprites.mjs guy --model villager_2_short_beard --look modern --size 220x190 --ppm 80 --pitch 0.15 --anims Walk_Loop:12,Hit_Chest:4,Death01:14,Atk_grab:10 --track leftFoot --track-dir 6   # (the splash's man: build_splash.mjs keeps his left-facing frames; both hands on the tentacle as it drags him)
   node tools/build_splash.mjs
   node tools/build_auras.mjs
   node tools/build_town.mjs
